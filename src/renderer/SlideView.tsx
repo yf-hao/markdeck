@@ -39,6 +39,11 @@ const resizeHandles = [
   { direction: 'nw', label: '左上' },
 ] as const
 
+const lineResizeHandles = [
+  { direction: 'w', label: '左端' },
+  { direction: 'e', label: '右端' },
+] as const
+
 type ResizeDirection = (typeof resizeHandles)[number]['direction']
 
 interface LayoutInteraction {
@@ -68,7 +73,7 @@ function getSlideLayout(slide: Slide, theme: PresentationTheme): ThemeLayout {
 }
 
 function getBindingValue(
-  element: ThemeElement,
+  element: Extract<ThemeElement, { type: 'shape' }>,
   slide: Slide,
   presentation: Presentation,
 ): string {
@@ -100,6 +105,21 @@ function colorWithOpacity(color: string, opacity = 100): string {
 }
 
 function getElementStyle(element: ThemeElement, backgroundImage?: string, theme?: PresentationTheme): CSSProperties {
+  if (element.type === 'line') {
+    return {
+      position: 'absolute',
+      left: `${element.x}%`,
+      top: `${element.y}%`,
+      width: `${element.width}%`,
+      height: `${element.height}%`,
+      overflow: 'visible',
+      border: 0,
+      background: 'transparent',
+      padding: 0,
+      zIndex: element.zIndex,
+    }
+  }
+
   return {
     position: 'absolute',
     left: `${element.x}%`,
@@ -164,15 +184,16 @@ export function SlideView({
   }
 
   const renderElement = (element: ThemeElement) => {
-    const content = getBindingValue(element, slide, presentation)
-    const isHtml = element.binding === 'slide.body' || element.binding === 'toc.items'
+    const content = element.type === 'line' ? '' : getBindingValue(element, slide, presentation)
+    const isHtml = element.type === 'shape' && (element.binding === 'slide.body' || element.binding === 'toc.items')
     const elementStyle = getElementStyle(
       element,
-      element.backgroundImage ? assets[element.backgroundImage] : undefined,
+      element.type === 'shape' && element.backgroundImage ? assets[element.backgroundImage] : undefined,
       theme,
     )
     const selected = interactive && (selectedElementIds?.has(element.id) ?? selectedElementId === element.id)
     const isCanvasBackground = element.x === 0 && element.y === 0 && element.width === 100 && element.height === 100
+    const elementResizeHandles = element.type === 'line' ? lineResizeHandles : resizeHandles
     const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
       if (!interactive || !onMoveElement) return
       if (event.target instanceof Element && event.target.closest('.layout-resize-handle')) return
@@ -337,9 +358,9 @@ export function SlideView({
     return (
       <div
         key={element.id}
-        className={`layout-element${selected ? ' is-selected' : ''}${isCanvasBackground ? ' layout-element-canvas-background' : ''}${isHtml ? ' layout-element-html' : ''}`}
+        className={`layout-element${element.type === 'line' ? ' layout-element-line-wrapper' : ''}${selected ? ' is-selected' : ''}${isCanvasBackground ? ' layout-element-canvas-background' : ''}${isHtml ? ' layout-element-html' : ''}`}
         data-element-id={element.id}
-        data-binding={element.binding}
+        data-binding={element.type === 'shape' ? element.binding : undefined}
         style={elementStyle}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -352,10 +373,28 @@ export function SlideView({
         }}
         onDoubleClick={(event) => event.stopPropagation()}
       >
-        {isHtml
+        {element.type === 'line' ? (
+          <svg
+            className="layout-element-line"
+            aria-hidden="true"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+          >
+            <line x1="0" y1="50" x2="100" y2="50" stroke="transparent" strokeWidth="12" pointerEvents="stroke" />
+            <line
+              x1="0"
+              y1="50"
+              x2="100"
+              y2="50"
+              stroke={colorWithOpacity(element.borderColor, element.borderOpacity)}
+              strokeWidth={element.borderWidth ?? 1}
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        ) : isHtml
           ? <div className="layout-element-content" dangerouslySetInnerHTML={{ __html: content }} />
           : content}
-        {selected && onResizeElement && resizeHandles.map(({ direction, label }) => (
+        {selected && onResizeElement && elementResizeHandles.map(({ direction, label }) => (
           <button
             type="button"
             key={direction}

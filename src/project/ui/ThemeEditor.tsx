@@ -238,6 +238,7 @@ export function ThemeEditor({
   onRenameTheme,
 }: ThemeEditorProps) {
   const [selectedLayoutId, setSelectedLayoutId] = useState(theme.layoutDefaults.cover)
+  const [editingElementType, setEditingElementType] = useState<'shape' | 'line'>('shape')
   const [selectedElementId, setSelectedElementId] = useState<string | null>(
     theme.layouts.cover.elements.find((element) => element.binding !== 'literal')?.id
       ?? theme.layouts.cover.elements[0]?.id
@@ -989,21 +990,23 @@ export function ThemeEditor({
           <div className="layout-toolbar-actions">
             <div style={{ position: 'relative' }}>
               <button type="button" className="button button-secondary add-rectangle-button" onClick={() => setShowAddElementMenu((shown) => !shown)}>
-                <Square size={14} /> 添加元素 <ChevronDown size={13} />
+                {editingElementType === 'line' ? <Minus size={14} /> : <Square size={14} />} <ChevronDown size={13} />
               </button>
               {showAddElementMenu && (
-                <div className="layout-more-menu">
+                <div className="layout-more-menu layout-add-element-menu">
                   <button type="button" onClick={() => {
+                    setEditingElementType('shape')
                     addRectangle()
                     setShowAddElementMenu(false)
                   }}>
-                    <Square size={14} /> 添加矩形
+                    <Square size={14} /> 矩形
                   </button>
                   <button type="button" onClick={() => {
+                    setEditingElementType('line')
                     addLine()
                     setShowAddElementMenu(false)
                   }}>
-                    <Minus size={14} /> 添加线段
+                    <Minus size={14} /> 线段
                   </button>
                 </div>
               )}
@@ -1177,8 +1180,7 @@ export function ThemeEditor({
                   {([
                     ['x', 'X', 0, 99],
                     ['y', 'Y', 0, 99],
-                    ['width', '宽', 0, 100],
-                    ['height', '高', 0, 100],
+                    ['width', '宽', 0.1, 100],
                   ] as const).map(([key, label, min, suggestedMax]) => {
                     const max = key === 'x'
                       ? 100 - selectedElement.width
@@ -1186,9 +1188,7 @@ export function ThemeEditor({
                         ? 100 - selectedElement.height
                         : key === 'width'
                           ? 100 - selectedElement.x
-                          : key === 'height'
-                            ? 100 - selectedElement.y
-                            : suggestedMax
+                          : suggestedMax
                     return (
                       <label className="inspector-field inspector-geometry-field" key={key}>
                         <span>{label}</span>
@@ -1209,23 +1209,30 @@ export function ThemeEditor({
                       </label>
                     )
                   })}</div>
-                <label className="inspector-field">
+                <div className="inspector-field">
                   <span>线条颜色</span>
-                  <div className="color-input-group">
-                    <input
-                      type="color"
-                      value={selectedElement.borderColor}
-                      onChange={(event) => updateElement(selectedElement.id, { borderColor: event.target.value })}
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      value={selectedElement.borderOpacity ?? 100}
-                      onChange={(event) => updateElement(selectedElement.id, { borderOpacity: Math.max(0, Math.min(100, Number(event.target.value))) })}
-                      placeholder="不透明度"
-                    />
-                  </div>
+                  <ThemeColorPicker
+                    label="线条"
+                    color={selectedElement.borderColor}
+                    opacity={selectedElement.borderOpacity ?? 100}
+                    onChange={(color, opacity) => updateElement(selectedElement.id, { borderColor: color, borderOpacity: opacity })}
+                  />
+                </div>
+                <label className="inspector-field">
+                  <span>线条粗细</span>
+                  <input
+                    type="number"
+                    min="0.1"
+                    max="10"
+                    step="0.1"
+                    value={selectedElement.borderWidth ?? 1}
+                    onChange={(event) => {
+                      const value = Number(event.target.value)
+                      if (Number.isFinite(value)) {
+                        updateElement(selectedElement.id, { borderWidth: Math.max(0.1, Math.min(10, value)) })
+                      }
+                    }}
+                  />
                 </label>
               </>
             ) : (
@@ -1440,6 +1447,8 @@ export function ThemeEditor({
                 <button type="button" className={selectedElement.align === 'justify' ? 'selected' : ''} aria-label="两端对齐" aria-pressed={selectedElement.align === 'justify'} onClick={() => updateElement(selectedElement.id, { align: 'justify' })}><AlignJustify size={14} /></button>
               </div>
             </div>
+              </>
+            )}
             <div className="inspector-field">
               <span>图层</span>
               <div className="inspector-button-group">
@@ -1449,7 +1458,7 @@ export function ThemeEditor({
                 <button type="button" className="button button-secondary" aria-label="置于最顶层" onClick={() => moveElementToFront(selectedElement.id)}><ChevronsUp size={14} /></button>
               </div>
             </div>
-            <button type="button" className="button button-secondary" onClick={() => duplicateElement(selectedElement.id)}>
+            <button type="button" className="button button-secondary inspector-copy-button" onClick={() => duplicateElement(selectedElement.id)}>
               <Copy size={14} /> 复制组件
             </button>
             <button type="button" className="inspector-delete-button" onClick={() => {

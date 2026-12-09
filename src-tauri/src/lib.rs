@@ -851,6 +851,14 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                     .ok_or_else(|| "布局组件必须是 YAML 对象。".to_string())?;
                 let element_field =
                     |key: &str| element.get(serde_yaml::Value::String(key.to_string()));
+                let element_type = element_field("type")
+                    .and_then(serde_yaml::Value::as_str)
+                    .unwrap_or("shape");
+                let is_line = match element_type {
+                    "shape" => false,
+                    "line" => true,
+                    _ => return Err("布局组件类型不受支持。".to_string()),
+                };
                 for key in ["id", "name"] {
                     let value = element_field(key)
                         .and_then(serde_yaml::Value::as_str)
@@ -871,20 +879,24 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                         element_ids.push(value);
                     }
                 }
-                let binding = element_field("binding")
-                    .and_then(serde_yaml::Value::as_str)
-                    .ok_or_else(|| "布局组件内容绑定无效。".to_string())?;
-                if !bindings.contains(&binding) {
-                    return Err("布局组件内容绑定不受支持。".to_string());
+                if !is_line {
+                    let binding = element_field("binding")
+                        .and_then(serde_yaml::Value::as_str)
+                        .ok_or_else(|| "布局组件内容绑定无效。".to_string())?;
+                    if !bindings.contains(&binding) {
+                        return Err("布局组件内容绑定不受支持。".to_string());
+                    }
                 }
                 for key in ["x", "y", "width", "height"] {
                     let value = element_field(key)
                         .and_then(serde_yaml::Value::as_f64)
                         .ok_or_else(|| format!("布局组件“{key}”必须是数字。"))?;
-                    let min = if key == "width" || key == "height" {
-                        1.0
-                    } else {
+                    let min = if key == "x" || key == "y" {
                         0.0
+                    } else if is_line {
+                        0.1
+                    } else {
+                        1.0
                     };
                     if value < min || value > 100.0 {
                         return Err(format!("布局组件“{key}”必须在 {min} 到 100 之间。"));
@@ -901,17 +913,19 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                 if position("y")? + position("height")? > 100.0 {
                     return Err("布局组件不能超出画布下边界。".to_string());
                 }
-                for key in ["backgroundColor", "color"] {
-                    let color = element_field(key)
-                        .and_then(serde_yaml::Value::as_str)
-                        .ok_or_else(|| format!("布局组件“{key}”无效。"))?;
-                    if color.len() != 7
-                        || !color.starts_with('#')
-                        || !color[1..]
-                            .chars()
-                            .all(|character| character.is_ascii_hexdigit())
-                    {
-                        return Err(format!("布局组件“{key}”必须是 6 位十六进制颜色。"));
+                if !is_line {
+                    for key in ["backgroundColor", "color"] {
+                        let color = element_field(key)
+                            .and_then(serde_yaml::Value::as_str)
+                            .ok_or_else(|| format!("布局组件“{key}”无效。"))?;
+                        if color.len() != 7
+                            || !color.starts_with('#')
+                            || !color[1..]
+                                .chars()
+                                .all(|character| character.is_ascii_hexdigit())
+                        {
+                            return Err(format!("布局组件“{key}”必须是 6 位十六进制颜色。"));
+                        }
                     }
                 }
                 if let Some(color) =
@@ -924,13 +938,28 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                 {
                     return Err("布局组件“borderColor”必须是 6 位十六进制颜色。".to_string());
                 }
-                for key in ["backgroundOpacity", "colorOpacity", "borderOpacity"] {
+                let opacity_fields: &[&str] = if is_line {
+                    &["borderOpacity"]
+                } else {
+                    &["backgroundOpacity", "colorOpacity", "borderOpacity"]
+                };
+                for key in opacity_fields {
                     if let Some(value) = element_field(key) {
                         let opacity = value
                             .as_f64()
                             .ok_or_else(|| format!("布局组件“{key}”透明度必须是数字。"))?;
                         if !(0.0..=100.0).contains(&opacity) {
                             return Err(format!("布局组件“{key}”透明度必须在 0 到 100 之间。"));
+                        }
+                    }
+                }
+                if is_line {
+                    if let Some(value) = element_field("borderWidth") {
+                        let width = value
+                            .as_f64()
+                            .ok_or_else(|| "线段粗细必须是数字。".to_string())?;
+                        if !(0.1..=10.0).contains(&width) {
+                            return Err("线段粗细必须在 0.1 到 10 之间。".to_string());
                         }
                     }
                 }
@@ -966,23 +995,25 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                         }
                     }
                 }
-                let font_size = element_field("fontSize")
-                    .and_then(serde_yaml::Value::as_f64)
-                    .ok_or_else(|| "布局组件字号必须是数字。".to_string())?;
-                if !(8.0..=96.0).contains(&font_size) {
-                    return Err("布局组件字号必须在 8 到 96 之间。".to_string());
-                }
-                let align = element_field("align")
-                    .and_then(serde_yaml::Value::as_str)
-                    .ok_or_else(|| "布局组件对齐方式无效。".to_string())?;
-                if !["left", "center", "right", "justify"].contains(&align) {
-                    return Err("布局组件对齐方式不受支持。".to_string());
-                }
-                let weight = element_field("fontWeight")
-                    .and_then(serde_yaml::Value::as_str)
-                    .ok_or_else(|| "布局组件字重无效。".to_string())?;
-                if !["normal", "medium", "bold"].contains(&weight) {
-                    return Err("布局组件字重不受支持。".to_string());
+                if !is_line {
+                    let font_size = element_field("fontSize")
+                        .and_then(serde_yaml::Value::as_f64)
+                        .ok_or_else(|| "布局组件字号必须是数字。".to_string())?;
+                    if !(8.0..=96.0).contains(&font_size) {
+                        return Err("布局组件字号必须在 8 到 96 之间。".to_string());
+                    }
+                    let align = element_field("align")
+                        .and_then(serde_yaml::Value::as_str)
+                        .ok_or_else(|| "布局组件对齐方式无效。".to_string())?;
+                    if !["left", "center", "right", "justify"].contains(&align) {
+                        return Err("布局组件对齐方式不受支持。".to_string());
+                    }
+                    let weight = element_field("fontWeight")
+                        .and_then(serde_yaml::Value::as_str)
+                        .ok_or_else(|| "布局组件字重无效。".to_string())?;
+                    if !["normal", "medium", "bold"].contains(&weight) {
+                        return Err("布局组件字重不受支持。".to_string());
+                    }
                 }
                 if let Some(text) = element_field("text") {
                     let text = text
@@ -1295,6 +1326,46 @@ mod tests {
         assert!(
             validate_theme_yaml("schemaVersion: 1\nname: bad\ncover:\n  overlayOpacity: 81\n")
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn validates_line_elements_without_shape_only_fields() {
+        let theme = r##"schemaVersion: 1
+name: line-test
+colors:
+  background: "#ffffff"
+  foreground: "#1a2437"
+  accent: "#2563c9"
+  surface: "#f4f7fb"
+  muted: "#667085"
+  border: "#ccd4df"
+  codeBackground: "#f3f5f8"
+typography:
+  headingFont: Arial
+  bodyFont: Arial
+layouts:
+  cover:
+    id: cover
+    name: 封面
+    pageType: cover
+    elements:
+      - id: test-line
+        name: 线段
+        x: 10
+        y: 50
+        width: 80
+        height: 0.5
+        type: line
+        borderColor: "#000000"
+        borderWidth: 3.5
+layoutDefaults:
+  cover: cover
+"##;
+
+        assert!(validate_theme_yaml(theme).is_ok());
+        assert!(
+            validate_theme_yaml(&theme.replace("borderWidth: 3.5", "borderWidth: 10.1")).is_err()
         );
     }
 

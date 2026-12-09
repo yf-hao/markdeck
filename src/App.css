@@ -1346,6 +1346,11 @@ button {
   box-shadow: 0 8px 18px rgb(22 34 52 / 14%);
 }
 
+.layout-add-element-menu {
+  right: auto;
+  left: 0;
+}
+
 .layout-more-menu button {
   display: flex;
   align-items: center;
@@ -1441,6 +1446,14 @@ button {
   user-select: none;
 }
 
+.layout-element-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
 .layout-element-html {
   display: block !important;
   padding: 1.2% !important;
@@ -1484,6 +1497,14 @@ button {
   outline: 2px solid #2874e8;
   outline-offset: -2px;
   cursor: move;
+}
+
+.layout-element-line-wrapper.is-selected {
+  outline: none;
+}
+
+.layout-element-line-wrapper .layout-resize-handle {
+  border-radius: 50%;
 }
 
 .layout-element-canvas-background.is-selected {
@@ -1866,8 +1887,13 @@ button {
   color: #c62828;
   background: var(--surface);
   font: inherit;
-  font-size: 10px;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.inspector-copy-button {
+  font-size: 12px;
 }
 
 .inspector-image {
