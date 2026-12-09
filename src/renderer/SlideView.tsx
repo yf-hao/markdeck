@@ -320,11 +320,11 @@ export function SlideView({
       if (direction.includes('s')) height = Math.max(1, Math.min(100 - y, originalHeight + deltaY))
       if (direction.includes('w')) {
         x = Math.max(0, Math.min(originalX + originalWidth - 1, originalX + deltaX))
-        width = originalX + originalWidth - x
+        width = Math.max(1, originalX + originalWidth - x)
       }
       if (direction.includes('n')) {
         y = Math.max(0, Math.min(originalY + originalHeight - 1, originalY + deltaY))
-        height = originalY + originalHeight - y
+        height = Math.max(1, originalY + originalHeight - y)
       }
       onResizeElement?.(element.id, x, y, width, height)
     }
