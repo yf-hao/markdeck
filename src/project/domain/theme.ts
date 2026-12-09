@@ -25,13 +25,12 @@ export const themeBindingValues = [
 
 export const backgroundFitValues = ['cover', 'contain', 'horizontal', 'vertical', 'stretch', 'original', 'custom'] as const
 
-export const themeElementSchema = z.object({
+const baseElementSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/),
   name: z.string().min(1).max(64),
   x: z.number().min(0).max(100),
   y: z.number().min(0).max(100),
-  width: z.number().min(1).max(100),
-  height: z.number().min(1).max(100),
+  type: z.enum(['shape', 'line']).default('shape'),
   binding: z.enum(themeBindingValues),
   text: z.string().max(500).default(''),
   backgroundColor: hexColorSchema.default('#000000'),
@@ -50,14 +49,34 @@ export const themeElementSchema = z.object({
   align: z.enum(['left', 'center', 'right', 'justify']).default('left'),
   fontWeight: z.enum(['normal', 'medium', 'bold']).default('normal'),
   zIndex: z.number().int().default(0),
-}).superRefine((element, context) => {
-  if (element.x + element.width > 100) {
-    context.addIssue({ code: 'custom', path: ['width'], message: '矩形不能超出画布右边界。' })
-  }
-  if (element.y + element.height > 100) {
-    context.addIssue({ code: 'custom', path: ['height'], message: '矩形不能超出画布下边界。' })
-  }
 })
+
+export const themeElementSchema = z.union([
+  baseElementSchema.extend({
+    type: z.literal('shape'),
+    width: z.number().min(1).max(100),
+    height: z.number().min(1).max(100),
+  }).superRefine((element, context) => {
+    if (element.x + element.width > 100) {
+      context.addIssue({ code: 'custom', path: ['width'], message: '矩形不能超出画布右边界。' })
+    }
+    if (element.y + element.height > 100) {
+      context.addIssue({ code: 'custom', path: ['height'], message: '矩形不能超出画布下边界。' })
+    }
+  }),
+  baseElementSchema.extend({
+    type: z.literal('line'),
+    width: z.number().min(0.1).max(100),
+    height: z.number().min(0.1).max(100),
+  }).superRefine((element, context) => {
+    if (element.x + element.width > 100) {
+      context.addIssue({ code: 'custom', path: ['width'], message: '线段不能超出画布右边界。' })
+    }
+    if (element.y + element.height > 100) {
+      context.addIssue({ code: 'custom', path: ['height'], message: '线段不能超出画布下边界。' })
+    }
+  }),
+])
 
 export const themeLayoutSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/),
