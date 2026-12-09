@@ -18,7 +18,7 @@ interface SlideViewProps {
   selectedElementId?: string
   selectedElementIds?: Set<string>
   onSelectElement?: (elementId: string | null) => void
-  onSelectElements?: (elementIds: Set<string>, shiftKey: boolean) => void
+  onSelectElements?: (elementIds: Set<string>) => void
   onMoveElement?: (elementId: string, x: number, y: number) => void
   onMoveElements?: (updates: Array<{ id: string; x: number; y: number }>) => void
   onResizeElement?: (elementId: string, x: number, y: number, width: number, height: number) => void
@@ -180,28 +180,28 @@ export function SlideView({
       event.stopPropagation()
       
       const isDuplicate = event.metaKey || event.ctrlKey
-      if (isDuplicate && onDuplicateElement) {
+      if (isDuplicate && onDuplicateElement && !selectedElementIds?.has(element.id)) {
         onDuplicateElement(element.id)
         return
       }
       
-      // 检查是否在已选中的元素上点击（无Shift）
-      const isAlreadySelected = !event.shiftKey && selectedElementIds?.has(element.id)
+      // 检查是否在已选中的元素上点击
+      const isAlreadySelected = selectedElementIds?.has(element.id)
       
-      // 处理Shift多选
-      if (event.shiftKey && onSelectElements) {
+      // 处理Alt多选（添加或切换选择）
+      if (event.altKey && onSelectElements) {
         const newSelection = new Set(selectedElementIds || (selectedElementId ? new Set([selectedElementId]) : new Set()))
         if (newSelection.has(element.id)) {
           newSelection.delete(element.id)
         } else {
           newSelection.add(element.id)
         }
-        onSelectElements(newSelection, true)
+        onSelectElements(newSelection)
       } else if (!isAlreadySelected) {
         // 单选（仅当元素未被选中时）
         const newSelection = new Set([element.id])
         if (onSelectElements) {
-          onSelectElements(newSelection, false)
+          onSelectElements(newSelection)
         } else {
           onSelectElement?.(element.id)
         }
@@ -381,7 +381,7 @@ export function SlideView({
         } else if (interactive && event.target === event.currentTarget) {
           // 点击空白区域时取消选择
           if (onSelectElements) {
-            onSelectElements(new Set(), false)
+            onSelectElements(new Set())
           } else {
             onSelectElement?.(null)
           }
@@ -397,7 +397,7 @@ export function SlideView({
           aria-hidden="true"
           onClick={() => {
             if (onSelectElements) {
-              onSelectElements(new Set(), false)
+              onSelectElements(new Set())
             } else {
               onSelectElement?.(null)
             }

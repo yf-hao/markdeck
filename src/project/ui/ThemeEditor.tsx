@@ -365,7 +365,7 @@ export function ThemeEditor({
     setSelectedElementId(newId)
   }, [layout])
 
-  const handleSelectElements = useCallback((elementIds: Set<string>, shiftKey: boolean) => {
+  const handleSelectElements = useCallback((elementIds: Set<string>) => {
     setSelectedElementIds(elementIds)
     if (elementIds.size > 1) {
       setShowAlignmentToolbar(true)
