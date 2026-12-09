@@ -157,6 +157,11 @@ export function SlideView({
     const active = interaction.current
     if (!active || active.pointerId !== event.pointerId) return
     
+    // 对于多选，在第一次 move 时设置 capture
+    if (active.selectedElements && active.selectedElements.size > 1 && !event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }
+    
     const deltaX = ((event.clientX - active.startX) / active.bounds.width) * 100
     const deltaY = ((event.clientY - active.startY) / active.bounds.height) * 100
     const { x: originalX, y: originalY, width: originalWidth, height: originalHeight } = active.original
@@ -262,7 +267,6 @@ export function SlideView({
       const startX = event.clientX
       const startY = event.clientY
       onInteractionStart?.()
-      target.setPointerCapture(event.pointerId)
       
       // 保存多选时所有元素的原始位置
       const selectedElements = isAlreadySelected && selectedElementIds ? selectedElementIds : new Set([element.id])
@@ -284,6 +288,11 @@ export function SlideView({
         mode: { type: 'move' },
         selectedElements,
         originalPositions,
+      }
+      
+      // 仅对单选调用 setPointerCapture，多选由容器处理
+      if (selectedElements.size === 1) {
+        target.setPointerCapture(event.pointerId)
       }
     }
     const handleResizePointerDown = (
