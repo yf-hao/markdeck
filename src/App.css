@@ -1607,15 +1607,18 @@ button {
 }
 
 .alignment-toolbar button {
-  padding: 4px 8px;
-  min-width: 28px;
+  width: 28px;
   height: 28px;
+  padding: 0;
   border: 1px solid var(--line);
   background: var(--input-background);
   color: var(--text);
   border-radius: 4px;
   cursor: pointer;
   font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: all 0.2s;
 }
 
