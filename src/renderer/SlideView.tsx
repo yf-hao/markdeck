@@ -19,6 +19,7 @@ interface SlideViewProps {
   onSelectElement?: (elementId: string) => void
   onMoveElement?: (elementId: string, x: number, y: number) => void
   onResizeElement?: (elementId: string, x: number, y: number, width: number, height: number) => void
+  onDuplicateElement?: (elementId: string) => void
   onInteractionStart?: () => void
   onInteractionEnd?: () => void
   interactive?: boolean
@@ -43,6 +44,7 @@ interface LayoutInteraction {
   startY: number
   bounds: DOMRect
   original: { x: number; y: number; width: number; height: number }
+  isDuplicate: boolean
   mode: { type: 'move' } | { type: 'resize'; direction: ResizeDirection }
 }
 
@@ -71,7 +73,7 @@ function getBindingValue(
     case 'presentation.subtitle':
       return presentation.metadata.subtitle ?? ''
     case 'presentation.author':
-      return [presentation.metadata.department, presentation.metadata.author].filter(Boolean).join('　·　')
+      return presentation.metadata.author ?? ''
     case 'presentation.department':
       return presentation.metadata.department ?? ''
     case 'slide.title':
@@ -92,29 +94,32 @@ function colorWithOpacity(color: string, opacity = 100): string {
   return `rgba(${red}, ${green}, ${blue}, ${Math.max(0, Math.min(100, opacity)) / 100})`
 }
 
-function getElementStyle(element: ThemeElement, backgroundImage?: string): CSSProperties {
+function getElementStyle(element: ThemeElement, backgroundImage?: string, theme?: PresentationTheme): CSSProperties {
   return {
     position: 'absolute',
     left: `${element.x}%`,
     top: `${element.y}%`,
     width: `${element.width}%`,
-    height: `${element.height}%`,
+    minHeight: `${element.height}%`,
+    height: 'auto',
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     overflow: 'hidden',
-    padding: '1.2%',
+    padding: '0 1.2%',
     backgroundColor: colorWithOpacity(element.backgroundColor, element.backgroundOpacity),
     border: `1px solid ${colorWithOpacity(element.borderColor, element.borderOpacity)}`,
     backgroundImage: backgroundImage ? `url("${backgroundImage}")` : undefined,
     ...getBackgroundImageStyle(element),
     color: colorWithOpacity(element.color, element.colorOpacity),
     fontSize: `${element.fontSize / 1280 * 100}cqw`,
+    fontFamily: element.fontFamily || theme?.typography.bodyFont,
     fontWeight: element.fontWeight === 'medium' ? 500 : element.fontWeight,
     textAlign: element.align,
     justifyContent: element.align === 'left' || element.align === 'justify' ? 'flex-start' : element.align === 'right' ? 'flex-end' : 'center',
     lineHeight: 1.2,
     cursor: 'default',
     whiteSpace: element.binding === 'slide.body' || element.binding === 'toc.items' ? 'normal' : 'pre-wrap',
+    zIndex: element.zIndex,
   }
 }
 
@@ -153,6 +158,7 @@ export function SlideView({
     const elementStyle = getElementStyle(
       element,
       element.backgroundImage ? assets[element.backgroundImage] : undefined,
+      theme,
     )
     const selected = interactive && selectedElementId === element.id
     const isCanvasBackground = element.x === 0 && element.y === 0 && element.width === 100 && element.height === 100
@@ -161,6 +167,13 @@ export function SlideView({
       if (event.target instanceof Element && event.target.closest('.layout-resize-handle')) return
       event.preventDefault()
       event.stopPropagation()
+      
+      const isDuplicate = event.metaKey || event.ctrlKey
+      if (isDuplicate && onDuplicateElement) {
+        onDuplicateElement(element.id)
+        return
+      }
+      
       onSelectElement?.(element.id)
       const target = event.currentTarget
       const canvas = target.closest<HTMLElement>('.layout-canvas')
@@ -176,6 +189,7 @@ export function SlideView({
         startY,
         bounds,
         original: { x: element.x, y: element.y, width: element.width, height: element.height },
+        isDuplicate: false,
         mode: { type: 'move' },
       }
     }
@@ -202,6 +216,7 @@ export function SlideView({
         startY,
         bounds,
         original,
+        isDuplicate: false,
         mode: { type: 'resize', direction },
       }
     }
@@ -283,10 +298,17 @@ export function SlideView({
       data-id={slide.id}
       data-layout-id={layout.id}
       style={style}
-      onClick={layout.pageType === 'toc' ? handleTocClick : undefined}
+      onClick={(event) => {
+        if (layout.pageType === 'toc') {
+          handleTocClick(event as unknown as MouseEvent<HTMLElement>)
+        } else if (interactive && event.target === event.currentTarget) {
+          // 点击空白区域时取消选择
+          onSelectElement(null)
+        }
+      }}
     >
       {layout.elements.map(renderElement)}
-      {interactive && <div className="layout-canvas-empty" aria-hidden="true" />}
+      {interactive && <div className="layout-canvas-empty" aria-hidden="true" onClick={() => onSelectElement(null)} />}
     </article>
   )
 }

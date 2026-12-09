@@ -19,3 +19,15 @@ export function saveProjectDocument(gateway: ProjectGateway, content: string): P
 export function saveProjectTheme(gateway: ProjectGateway, theme: string): Promise<void> {
   return gateway.saveTheme(theme)
 }
+
+export function deleteProjectTheme(gateway: ProjectGateway, path: string): Promise<ProjectSnapshot> {
+  return gateway.deleteTheme(path)
+}
+
+export function duplicateProjectTheme(gateway: ProjectGateway, path: string): Promise<ProjectSnapshot> {
+  return gateway.duplicateTheme(path)
+}
+
+export function renameProjectTheme(gateway: ProjectGateway, path: string, newName: string): Promise<ProjectSnapshot> {
+  return gateway.renameTheme(path, newName)
+}

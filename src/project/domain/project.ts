@@ -70,4 +70,7 @@ export interface ProjectGateway {
   saveAsset(filename: string, dataUrl: string): Promise<ProjectAsset>
   activateTheme(path: string): Promise<ProjectSnapshot>
   createTheme(name: string, theme: string): Promise<ProjectSnapshot>
+  deleteTheme(path: string): Promise<ProjectSnapshot>
+  duplicateTheme(path: string): Promise<ProjectSnapshot>
+  renameTheme(path: string, newName: string): Promise<ProjectSnapshot>
 }

@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import type { Presentation } from './core/model'
 import { parsePresentation } from './markdown/parsePresentation'
-import { createProject, openProject, saveProjectDocument, saveProjectTheme } from './project/application/projectUseCases'
+import { createProject, openProject, saveProjectDocument, saveProjectTheme, deleteProjectTheme, duplicateProjectTheme, renameProjectTheme } from './project/application/projectUseCases'
 import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
 import { isDesktopApp, tauriProjectGateway } from './project/adapters/tauriProjectGateway'
 import type { ProjectSnapshot } from './project/domain/project'
@@ -150,6 +150,24 @@ function App() {
     if (isDirty) throw new Error('请先保存当前更改，再新建主题。')
     const nextTheme = { ...theme, name }
     const snapshot = await projectGateway.createTheme(name, serializeTheme(nextTheme))
+    installProjectSnapshot(snapshot)
+  }
+
+  const duplicateProjectTheme = async (path: string) => {
+    if (isDirty) throw new Error('请先保存当前更改，再复制主题。')
+    const snapshot = await projectGateway.duplicateTheme(path)
+    installProjectSnapshot(snapshot)
+  }
+
+  const deleteProjectTheme = async (path: string) => {
+    if (isDirty) throw new Error('请先保存当前更改，再删除主题。')
+    const snapshot = await projectGateway.deleteTheme(path)
+    installProjectSnapshot(snapshot)
+  }
+
+  const renameProjectTheme = async (path: string, newName: string) => {
+    if (isDirty) throw new Error('请先保存当前更改，再重命名主题。')
+    const snapshot = await projectGateway.renameTheme(path, newName)
     installProjectSnapshot(snapshot)
   }
 
@@ -554,6 +572,9 @@ function App() {
             onUpload={uploadThemeAsset}
             onCreateTheme={createProjectTheme}
             onSelectTheme={selectProjectTheme}
+            onDuplicateTheme={duplicateProjectTheme}
+            onDeleteTheme={deleteProjectTheme}
+            onRenameTheme={renameProjectTheme}
           />
         ) : (
           <section className="editor-placeholder">

@@ -2,16 +2,16 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { projectAssetSchema, projectSnapshotSchema, type ProjectGateway } from '../domain/project'
 
 async function invokeProjectSnapshot(
-  command: 'create_project' | 'open_project' | 'activate_project_theme' | 'create_project_theme',
-  args?: { name: string } | { path: string } | { name: string; theme: string },
+  command: 'create_project' | 'open_project' | 'activate_project_theme' | 'create_project_theme' | 'delete_project_theme' | 'duplicate_project_theme' | 'rename_project_theme',
+  args?: { name: string } | { path: string } | { name: string; theme: string } | { path: string; newName: string },
 ) {
   const result = await invoke<unknown>(command, args)
   return result === null ? null : projectSnapshotSchema.parse(result)
 }
 
 async function invokeRequiredProjectSnapshot(
-  command: 'activate_project_theme' | 'create_project_theme',
-  args: { path: string } | { name: string; theme: string },
+  command: 'activate_project_theme' | 'create_project_theme' | 'delete_project_theme' | 'duplicate_project_theme' | 'rename_project_theme',
+  args: { path: string } | { name: string; theme: string } | { path: string; newName: string },
 ) {
   const result = await invoke<unknown>(command, args)
   if (result === null) throw new Error(`Tauri 命令“${command}”未返回项目。`)
@@ -25,6 +25,9 @@ export const tauriProjectGateway: ProjectGateway = {
   saveTheme: (theme) => invoke<void>('save_project_theme', { theme }),
   activateTheme: (path) => invokeRequiredProjectSnapshot('activate_project_theme', { path }),
   createTheme: (name, theme) => invokeRequiredProjectSnapshot('create_project_theme', { name, theme }),
+  deleteTheme: (path) => invokeRequiredProjectSnapshot('delete_project_theme', { path }),
+  duplicateTheme: (path) => invokeRequiredProjectSnapshot('duplicate_project_theme', { path }),
+  renameTheme: (path, newName) => invokeRequiredProjectSnapshot('rename_project_theme', { path, newName }),
   async saveAsset(filename, dataUrl) {
     const result = await invoke<unknown>('save_project_asset', { filename, dataUrl })
     return projectAssetSchema.parse(result)

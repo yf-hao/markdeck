@@ -46,8 +46,10 @@ export const themeElementSchema = z.object({
   color: hexColorSchema.default('#ffffff'),
   colorOpacity: z.number().min(0).max(100).optional(),
   fontSize: z.number().min(8).max(96).default(32),
+  fontFamily: fontFamilySchema.optional(),
   align: z.enum(['left', 'center', 'right', 'justify']).default('left'),
   fontWeight: z.enum(['normal', 'medium', 'bold']).default('normal'),
+  zIndex: z.number().int().default(0),
 }).superRefine((element, context) => {
   if (element.x + element.width > 100) {
     context.addIssue({ code: 'custom', path: ['width'], message: '矩形不能超出画布右边界。' })

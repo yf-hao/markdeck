@@ -450,6 +450,99 @@ export function createBrowserProjectGateway(
       }
       return { path: `assets/${filename}`, dataUrl }
     },
+
+    async deleteTheme(path) {
+      if (!currentProject) throw new Error('当前没有打开的项目。')
+      const safePath = projectRelativePathSchema.parse(path)
+      if (!safePath.startsWith('themes/') || !safePath.toLowerCase().endsWith('.yaml')) {
+        throw new Error('主题路径无效。')
+      }
+      if (safePath === currentProject.manifest.defaultTheme) {
+        throw new Error('不能删除当前激活的主题。请先切换到其他主题。')
+      }
+      const filename = safePath.split('/').pop()
+      if (!filename) throw new Error('主题文件名无效。')
+      const themesDirectory = await currentProject.root.getDirectoryHandle('themes')
+      try {
+        await themesDirectory.removeEntry(filename)
+      } catch (error) {
+        throw new Error(`无法删除主题文件：${getErrorMessage(error)}`)
+      }
+      const loaded = await loadProject(currentProject.root)
+      currentProject = loaded
+      return loaded.snapshot
+    },
+
+    async duplicateTheme(path) {
+      if (!currentProject) throw new Error('当前没有打开的项目。')
+      const safePath = projectRelativePathSchema.parse(path)
+      if (!safePath.startsWith('themes/') || !safePath.toLowerCase().endsWith('.yaml')) {
+        throw new Error('主题路径无效。')
+      }
+      const sourceThemeText = await readProjectText(currentProject.root, safePath)
+      const parsedTheme = parseTheme(sourceThemeText)
+      const baseNameMatch = safePath.match(/themes\/(.+?)(?:-[\da-f]{8})?\.yaml$/i)
+      const baseName = baseNameMatch ? baseNameMatch[1] : 'theme-copy'
+      const newName = `${baseName}-copy`
+      const existingThemes = await loadProjectThemes(currentProject.root)
+      let finalName = newName
+      let counter = 1
+      while (existingThemes.some((theme) => theme.name === finalName) || finalName === parsedTheme.name) {
+        finalName = `${newName}-${counter}`
+        counter++
+      }
+      const copiedTheme = { ...parsedTheme, name: finalName }
+      const themeText = stringifyYaml(copiedTheme)
+      const filename = `${finalName.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'theme'}-${crypto.randomUUID().slice(0, 8)}.yaml`
+      const newPath = `themes/${filename}`
+      await writeProjectText(currentProject.root, newPath, themeText)
+      const loaded = await loadProject(currentProject.root)
+      currentProject = loaded
+      return loaded.snapshot
+    },
+
+    async renameTheme(path, newName) {
+      if (!currentProject) throw new Error('当前没有打开的项目。')
+      const safePath = projectRelativePathSchema.parse(path)
+      if (!safePath.startsWith('themes/') || !safePath.toLowerCase().endsWith('.yaml')) {
+        throw new Error('主题路径无效。')
+      }
+      const normalizedName = newName.trim()
+      if (!normalizedName || normalizedName.length > 64) {
+        throw new Error('主题名称不能为空且不能超过 64 个字符。')
+      }
+      const themeText = await readProjectText(currentProject.root, safePath)
+      const parsedTheme = parseTheme(themeText)
+      if (parsedTheme.name === normalizedName) {
+        throw new Error('新名称与当前名称相同。')
+      }
+      const existingThemes = await loadProjectThemes(currentProject.root)
+      if (existingThemes.some((theme) => theme.path !== safePath && theme.name === normalizedName)) {
+        throw new Error('已有同名主题，请使用其他名称。')
+      }
+      const renamedTheme = { ...parsedTheme, name: normalizedName }
+      const newThemeText = stringifyYaml(renamedTheme)
+      const handle = await getProjectFile(currentProject.root, safePath)
+      const writable = await handle.createWritable()
+      try {
+        const latestTheme = await readProjectText(currentProject.root, safePath)
+        if (latestTheme !== themeText) {
+          throw new Error('主题文件已被其他程序修改。请先重新打开项目，再继续编辑。')
+        }
+        await writable.write(newThemeText)
+        await writable.close()
+      } catch (error) {
+        try {
+          await writable.abort()
+        } catch (abortError) {
+          throw new AggregateError([error, abortError], '重命名主题失败，且无法取消未完成的写入。')
+        }
+        throw error
+      }
+      const loaded = await loadProject(currentProject.root)
+      currentProject = loaded
+      return loaded.snapshot
+    },
   }
 }
 

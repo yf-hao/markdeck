@@ -5,16 +5,17 @@
   "type": "module",
   "packageManager": "pnpm@10.12.1",
   "scripts": {
-    "predev": "node scripts/prepare-katex-fonts.mjs",
+    "prepare-fonts": "node scripts/prepare-fonts.mjs",
+    "predev": "node scripts/prepare-fonts.mjs && node scripts/prepare-katex-fonts.mjs",
     "dev": "vite",
-    "prebuild": "node scripts/prepare-katex-fonts.mjs",
+    "prebuild": "node scripts/prepare-fonts.mjs && node scripts/prepare-katex-fonts.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "pretest": "node scripts/prepare-katex-fonts.mjs",
+    "pretest": "node scripts/prepare-fonts.mjs && node scripts/prepare-katex-fonts.mjs",
     "test": "vitest run"
   },
   "dependencies": {

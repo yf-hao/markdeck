@@ -576,6 +576,164 @@ fn create_project_theme(
 }
 
 #[tauri::command]
+fn delete_project_theme(
+    runtime: State<'_, ProjectRuntime>,
+    path: String,
+) -> Result<ProjectSnapshot, String> {
+    let path = path.trim();
+    validate_relative_path(path, false)?;
+    if !path.starts_with("themes/") || !path.to_lowercase().ends_with(".yaml") {
+        return Err("主题路径无效。".to_string());
+    }
+    let mut current = runtime
+        .0
+        .lock()
+        .map_err(|_| "项目状态暂时不可用。".to_string())?;
+    let project = current
+        .as_mut()
+        .ok_or_else(|| "当前没有打开的项目。".to_string())?;
+    if path == project.manifest.default_theme {
+        return Err("不能删除当前激活的主题。请先切换到其他主题。".to_string());
+    }
+    let theme_path = resolve_existing_project_file(&project.root, path)?;
+    fs::remove_file(&theme_path)
+        .map_err(|error| format!("无法删除主题文件：{error}"))?;
+    let (updated, snapshot) = load_project(project.root.clone())?;
+    *project = updated;
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn duplicate_project_theme(
+    runtime: State<'_, ProjectRuntime>,
+    path: String,
+) -> Result<ProjectSnapshot, String> {
+    let path = path.trim();
+    validate_relative_path(path, false)?;
+    if !path.starts_with("themes/") || !path.to_lowercase().ends_with(".yaml") {
+        return Err("主题路径无效。".to_string());
+    }
+    let mut current = runtime
+        .0
+        .lock()
+        .map_err(|_| "项目状态暂时不可用。".to_string())?;
+    let project = current
+        .as_mut()
+        .ok_or_else(|| "当前没有打开的项目。".to_string())?;
+    let source_theme_path = resolve_existing_project_file(&project.root, path)?;
+    let source_theme_text = fs::read_to_string(&source_theme_path)
+        .map_err(|error| format!("无法读取源主题文件：{error}"))?;
+    validate_theme_yaml(&source_theme_text)?;
+    let value: serde_yaml::Value =
+        serde_yaml::from_str(&source_theme_text).map_err(|error| format!("主题 YAML 无效：{error}"))?;
+    let old_name = value
+        .get("name")
+        .and_then(serde_yaml::Value::as_str)
+        .unwrap_or("theme");
+    let base_name = if old_name.ends_with("-copy") {
+        &old_name[..old_name.len() - 5]
+    } else {
+        old_name
+    };
+    let existing_themes = read_project_themes(&project.root)?;
+    let mut final_name = format!("{}-copy", base_name);
+    let mut counter = 1;
+    while existing_themes.iter().any(|t| t.name == final_name) || final_name == old_name {
+        final_name = format!("{}-copy-{}", base_name, counter);
+        counter += 1;
+    }
+    let mut copied_value = value.clone();
+    *copied_value
+        .get_mut("name")
+        .ok_or_else(|| "主题配置中无法找到 name 字段。".to_string())?
+        = serde_yaml::Value::String(final_name);
+    let new_theme_text =
+        serde_yaml::to_string(&copied_value).map_err(|error| format!("无法生成新主题：{error}"))?;
+    let filename = format!("theme-{}.yaml", uuid::Uuid::new_v4());
+    let themes_directory = fs::canonicalize(project.root.join("themes"))
+        .map_err(|error| format!("无法访问项目主题目录：{error}"))?;
+    if !themes_directory.starts_with(&project.root) || !themes_directory.is_dir() {
+        return Err("项目主题目录不在项目目录中。".to_string());
+    }
+    let new_theme_path = themes_directory.join(&filename);
+    let mut theme_file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&new_theme_path)
+        .map_err(|error| format!("无法创建新主题文件：{error}"))?;
+    let write_result = theme_file
+        .write_all(new_theme_text.as_bytes())
+        .and_then(|()| theme_file.sync_all());
+    if let Err(error) = write_result {
+        return match fs::remove_file(&new_theme_path) {
+            Ok(()) => Err(format!("无法保存新主题文件：{error}")),
+            Err(cleanup_error) => Err(format!(
+                "无法保存新主题文件：{error}；同时无法清理临时主题文件：{cleanup_error}"
+            )),
+        };
+    }
+    let (updated, snapshot) = load_project(project.root.clone())?;
+    *project = updated;
+    Ok(snapshot)
+}
+
+#[tauri::command]
+fn rename_project_theme(
+    runtime: State<'_, ProjectRuntime>,
+    path: String,
+    new_name: String,
+) -> Result<ProjectSnapshot, String> {
+    let path = path.trim();
+    let new_name = new_name.trim();
+    validate_relative_path(path, false)?;
+    if !path.starts_with("themes/") || !path.to_lowercase().ends_with(".yaml") {
+        return Err("主题路径无效。".to_string());
+    }
+    if new_name.is_empty() || new_name.chars().count() > 64 {
+        return Err("主题名称不能为空且不能超过 64 个字符。".to_string());
+    }
+    let mut current = runtime
+        .0
+        .lock()
+        .map_err(|_| "项目状态暂时不可用。".to_string())?;
+    let project = current
+        .as_mut()
+        .ok_or_else(|| "当前没有打开的项目。".to_string())?;
+    let theme_path = resolve_existing_project_file(&project.root, path)?;
+    let theme_text = fs::read_to_string(&theme_path)
+        .map_err(|error| format!("无法读取主题文件：{error}"))?;
+    validate_theme_yaml(&theme_text)?;
+    let value: serde_yaml::Value =
+        serde_yaml::from_str(&theme_text).map_err(|error| format!("主题 YAML 无效：{error}"))?;
+    let old_name = value
+        .get("name")
+        .and_then(serde_yaml::Value::as_str)
+        .unwrap_or("theme");
+    if old_name == new_name {
+        return Err("新名称与当前名称相同。".to_string());
+    }
+    if read_project_themes(&project.root)?
+        .iter()
+        .any(|theme| theme.path != path && theme.name == new_name)
+    {
+        return Err("已有同名主题，请使用其他名称。".to_string());
+    }
+    let mut renamed_value = value;
+    *renamed_value
+        .get_mut("name")
+        .ok_or_else(|| "主题配置中无法找到 name 字段。".to_string())?
+        = serde_yaml::Value::String(new_name.to_string());
+    let new_theme_text =
+        serde_yaml::to_string(&renamed_value).map_err(|error| format!("无法生成主题：{error}"))?;
+    if let Err(error) = write_atomic_text(&theme_path, &new_theme_text) {
+        return Err(error);
+    }
+    let (updated, snapshot) = load_project(project.root.clone())?;
+    *project = updated;
+    Ok(snapshot)
+}
+
+#[tauri::command]
 fn save_project_document(
     runtime: State<'_, ProjectRuntime>,
     content: String,
@@ -1279,6 +1437,9 @@ pub fn run() {
             open_project,
             activate_project_theme,
             create_project_theme,
+            delete_project_theme,
+            duplicate_project_theme,
+            rename_project_theme,
             save_project_document,
             save_project_theme,
             save_project_asset

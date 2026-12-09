@@ -5,9 +5,39 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f7fb" />
     <title>MarkDeck</title>
+    <noscript>
+      <link rel="stylesheet" href="/src/generated-fonts.css" />
+    </noscript>
+    <style>
+      @font-face {
+        font-family: 'Microsoft YaHei';
+        src: url('/fonts/msyh.ttc') format('truetype-variations');
+        font-weight: normal;
+      }
+      @font-face {
+        font-family: 'Noto Sans SC';
+        src: url('/fonts/noto-sans-regular.ttf') format('truetype');
+        font-weight: 400;
+      }
+      @font-face {
+        font-family: 'Noto Sans SC';
+        src: url('/fonts/noto-sans-bold.ttf') format('truetype');
+        font-weight: 700;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // Load fonts CSS based on environment before React initializes
+      (function() {
+        const link = document.createElement('link')
+        link.rel = 'stylesheet'
+        link.href = window.__TAURI__ ? './generated-fonts-tauri.css' : './generated-fonts.css'
+        // Insert before other stylesheets
+        document.head.insertBefore(link, document.head.firstChild)
+      })()
+    </script>
   </body>
 </html>

@@ -12,6 +12,8 @@ dist
 dist-ssr
 *.local
 /public/generated/
+/src/generated-fonts.css
+/src/project/generated/
 
 # Editor directories and files
 .vscode/*
@@ -23,3 +25,4 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+

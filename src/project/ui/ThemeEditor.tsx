@@ -6,7 +6,11 @@ import {
   AlignRight,
   ChevronDown,
   ChevronRight,
+  ChevronsDown,
+  ChevronsUp,
+  ChevronUp,
   Copy,
+  Edit2,
   MoreHorizontal,
   Plus,
   Redo2,
@@ -26,6 +30,7 @@ import {
   type ThemeElement,
   type ThemeLayout,
 } from '../domain/theme'
+import { availableFonts } from '../generated/fonts'
 import { SlideView } from '../../renderer/SlideView'
 import { ThemedSelect } from './ThemedSelect'
 
@@ -57,6 +62,9 @@ interface ThemeEditorProps {
   onUpload: (file: File) => Promise<ProjectAsset>
   onCreateTheme: (name: string) => Promise<void>
   onSelectTheme: (path: string) => Promise<void>
+  onDuplicateTheme?: (path: string) => Promise<void>
+  onDeleteTheme?: (path: string) => Promise<void>
+  onRenameTheme?: (path: string, newName: string) => Promise<void>
 }
 
 interface ThemeColorPickerProps {
@@ -161,6 +169,12 @@ const fontFields = [
   ['bodyFont', '正文字体'],
 ] as const
 
+// 使用从 public/fonts 目录动态生成的字体列表
+// globalFonts: 用于设置全局字体（标题、正文）- 不包含"默认继承全局字体"
+const globalFonts = availableFonts.filter(font => font.value !== '')
+// commonFonts: 用于元素级字体选择 - 包含"默认继承全局字体"
+const commonFonts = availableFonts
+
 const themeSwatches = ['#b81d2e', '#2874e8', '#ed8b22', '#7656c8'] as const
 
 function makePreview(
@@ -217,6 +231,9 @@ export function ThemeEditor({
   onUpload,
   onCreateTheme,
   onSelectTheme,
+  onDuplicateTheme,
+  onDeleteTheme,
+  onRenameTheme,
 }: ThemeEditorProps) {
   const [selectedLayoutId, setSelectedLayoutId] = useState(theme.layoutDefaults.cover)
   const [selectedElementId, setSelectedElementId] = useState<string | null>(
@@ -226,6 +243,10 @@ export function ThemeEditor({
   )
   const [newThemeName, setNewThemeName] = useState('')
   const [isCreatingTheme, setIsCreatingTheme] = useState(false)
+  const [renamingThemePath, setRenamingThemePath] = useState<string | null>(null)
+  const [renamingThemeNewName, setRenamingThemeNewName] = useState('')
+  const [openThemeMenuPath, setOpenThemeMenuPath] = useState<string | null>(null)
+  const [fontSizeInput, setFontSizeInput] = useState<string | null>(null)
   const [operationError, setOperationError] = useState('')
   const [uploading, setUploading] = useState(false)
   const [showGlobalStyles, setShowGlobalStyles] = useState(false)
@@ -262,6 +283,18 @@ export function ThemeEditor({
   useEffect(() => {
     themeForHistory.current = theme
   }, [theme])
+
+  useEffect(() => {
+    if (!openThemeMenuPath) return
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement
+      if (!target.closest('.theme-menu-container')) {
+        setOpenThemeMenuPath(null)
+      }
+    }
+    document.addEventListener('click', handleClickOutside)
+    return () => document.removeEventListener('click', handleClickOutside)
+  }, [openThemeMenuPath])
 
   const refreshHistoryStatus = useCallback(() => {
     setHistoryStatus({
@@ -315,6 +348,20 @@ export function ThemeEditor({
     onChange(next)
   }, [onChange, refreshHistoryStatus])
 
+  const duplicateElement = useCallback((elementId: string) => {
+    const element = layout.elements.find((el) => el.id === elementId)
+    if (!element) return
+    const newId = `${layout.id}-element-${crypto.randomUUID().slice(0, 8)}`
+    const duplicate: ThemeElement = {
+      ...element,
+      id: newId,
+      x: Math.min(100 - element.width, element.x + 2),
+      y: Math.min(100 - element.height, element.y + 2),
+    }
+    updateLayout({ ...layout, elements: [...layout.elements, duplicate] })
+    setSelectedElementId(newId)
+  }, [layout])
+
   useEffect(() => {
     const handleHistoryShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
@@ -334,6 +381,32 @@ export function ThemeEditor({
     document.addEventListener('keydown', handleHistoryShortcut)
     return () => document.removeEventListener('keydown', handleHistoryShortcut)
   }, [redoThemeChange, undoThemeChange])
+
+  useEffect(() => {
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && selectedElementId) {
+        event.preventDefault()
+        setSelectedElementId(null)
+      }
+    }
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [selectedElementId])
+
+  useEffect(() => {
+    const handleCopy = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+      if (event.key.toLowerCase() !== 'c') return
+      if (!selectedElement) return
+      const target = event.target
+      if (target instanceof HTMLElement
+        && (target.isContentEditable || target.closest('input, textarea, select, [contenteditable="true"]'))) return
+      event.preventDefault()
+      duplicateElement(selectedElement.id)
+    }
+    document.addEventListener('keydown', handleCopy)
+    return () => document.removeEventListener('keydown', handleCopy)
+  }, [selectedElement, duplicateElement])
 
   const setLayoutAsDefault = (item: ThemeLayout) => {
     if (item.pageType === 'custom') return
@@ -365,6 +438,32 @@ export function ThemeEditor({
       ...layout,
       elements: layout.elements.map((element) => element.id === id ? { ...element, ...updates } : element),
     })
+  }
+
+  const moveElementToFront = (id: string) => {
+    // 设置为元素总数（确保在最前面）
+    updateElement(id, { zIndex: layout.elements.length })
+  }
+
+  const moveElementToBack = (id: string) => {
+    // 设置为 0（确保在最后面但仍可见）
+    updateElement(id, { zIndex: 0 })
+  }
+
+  const moveElementUp = (id: string) => {
+    const element = layout.elements.find(el => el.id === id)
+    if (element) {
+      const nextZIndex = Math.min((element.zIndex ?? 0) + 1, layout.elements.length)
+      updateElement(id, { zIndex: nextZIndex })
+    }
+  }
+
+  const moveElementDown = (id: string) => {
+    const element = layout.elements.find(el => el.id === id)
+    if (element) {
+      const nextZIndex = Math.max((element.zIndex ?? 0) - 1, 0)
+      updateElement(id, { zIndex: nextZIndex })
+    }
   }
 
   const imageRangeHistoryProps = {
@@ -459,6 +558,7 @@ export function ThemeEditor({
       fontSize: 28,
       align: 'left',
       fontWeight: 'normal',
+      zIndex: 0,
     }
     updateLayout({ ...layout, elements: [...layout.elements, element] })
     setSelectedElementId(id)
@@ -497,7 +597,14 @@ export function ThemeEditor({
     setOperationError('')
     try {
       const asset = await onUpload(file)
-      updateElement(selectedElement.id, { backgroundImage: asset.path })
+      updateElement(selectedElement.id, {
+        backgroundImage: asset.path,
+        backgroundColor: 'transparent',
+        textColor: 'transparent',
+        borderColor: 'transparent',
+        textOpacity: 0,
+        borderOpacity: 0,
+      })
     } catch (error) {
       setOperationError(error instanceof Error ? error.message : '无法上传图片。')
     } finally {
@@ -545,25 +652,148 @@ export function ThemeEditor({
           <div className="theme-list">
             {(themes.length ? themes : [{ path: '', name: theme.name }]).map((entry, index) => {
               const isActive = activeThemePath ? entry.path === activeThemePath : !entry.path
+              const isMenuOpen = openThemeMenuPath === entry.path
               return (
-                <button
-                  type="button"
-                  key={entry.path || entry.name}
-                  className={`theme-list-item${isActive ? ' selected' : ''}`}
-                  disabled={!entry.path || !canSave || isDirty}
-                  onClick={() => void changeTheme(entry.path)}
-                >
-                  <span
-                    className="theme-color-swatch"
-                    style={{ backgroundColor: isActive ? currentThemeSwatch : themeSwatches[index % themeSwatches.length] }}
-                  />
-                  <span>{entry.name}</span>
-                  {isActive && <span className="theme-list-active" aria-label="当前主题" />}
-                </button>
+                <div key={entry.path || entry.name} className="theme-list-item-container">
+                  <button
+                    type="button"
+                    className={`theme-list-item${isActive ? ' selected' : ''}`}
+                    disabled={!entry.path || !canSave || isDirty}
+                    onClick={() => void changeTheme(entry.path)}
+                  >
+                    <span
+                      className="theme-color-swatch"
+                      style={{ backgroundColor: isActive ? currentThemeSwatch : themeSwatches[index % themeSwatches.length] }}
+                    />
+                    <span>{entry.name}</span>
+                    {isActive && <span className="theme-list-active" aria-label="当前主题" />}
+                  </button>
+                  {entry.path && (
+                    <div className="theme-menu-container">
+                      <button
+                        type="button"
+                        className="icon-button"
+                        title="主题操作"
+                        aria-label="主题操作"
+                        aria-haspopup="menu"
+                        aria-expanded={isMenuOpen}
+                        disabled={!canSave || isDirty}
+                        onClick={() => setOpenThemeMenuPath(isMenuOpen ? null : entry.path)}
+                      >
+                        <MoreHorizontal size={16} />
+                      </button>
+                      {isMenuOpen && (
+                        <div className="theme-menu" role="menu">
+                          <button
+                            type="button"
+                            className="theme-menu-item"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenThemeMenuPath(null)
+                              setRenamingThemePath(entry.path)
+                              setRenamingThemeNewName(entry.name)
+                            }}
+                          >
+                            <Edit2 size={14} />
+                            <span>重命名</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="theme-menu-item"
+                            role="menuitem"
+                            onClick={async () => {
+                              setOpenThemeMenuPath(null)
+                              try {
+                                await onDuplicateTheme?.(entry.path)
+                              } catch (error) {
+                                alert(`复制主题失败：${error instanceof Error ? error.message : String(error)}`)
+                              }
+                            }}
+                          >
+                            <Copy size={14} />
+                            <span>复制</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="theme-menu-item theme-menu-item-danger"
+                            role="menuitem"
+                            disabled={isActive}
+                            onClick={async () => {
+                              setOpenThemeMenuPath(null)
+                              if (!confirm(`确定要删除主题"${entry.name}"吗？`)) return
+                              try {
+                                await onDeleteTheme?.(entry.path)
+                              } catch (error) {
+                                alert(`删除主题失败：${error instanceof Error ? error.message : String(error)}`)
+                              }
+                            }}
+                          >
+                            <Trash2 size={14} />
+                            <span>删除</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               )
             })}
           </div>
         </section>
+
+        {renamingThemePath && (
+          <div className="modal-overlay" onClick={() => setRenamingThemePath(null)}>
+            <div className="modal" onClick={(e) => e.stopPropagation()}>
+              <h2>重命名主题</h2>
+              <input
+                type="text"
+                value={renamingThemeNewName}
+                onChange={(e) => setRenamingThemeNewName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setRenamingThemePath(null)
+                    void (async () => {
+                      try {
+                        await onRenameTheme?.(renamingThemePath, renamingThemeNewName)
+                      } catch (error) {
+                        alert(`重命名主题失败：${error instanceof Error ? error.message : String(error)}`)
+                      }
+                    })()
+                  } else if (e.key === 'Escape') {
+                    setRenamingThemePath(null)
+                  }
+                }}
+                autoFocus
+                placeholder="输入新的主题名称"
+              />
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setRenamingThemePath(null)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="button button-primary"
+                  onClick={() => {
+                    setRenamingThemePath(null)
+                    void (async () => {
+                      try {
+                        await onRenameTheme?.(renamingThemePath!, renamingThemeNewName)
+                      } catch (error) {
+                        alert(`重命名主题失败：${error instanceof Error ? error.message : String(error)}`)
+                      }
+                    })()
+                  }}
+                >
+                  确定
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="layout-list-heading">
           <strong>页面布局</strong>
@@ -638,16 +868,18 @@ export function ThemeEditor({
               ))}
             </div>
             {fontFields.map(([key, label]) => (
-              <label className="theme-field" key={key}>
+              <div className="theme-field" key={key}>
                 <span>{label}</span>
-                <input
+                <ThemedSelect
+                  ariaLabel={label}
                   value={theme.typography[key]}
-                  onChange={(event) => commitTheme({
+                  options={globalFonts}
+                  onValueChange={(value) => commitTheme({
                     ...theme,
-                    typography: { ...theme.typography, [key]: event.target.value },
+                    typography: { ...theme.typography, [key]: value },
                   })}
                 />
-              </label>
+              </div>
             ))}
           </div>
         )}
@@ -702,12 +934,13 @@ export function ThemeEditor({
             onSelectElement={setSelectedElementId}
             onMoveElement={(id, x, y) => updateElement(id, { x, y })}
             onResizeElement={(id, x, y, width, height) => updateElement(id, { x, y, width, height })}
+            onDuplicateElement={duplicateElement}
             onInteractionStart={beginThemeEdit}
             onInteractionEnd={endThemeEdit}
           />
         </div>
         <div className="layout-canvas-footer">
-          <div><span className="canvas-ratio">16:9 <ChevronDown size={12} /></span><span className="canvas-tip">ⓘ　拖动矩形调整位置与大小</span></div>
+          <div><span className="canvas-ratio">16:9 <ChevronDown size={12} /></span><span className="canvas-tip">ⓘ　拖动矩形调整位置与大小 • Cmd+拖拽或Ctrl+C复制</span></div>
           <span>{layout.elements.length} 个组件</span>
         </div>
       </div>
@@ -789,8 +1022,46 @@ export function ThemeEditor({
             </div>
             <label className="inspector-field">
               <span>字体大小</span>
-              <input type="number" min="8" max="96" value={selectedElement.fontSize} onChange={(event) => updateElement(selectedElement.id, { fontSize: Math.max(8, Math.min(96, Number(event.target.value))) })} />
+              <input 
+                type="text"
+                inputMode="numeric"
+                value={fontSizeInput !== null ? fontSizeInput : selectedElement.fontSize}
+                onFocus={(event) => {
+                  setFontSizeInput(String(selectedElement.fontSize))
+                  event.target.select()
+                }}
+                onChange={(event) => setFontSizeInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    const value = Number((event.target as HTMLInputElement).value)
+                    if (!Number.isNaN(value)) {
+                      updateElement(selectedElement.id, { fontSize: Math.max(8, Math.min(96, value)) })
+                    }
+                    setFontSizeInput(null)
+                  } else if (event.key === 'Escape') {
+                    setFontSizeInput(null)
+                  }
+                }}
+                onBlur={() => {
+                  if (fontSizeInput !== null) {
+                    const value = Number(fontSizeInput)
+                    if (!Number.isNaN(value)) {
+                      updateElement(selectedElement.id, { fontSize: Math.max(8, Math.min(96, value)) })
+                    }
+                    setFontSizeInput(null)
+                  }
+                }}
+              />
             </label>
+            <div className="inspector-field">
+              <span>字体</span>
+              <ThemedSelect
+                ariaLabel="字体"
+                value={selectedElement.fontFamily ?? ''}
+                options={commonFonts}
+                onValueChange={(value) => updateElement(selectedElement.id, { fontFamily: value || undefined })}
+              />
+            </div>
             <div className="inspector-field">
               <span>文字颜色</span>
               <ThemeColorPicker
@@ -807,6 +1078,15 @@ export function ThemeEditor({
                 color={selectedElement.backgroundColor}
                 opacity={selectedElement.backgroundOpacity ?? 100}
                 onChange={(color, opacity) => updateElement(selectedElement.id, { backgroundColor: color, backgroundOpacity: opacity })}
+              />
+            </div>
+            <div className="inspector-field">
+              <span>边框颜色</span>
+              <ThemeColorPicker
+                label="边框"
+                color={selectedElement.borderColor}
+                opacity={selectedElement.borderOpacity ?? 100}
+                onChange={(color, opacity) => updateElement(selectedElement.id, { borderColor: color, borderOpacity: opacity })}
               />
             </div>
             {selectedElement.backgroundImage && (
@@ -871,15 +1151,6 @@ export function ThemeEditor({
             )}
             <details className="inspector-advanced">
               <summary>更多背景选项</summary>
-              <div className="inspector-field">
-                <span>边框颜色</span>
-                <ThemeColorPicker
-                  label="边框"
-                  color={selectedElement.borderColor}
-                  opacity={selectedElement.borderOpacity ?? 100}
-                  onChange={(color, opacity) => updateElement(selectedElement.id, { borderColor: color, borderOpacity: opacity })}
-                />
-              </div>
               <label className="inspector-field">
                 <span>背景图片</span>
                 <input type="file" accept="image/png,image/jpeg,image/webp" disabled={!canSave || uploading} onChange={(event) => {
@@ -898,6 +1169,18 @@ export function ThemeEditor({
                 <button type="button" className={selectedElement.align === 'justify' ? 'selected' : ''} aria-label="两端对齐" aria-pressed={selectedElement.align === 'justify'} onClick={() => updateElement(selectedElement.id, { align: 'justify' })}><AlignJustify size={14} /></button>
               </div>
             </div>
+            <div className="inspector-field">
+              <span>图层</span>
+              <div className="inspector-button-group">
+                <button type="button" className="button button-secondary" aria-label="置于最底层" onClick={() => moveElementToBack(selectedElement.id)}><ChevronsDown size={14} /></button>
+                <button type="button" className="button button-secondary" aria-label="下移一层" onClick={() => moveElementDown(selectedElement.id)}><ChevronDown size={14} /></button>
+                <button type="button" className="button button-secondary" aria-label="上移一层" onClick={() => moveElementUp(selectedElement.id)}><ChevronUp size={14} /></button>
+                <button type="button" className="button button-secondary" aria-label="置于最顶层" onClick={() => moveElementToFront(selectedElement.id)}><ChevronsUp size={14} /></button>
+              </div>
+            </div>
+            <button type="button" className="button button-secondary" onClick={() => duplicateElement(selectedElement.id)}>
+              <Copy size={14} /> 复制组件
+            </button>
             <button type="button" className="inspector-delete-button" onClick={() => {
               updateLayout({ ...layout, elements: layout.elements.filter((element) => element.id !== selectedElement.id) })
               setSelectedElementId(null)

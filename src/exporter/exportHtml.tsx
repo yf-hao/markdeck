@@ -43,10 +43,10 @@ body{min-height:100vh;display:flex;flex-direction:column}
 .player-controls{height:64px;display:flex;align-items:center;justify-content:center;gap:16px}
 .player-controls button:disabled{opacity:.45;cursor:default}
 .toc-level-1{margin-left:0}.toc-level-2{margin-left:1.4em}.toc-level-3{margin-left:2.8em}.toc-level-4{margin-left:4.2em}
-html:fullscreen,html:fullscreen body{width:100%;height:100%;overflow:hidden}
-html:fullscreen .player-toolbar{height:54px}
-html:fullscreen .player-main{padding:0;min-height:0}
-html:fullscreen .slide{width:min(100vw,calc(100vh*16/9));max-height:100vh}
+html:fullscreen,html:fullscreen body{width:100%;height:100%;overflow:hidden;margin:0;padding:0}
+html:fullscreen .player-toolbar{display:none}
+html:fullscreen .player-main{padding:0;min-height:100vh;display:flex;align-items:center;justify-content:center}
+html:fullscreen .slide{width:100vw;height:100vh;max-height:100vh;max-width:100vw;box-shadow:none}
 html:fullscreen .player-controls{display:none}
 @media(max-width:700px){.player-main{padding:10px}.slide{width:96vw;padding:5%;font-size:16px}.player-toolbar{padding:0 10px}}
 `
@@ -79,7 +79,24 @@ export function buildExportHtml(
   theme: PresentationTheme = defaultTheme,
   projectAssets: Record<string, string> = {},
 ): string {
-  const css = `${playerCss}\n${getThemeCss(theme)}\n${embedKatexFonts(assets.katexCss, assets.fonts)}\n${assets.highlightCss}`
+  const fontFaceCss = `
+@font-face {
+  font-family: 'Microsoft YaHei';
+  src: url('fonts/msyh.ttc') format('truetype-variations');
+  font-weight: normal;
+}
+@font-face {
+  font-family: 'Noto Sans SC';
+  src: url('fonts/noto-sans-regular.ttf') format('truetype');
+  font-weight: 400;
+}
+@font-face {
+  font-family: 'Noto Sans SC';
+  src: url('fonts/noto-sans-bold.ttf') format('truetype');
+  font-weight: 700;
+}
+`
+  const css = `${fontFaceCss}\n${playerCss}\n${getThemeCss(theme)}\n${embedKatexFonts(assets.katexCss, assets.fonts)}\n${assets.highlightCss}`
   const slides = presentation.slides
     .map((slide) => renderToStaticMarkup(
       <SlideView slide={slide} presentation={presentation} theme={theme} assets={projectAssets} />,
@@ -132,13 +149,24 @@ export function buildExportHtml(
       status.textContent = '此浏览器不支持网页全屏，可使用浏览器自身的全屏功能。';
       return;
     }
-    document.documentElement.requestFullscreen().catch(() => {
-      status.textContent = '网页全屏未获允许；请使用浏览器全屏功能，或继续普通播放。';
+    const fullscreenOptions = {
+      navigationUI: 'hide'
+    };
+    document.documentElement.requestFullscreen(fullscreenOptions).catch((error) => {
+      console.warn('Fullscreen with navigationUI:hide failed, retrying...', error);
+      document.documentElement.requestFullscreen().catch((err) => {
+        status.textContent = '网页全屏未获允许；请使用浏览器全屏功能，或继续普通播放。';
+        console.error('Fullscreen request failed:', err);
+      });
     });
   });
   document.addEventListener('fullscreenchange', () => {
     document.getElementById('fullscreen').textContent = document.fullscreenElement ? '退出全屏' : '全屏播放';
-    if (document.fullscreenElement) status.textContent = '';
+    if (document.fullscreenElement) {
+      status.textContent = '';
+      document.body.style.margin = '0';
+      document.body.style.padding = '0';
+    }
   });
   show(0);
 })();
@@ -155,6 +183,17 @@ export async function buildPresentationArchive(
 ): Promise<Blob> {
   const zip = new JSZip()
   zip.file('index.html', buildExportHtml(presentation, assets, theme, projectAssets))
+  
+  // 添加字体文件到 fonts 目录
+  const fontFiles = ['msyh.ttc', 'noto-sans-regular.ttf', 'noto-sans-bold.ttf']
+  for (const fontFile of fontFiles) {
+    const response = await fetch(`${import.meta.env.BASE_URL}fonts/${fontFile}`)
+    if (response.ok) {
+      const blob = await response.blob()
+      zip.file(`fonts/${fontFile}`, blob)
+    }
+  }
+  
   return zip.generateAsync({ type: 'blob' })
 }
 
