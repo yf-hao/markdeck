@@ -444,14 +444,15 @@ export function ThemeEditor({
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && selectedElementId) {
+      if (event.key === 'Escape' && (selectedElementId || selectedElementIds.size > 0)) {
         event.preventDefault()
         setSelectedElementId(null)
+        setSelectedElementIds(new Set())
       }
     }
     window.addEventListener('keydown', handleEscape)
     return () => window.removeEventListener('keydown', handleEscape)
-  }, [selectedElementId])
+  }, [selectedElementId, selectedElementIds])
 
   useEffect(() => {
     const handleCopy = (event: KeyboardEvent) => {
@@ -983,7 +984,15 @@ export function ThemeEditor({
             <div className="layout-zoom-display"><Search size={13} /><span>100%</span><ChevronDown size={12} /></div>
           </div>
         </div>
-        <div className="layout-canvas-stage">
+        <div 
+          className="layout-canvas-stage"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setSelectedElementId(null)
+              setSelectedElementIds(new Set())
+            }
+          }}
+        >
           <SlideView
             slide={preview.slide}
             presentation={preview.presentation}
