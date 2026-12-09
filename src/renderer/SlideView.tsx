@@ -316,15 +316,15 @@ export function SlideView({
       let y = originalY
       let width = originalWidth
       let height = originalHeight
-      if (direction.includes('e')) width = Math.max(0.1, Math.min(100 - x, originalWidth + deltaX))
-      if (direction.includes('s')) height = Math.max(0.1, Math.min(100 - y, originalHeight + deltaY))
+      if (direction.includes('e')) width = Math.max(0, Math.min(100 - x, originalWidth + deltaX))
+      if (direction.includes('s')) height = Math.max(0, Math.min(100 - y, originalHeight + deltaY))
       if (direction.includes('w')) {
-        x = Math.max(0, Math.min(originalX + originalWidth - 0.1, originalX + deltaX))
-        width = Math.max(0.1, originalX + originalWidth - x)
+        x = Math.max(0, Math.min(originalX + originalWidth, originalX + deltaX))
+        width = Math.max(0, originalX + originalWidth - x)
       }
       if (direction.includes('n')) {
-        y = Math.max(0, Math.min(originalY + originalHeight - 0.1, originalY + deltaY))
-        height = Math.max(0.1, originalY + originalHeight - y)
+        y = Math.max(0, Math.min(originalY + originalHeight, originalY + deltaY))
+        height = Math.max(0, originalY + originalHeight - y)
       }
       onResizeElement?.(element.id, x, y, width, height)
     }
