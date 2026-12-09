@@ -272,8 +272,20 @@ export function SlideView({
     const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
       const active = interaction.current
       if (!active || active.pointerId !== event.pointerId) return
-      const deltaX = ((event.clientX - active.startX) / active.bounds.width) * 100
-      const deltaY = ((event.clientY - active.startY) / active.bounds.height) * 100
+      let deltaX = ((event.clientX - active.startX) / active.bounds.width) * 100
+      let deltaY = ((event.clientY - active.startY) / active.bounds.height) * 100
+      
+      // Shift键约束：只能垂直或水平移动
+      if (event.shiftKey && active.mode.type === 'move') {
+        const absDeltaX = Math.abs(deltaX)
+        const absDeltaY = Math.abs(deltaY)
+        if (absDeltaX > absDeltaY) {
+          deltaY = 0
+        } else {
+          deltaX = 0
+        }
+      }
+      
       const { x: originalX, y: originalY, width: originalWidth, height: originalHeight } = active.original
       
       if (active.mode.type === 'move') {
