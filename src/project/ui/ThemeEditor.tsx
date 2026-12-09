@@ -1014,8 +1014,20 @@ export function ThemeEditor({
               {selectedElementIds.size > 2 && (
               <div className="alignment-group">
                 <span>分布：</span>
-                <button onClick={() => handleDistribute('horizontal')} title="水平等间距">≡</button>
-                <button onClick={() => handleDistribute('vertical')} title="竖直等间距">≢</button>
+                <button onClick={() => handleDistribute('horizontal')} title="水平等间距">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <line x1="2" y1="2" x2="2" y2="14" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="8" y1="2" x2="8" y2="14" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="14" y1="2" x2="14" y2="14" stroke="currentColor" strokeWidth="1.5"/>
+                  </svg>
+                </button>
+                <button onClick={() => handleDistribute('vertical')} title="竖直等间距">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <line x1="2" y1="2" x2="14" y2="2" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="2" y1="14" x2="14" y2="14" stroke="currentColor" strokeWidth="1.5"/>
+                  </svg>
+                </button>
               </div>
               )}
             </div>
