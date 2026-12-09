@@ -1002,14 +1002,56 @@ export function ThemeEditor({
             <div className="alignment-toolbar">
               <div className="alignment-group">
                 <span>对齐：</span>
-                <button onClick={() => handleAlign('left')} title="左对齐">⬅</button>
-                <button onClick={() => handleAlign('center-h')} title="水平居中">⬌</button>
-                <button onClick={() => handleAlign('right')} title="右对齐">➡</button>
+                <button onClick={() => handleAlign('left')} title="左对齐">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <line x1="2" y1="2" x2="2" y2="14" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="6" y1="4" x2="14" y2="4" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="6" y1="8" x2="14" y2="8" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="6" y1="12" x2="14" y2="12" stroke="currentColor" strokeWidth="1.5"/>
+                  </svg>
+                </button>
+                <button onClick={() => handleAlign('center-h')} title="水平居中">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <line x1="8" y1="2" x2="8" y2="14" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="3" y1="4" x2="13" y2="4" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="3" y1="8" x2="13" y2="8" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="3" y1="12" x2="13" y2="12" stroke="currentColor" strokeWidth="1.5"/>
+                  </svg>
+                </button>
+                <button onClick={() => handleAlign('right')} title="右对齐">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <line x1="14" y1="2" x2="14" y2="14" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="2" y1="4" x2="10" y2="4" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="2" y1="8" x2="10" y2="8" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="2" y1="12" x2="10" y2="12" stroke="currentColor" strokeWidth="1.5"/>
+                  </svg>
+                </button>
               </div>
               <div className="alignment-group">
-                <button onClick={() => handleAlign('top')} title="顶对齐">⬆</button>
-                <button onClick={() => handleAlign('center-v')} title="垂直居中">⬍</button>
-                <button onClick={() => handleAlign('bottom')} title="底对齐">⬇</button>
+                <button onClick={() => handleAlign('top')} title="顶对齐">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <line x1="2" y1="2" x2="14" y2="2" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="4" y1="6" x2="4" y2="14" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="8" y1="6" x2="8" y2="14" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="12" y1="6" x2="12" y2="14" stroke="currentColor" strokeWidth="1.5"/>
+                  </svg>
+                </button>
+                <button onClick={() => handleAlign('center-v')} title="垂直居中">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="4" y1="3" x2="4" y2="13" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="8" y1="3" x2="8" y2="13" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="12" y1="3" x2="12" y2="13" stroke="currentColor" strokeWidth="1.5"/>
+                  </svg>
+                </button>
+                <button onClick={() => handleAlign('bottom')} title="底对齐">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <line x1="2" y1="14" x2="14" y2="14" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="4" y1="2" x2="4" y2="10" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="8" y1="2" x2="8" y2="10" stroke="currentColor" strokeWidth="1.5"/>
+                    <line x1="12" y1="2" x2="12" y2="10" stroke="currentColor" strokeWidth="1.5"/>
+                  </svg>
+                </button>
               </div>
               {selectedElementIds.size > 2 && (
               <div className="alignment-group">
