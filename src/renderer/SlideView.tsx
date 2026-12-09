@@ -48,6 +48,8 @@ interface LayoutInteraction {
   original: { x: number; y: number; width: number; height: number }
   isDuplicate: boolean
   mode: { type: 'move' } | { type: 'resize'; direction: ResizeDirection }
+  selectedElements?: Set<string>
+  originalPositions?: Map<string, { x: number; y: number }>
 }
 
 function getSlideLayout(slide: Slide, theme: PresentationTheme): ThemeLayout {
@@ -179,6 +181,9 @@ export function SlideView({
         return
       }
       
+      // 检查是否在已选中的元素上点击（无Shift）
+      const isAlreadySelected = !event.shiftKey && selectedElementIds?.has(element.id)
+      
       // 处理Shift多选
       if (event.shiftKey && onSelectElements) {
         const newSelection = new Set(selectedElementIds || (selectedElementId ? new Set([selectedElementId]) : new Set()))
@@ -188,8 +193,8 @@ export function SlideView({
           newSelection.add(element.id)
         }
         onSelectElements(newSelection, true)
-      } else {
-        // 单选
+      } else if (!isAlreadySelected) {
+        // 单选（仅当元素未被选中时）
         const newSelection = new Set([element.id])
         if (onSelectElements) {
           onSelectElements(newSelection, false)
@@ -206,6 +211,17 @@ export function SlideView({
       const startY = event.clientY
       onInteractionStart?.()
       target.setPointerCapture(event.pointerId)
+      
+      // 保存多选时所有元素的原始位置
+      const selectedElements = isAlreadySelected && selectedElementIds ? selectedElementIds : new Set([element.id])
+      const originalPositions = new Map<string, { x: number; y: number }>()
+      for (const elemId of selectedElements) {
+        const elem = layout.elements.find(e => e.id === elemId)
+        if (elem) {
+          originalPositions.set(elemId, { x: elem.x, y: elem.y })
+        }
+      }
+      
       interaction.current = {
         pointerId: event.pointerId,
         startX,
@@ -214,6 +230,8 @@ export function SlideView({
         original: { x: element.x, y: element.y, width: element.width, height: element.height },
         isDuplicate: false,
         mode: { type: 'move' },
+        selectedElements,
+        originalPositions,
       }
     }
     const handleResizePointerDown = (
@@ -250,11 +268,26 @@ export function SlideView({
       const deltaY = ((event.clientY - active.startY) / active.bounds.height) * 100
       const { x: originalX, y: originalY, width: originalWidth, height: originalHeight } = active.original
       if (active.mode.type === 'move') {
-        onMoveElement?.(
-          element.id,
-          Math.max(0, Math.min(100 - originalWidth, originalX + deltaX)),
-          Math.max(0, Math.min(100 - originalHeight, originalY + deltaY)),
-        )
+        // 多选移动：移动所有选中的元素
+        if (active.selectedElements && active.originalPositions) {
+          for (const elemId of active.selectedElements) {
+            const original = active.originalPositions.get(elemId)
+            if (original) {
+              onMoveElement?.(
+                elemId,
+                Math.max(0, Math.min(100, original.x + deltaX)),
+                Math.max(0, Math.min(100, original.y + deltaY)),
+              )
+            }
+          }
+        } else {
+          // 单选移动
+          onMoveElement?.(
+            element.id,
+            Math.max(0, Math.min(100 - originalWidth, originalX + deltaX)),
+            Math.max(0, Math.min(100 - originalHeight, originalY + deltaY)),
+          )
+        }
         return
       }
       const { direction } = active.mode
