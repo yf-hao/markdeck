@@ -30,6 +30,7 @@ import {
   type ThemeElement,
   type ThemeLayout,
 } from '../domain/theme'
+import { alignElements, distributeElements } from '../domain/alignment'
 import { availableFonts } from '../generated/fonts'
 import { SlideView } from '../../renderer/SlideView'
 import { ThemedSelect } from './ThemedSelect'
@@ -251,7 +252,8 @@ export function ThemeEditor({
   const [uploading, setUploading] = useState(false)
   const [showGlobalStyles, setShowGlobalStyles] = useState(false)
   const [showLayoutActions, setShowLayoutActions] = useState(false)
-  const [collapsedPageGroups, setCollapsedPageGroups] = useState<Set<ThemeLayout['pageType']>>(() => new Set())
+  const [selectedElementIds, setSelectedElementIds] = useState<Set<string>>(new Set())
+  const [showAlignmentToolbar, setShowAlignmentToolbar] = useState(false)
   const [historyStatus, setHistoryStatus] = useState({ canUndo: false, canRedo: false })
   const themeForHistory = useRef(theme)
   const history = useRef<{ past: PresentationTheme[]; future: PresentationTheme[] }>({ past: [], future: [] })
@@ -362,7 +364,62 @@ export function ThemeEditor({
     setSelectedElementId(newId)
   }, [layout])
 
-  useEffect(() => {
+  const handleSelectElements = useCallback((elementIds: Set<string>, shiftKey: boolean) => {
+    setSelectedElementIds(elementIds)
+    if (elementIds.size > 1) {
+      setShowAlignmentToolbar(true)
+      // 也同时设置单选，以保持向后兼容
+      setSelectedElementId(Array.from(elementIds)[0] ?? null)
+    } else if (elementIds.size === 1) {
+      setShowAlignmentToolbar(false)
+      setSelectedElementId(Array.from(elementIds)[0] ?? null)
+    } else {
+      setShowAlignmentToolbar(false)
+      setSelectedElementId(null)
+    }
+  }, [])
+
+  const handleAlign = useCallback((alignment: 'left' | 'right' | 'top' | 'bottom' | 'center-h' | 'center-v') => {
+    const selectedElements = Array.from(selectedElementIds)
+      .map((id) => layout.elements.find((el) => el.id === id))
+      .filter((el) => el !== undefined) as ThemeElement[]
+    if (selectedElements.length < 2) return
+
+    const alignmentResult = alignElements(selectedElements, alignment)
+    const updatedElements = layout.elements.map((el) => {
+      const result = alignmentResult.get(el.id)
+      if (!result) return el
+      return {
+        ...el,
+        x: result.x ?? el.x,
+        y: result.y ?? el.y,
+        width: result.width ?? el.width,
+        height: result.height ?? el.height,
+      }
+    })
+    updateLayout({ ...layout, elements: updatedElements })
+  }, [layout, selectedElementIds])
+
+  const handleDistribute = useCallback((distribution: 'horizontal' | 'vertical') => {
+    const selectedElements = Array.from(selectedElementIds)
+      .map((id) => layout.elements.find((el) => el.id === id))
+      .filter((el) => el !== undefined) as ThemeElement[]
+    if (selectedElements.length < 3) return
+
+    const distributionResult = distributeElements(selectedElements, distribution)
+    const updatedElements = layout.elements.map((el) => {
+      const result = distributionResult.get(el.id)
+      if (!result) return el
+      return {
+        ...el,
+        x: result.x ?? el.x,
+        y: result.y ?? el.y,
+        width: result.width ?? el.width,
+        height: result.height ?? el.height,
+      }
+    })
+    updateLayout({ ...layout, elements: updatedElements })
+  }, [layout, selectedElementIds])
     const handleHistoryShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
       const target = event.target
@@ -930,17 +987,39 @@ export function ThemeEditor({
             theme={{ ...theme, layouts: { ...theme.layouts, [layout.id]: layout } }}
             assets={assets}
             interactive
-            selectedElementId={selectedElementId ?? undefined}
-            onSelectElement={setSelectedElementId}
+            selectedElementIds={selectedElementIds}
+            onSelectElements={handleSelectElements}
             onMoveElement={(id, x, y) => updateElement(id, { x, y })}
             onResizeElement={(id, x, y, width, height) => updateElement(id, { x, y, width, height })}
             onDuplicateElement={duplicateElement}
             onInteractionStart={beginThemeEdit}
             onInteractionEnd={endThemeEdit}
           />
+          {showAlignmentToolbar && selectedElementIds.size > 1 && (
+            <div className="alignment-toolbar">
+              <div className="alignment-group">
+                <span>对齐：</span>
+                <button onClick={() => handleAlign('left')} title="左对齐">⬅</button>
+                <button onClick={() => handleAlign('center-h')} title="水平居中">⬌</button>
+                <button onClick={() => handleAlign('right')} title="右对齐">➡</button>
+              </div>
+              <div className="alignment-group">
+                <button onClick={() => handleAlign('top')} title="顶对齐">⬆</button>
+                <button onClick={() => handleAlign('center-v')} title="垂直居中">⬍</button>
+                <button onClick={() => handleAlign('bottom')} title="底对齐">⬇</button>
+              </div>
+              {selectedElementIds.size > 2 && (
+              <div className="alignment-group">
+                <span>分布：</span>
+                <button onClick={() => handleDistribute('horizontal')} title="水平等间距">≡</button>
+                <button onClick={() => handleDistribute('vertical')} title="竖直等间距">≢</button>
+              </div>
+              )}
+            </div>
+          )}
         </div>
         <div className="layout-canvas-footer">
-          <div><span className="canvas-ratio">16:9 <ChevronDown size={12} /></span><span className="canvas-tip">ⓘ　拖动矩形调整位置与大小 • Cmd+拖拽或Ctrl+C复制</span></div>
+          <div><span className="canvas-ratio">16:9 <ChevronDown size={12} /></span><span className="canvas-tip">ⓘ　拖动矩形调整位置与大小 • Cmd+拖拽或Ctrl+C复制 • Shift+点击多选</span></div>
           <span>{layout.elements.length} 个组件</span>
         </div>
       </div>

@@ -16,7 +16,9 @@ interface SlideViewProps {
   assets?: Record<string, string>
   onNavigate?: (slideId: string) => void
   selectedElementId?: string
-  onSelectElement?: (elementId: string) => void
+  selectedElementIds?: Set<string>
+  onSelectElement?: (elementId: string | null) => void
+  onSelectElements?: (elementIds: Set<string>, shiftKey: boolean) => void
   onMoveElement?: (elementId: string, x: number, y: number) => void
   onResizeElement?: (elementId: string, x: number, y: number, width: number, height: number) => void
   onDuplicateElement?: (elementId: string) => void
@@ -160,7 +162,7 @@ export function SlideView({
       element.backgroundImage ? assets[element.backgroundImage] : undefined,
       theme,
     )
-    const selected = interactive && selectedElementId === element.id
+    const selected = interactive && (selectedElementIds?.has(element.id) ?? selectedElementId === element.id)
     const isCanvasBackground = element.x === 0 && element.y === 0 && element.width === 100 && element.height === 100
     const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
       if (!interactive || !onMoveElement) return
@@ -174,7 +176,25 @@ export function SlideView({
         return
       }
       
-      onSelectElement?.(element.id)
+      // 处理Shift多选
+      if (event.shiftKey && onSelectElements) {
+        const newSelection = new Set(selectedElementIds || (selectedElementId ? new Set([selectedElementId]) : new Set()))
+        if (newSelection.has(element.id)) {
+          newSelection.delete(element.id)
+        } else {
+          newSelection.add(element.id)
+        }
+        onSelectElements(newSelection, true)
+      } else {
+        // 单选
+        const newSelection = new Set([element.id])
+        if (onSelectElements) {
+          onSelectElements(newSelection, false)
+        } else {
+          onSelectElement?.(element.id)
+        }
+      }
+      
       const target = event.currentTarget
       const canvas = target.closest<HTMLElement>('.layout-canvas')
       if (!canvas) return
