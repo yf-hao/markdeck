@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './generated-fonts.css'
 import 'katex/dist/katex.min.css'
 import 'highlight.js/styles/github.css'
 import App from './App.tsx'

@@ -34,7 +34,7 @@
       (function() {
         const link = document.createElement('link')
         link.rel = 'stylesheet'
-        link.href = window.__TAURI__ ? './generated-fonts-tauri.css' : './generated-fonts.css'
+        link.href = window.__TAURI__ ? '/src/generated-fonts-tauri.css' : '/src/generated-fonts.css'
         // Insert before other stylesheets
         document.head.insertBefore(link, document.head.firstChild)
       })()
