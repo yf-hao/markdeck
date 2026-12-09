@@ -153,10 +153,62 @@ export function SlideView({
   } as CSSProperties
   const layout = getSlideLayout(slide, theme)
 
-  const handleTocClick = (event: MouseEvent<HTMLElement>) => {
-    if (!(event.target instanceof HTMLElement)) return
-    const button = event.target.closest<HTMLButtonElement>('[data-slide]')
-    if (button?.dataset.slide) onNavigate?.(button.dataset.slide)
+  const handleContainerPointerMove = (event: ReactPointerEvent<HTMLArticleElement>) => {
+    const active = interaction.current
+    if (!active || active.pointerId !== event.pointerId) return
+    
+    const deltaX = ((event.clientX - active.startX) / active.bounds.width) * 100
+    const deltaY = ((event.clientY - active.startY) / active.bounds.height) * 100
+    const { x: originalX, y: originalY, width: originalWidth, height: originalHeight } = active.original
+    
+    if (active.mode.type === 'move') {
+      // 多选移动：移动所有选中的元素
+      if (active.selectedElements && active.originalPositions) {
+        for (const elemId of active.selectedElements) {
+          const original = active.originalPositions.get(elemId)
+          if (original) {
+            onMoveElement?.(
+              elemId,
+              Math.max(0, Math.min(100, original.x + deltaX)),
+              Math.max(0, Math.min(100, original.y + deltaY)),
+            )
+          }
+        }
+      }
+      return
+    }
+    
+    // 单元素resize处理
+    const { direction } = active.mode
+    let x = originalX
+    let y = originalY
+    let width = originalWidth
+    let height = originalHeight
+    if (direction.includes('e')) width = Math.max(1, Math.min(100 - x, originalWidth + deltaX))
+    if (direction.includes('s')) height = Math.max(1, Math.min(100 - y, originalHeight + deltaY))
+    if (direction.includes('w')) {
+      x = Math.max(0, Math.min(originalX + originalWidth - 1, originalX + deltaX))
+      width = originalX + originalWidth - x
+    }
+    if (direction.includes('n')) {
+      y = Math.max(0, Math.min(originalY + originalHeight - 1, originalY + deltaY))
+      height = originalY + originalHeight - y
+    }
+    
+    // 获取当前元素ID（从interaction中存储）
+    const currentElement = layout.elements.find(e => {
+      const orig = active.originalPositions?.get(e.id)
+      return orig && orig.x === active.original.x && orig.y === active.original.y
+    })
+    if (currentElement) {
+      onResizeElement?.(currentElement.id, x, y, width, height)
+    }
+  }
+
+  const handleContainerPointerUp = (event: ReactPointerEvent<HTMLArticleElement>) => {
+    if (interaction.current?.pointerId !== event.pointerId) return
+    interaction.current = null
+    onInteractionEnd?.()
   }
 
   const renderElement = (element: ThemeElement) => {
@@ -261,56 +313,11 @@ export function SlideView({
         mode: { type: 'resize', direction },
       }
     }
-    const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-      const active = interaction.current
-      if (!active || active.pointerId !== event.pointerId) return
-      const deltaX = ((event.clientX - active.startX) / active.bounds.width) * 100
-      const deltaY = ((event.clientY - active.startY) / active.bounds.height) * 100
-      const { x: originalX, y: originalY, width: originalWidth, height: originalHeight } = active.original
-      if (active.mode.type === 'move') {
-        // 多选移动：移动所有选中的元素
-        if (active.selectedElements && active.originalPositions) {
-          for (const elemId of active.selectedElements) {
-            const original = active.originalPositions.get(elemId)
-            if (original) {
-              onMoveElement?.(
-                elemId,
-                Math.max(0, Math.min(100, original.x + deltaX)),
-                Math.max(0, Math.min(100, original.y + deltaY)),
-              )
-            }
-          }
-        } else {
-          // 单选移动
-          onMoveElement?.(
-            element.id,
-            Math.max(0, Math.min(100 - originalWidth, originalX + deltaX)),
-            Math.max(0, Math.min(100 - originalHeight, originalY + deltaY)),
-          )
-        }
-        return
-      }
-      const { direction } = active.mode
-      let x = originalX
-      let y = originalY
-      let width = originalWidth
-      let height = originalHeight
-      if (direction.includes('e')) width = Math.max(1, Math.min(100 - x, originalWidth + deltaX))
-      if (direction.includes('s')) height = Math.max(1, Math.min(100 - y, originalHeight + deltaY))
-      if (direction.includes('w')) {
-        x = Math.max(0, Math.min(originalX + originalWidth - 1, originalX + deltaX))
-        width = originalX + originalWidth - x
-      }
-      if (direction.includes('n')) {
-        y = Math.max(0, Math.min(originalY + originalHeight - 1, originalY + deltaY))
-        height = originalY + originalHeight - y
-      }
-      onResizeElement?.(element.id, x, y, width, height)
+    const handlePointerMove = () => {
+      // 多元素移动由容器层的 handleContainerPointerMove 处理
     }
-    const finishInteraction = (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (interaction.current?.pointerId !== event.pointerId) return
-      interaction.current = null
-      onInteractionEnd?.()
+    const finishInteraction = () => {
+      // 由容器层的 handleContainerPointerUp 处理
     }
 
     return (
@@ -362,6 +369,8 @@ export function SlideView({
           onSelectElement(null)
         }
       }}
+      onPointerMove={handleContainerPointerMove}
+      onPointerUp={handleContainerPointerUp}
     >
       {layout.elements.map(renderElement)}
       {interactive && <div className="layout-canvas-empty" aria-hidden="true" onClick={() => onSelectElement(null)} />}
