@@ -1172,6 +1172,7 @@ export function ThemeEditor({
                       type="number"
                       min={min}
                       max={max}
+                      step="0.1"
                       value={selectedElement[key]}
                       onChange={(event) => {
                         const value = Number(event.target.value)
