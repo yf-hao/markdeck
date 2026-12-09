@@ -30,7 +30,6 @@ const baseElementSchema = z.object({
   name: z.string().min(1).max(64),
   x: z.number().min(0).max(100),
   y: z.number().min(0).max(100),
-  type: z.enum(['shape', 'line']).default('shape'),
   binding: z.enum(themeBindingValues),
   text: z.string().max(500).default(''),
   backgroundColor: hexColorSchema.default('#000000'),
@@ -51,9 +50,9 @@ const baseElementSchema = z.object({
   zIndex: z.number().int().default(0),
 })
 
-export const themeElementSchema = z.union([
+export const themeElementSchema = z.discriminatedUnion('type', [
   baseElementSchema.extend({
-    type: z.literal('shape'),
+    type: z.literal('shape').default('shape'),
     width: z.number().min(1).max(100),
     height: z.number().min(1).max(100),
   }).superRefine((element, context) => {
@@ -76,7 +75,10 @@ export const themeElementSchema = z.union([
       context.addIssue({ code: 'custom', path: ['height'], message: '线段不能超出画布下边界。' })
     }
   }),
-])
+]).superRefine((element, context) => {
+  // 这个验证会被应用到 union 结果后
+  return element
+})
 
 export const themeLayoutSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/),
