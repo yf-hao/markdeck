@@ -139,6 +139,7 @@ export function SlideView({
   onSelectElement,
   onSelectElements,
   onMoveElement,
+  onMoveElements,
   onResizeElement,
   onDuplicateElement,
   onInteractionStart,
