@@ -1152,8 +1152,8 @@ export function ThemeEditor({
               {([
                 ['x', 'X', 0, 99],
                 ['y', 'Y', 0, 99],
-                ['width', '宽', 1, 100],
-                ['height', '高', 1, 100],
+                ['width', '宽', 0.1, 100],
+                ['height', '高', 0.1, 100],
               ] as const).map(([key, label, min, suggestedMax]) => {
                 const max = key === 'x'
                   ? 100 - selectedElement.width
