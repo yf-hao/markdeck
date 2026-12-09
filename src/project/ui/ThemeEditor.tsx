@@ -254,6 +254,7 @@ export function ThemeEditor({
   const [showLayoutActions, setShowLayoutActions] = useState(false)
   const [selectedElementIds, setSelectedElementIds] = useState<Set<string>>(new Set())
   const [showAlignmentToolbar, setShowAlignmentToolbar] = useState(false)
+  const [collapsedPageGroups, setCollapsedPageGroups] = useState<Set<ThemeLayout['pageType']>>(() => new Set())
   const [historyStatus, setHistoryStatus] = useState({ canUndo: false, canRedo: false })
   const themeForHistory = useRef(theme)
   const history = useRef<{ past: PresentationTheme[]; future: PresentationTheme[] }>({ past: [], future: [] })
@@ -420,6 +421,8 @@ export function ThemeEditor({
     })
     updateLayout({ ...layout, elements: updatedElements })
   }, [layout, selectedElementIds])
+
+  useEffect(() => {
     const handleHistoryShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
       const target = event.target
