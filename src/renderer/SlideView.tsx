@@ -369,14 +369,30 @@ export function SlideView({
           handleTocClick(event as unknown as MouseEvent<HTMLElement>)
         } else if (interactive && event.target === event.currentTarget) {
           // 点击空白区域时取消选择
-          onSelectElement(null)
+          if (onSelectElements) {
+            onSelectElements(new Set(), false)
+          } else {
+            onSelectElement?.(null)
+          }
         }
       }}
       onPointerMove={handleContainerPointerMove}
       onPointerUp={handleContainerPointerUp}
     >
       {layout.elements.map(renderElement)}
-      {interactive && <div className="layout-canvas-empty" aria-hidden="true" onClick={() => onSelectElement(null)} />}
+      {interactive && (
+        <div
+          className="layout-canvas-empty"
+          aria-hidden="true"
+          onClick={() => {
+            if (onSelectElements) {
+              onSelectElements(new Set(), false)
+            } else {
+              onSelectElement?.(null)
+            }
+          }}
+        />
+      )}
     </article>
   )
 }
