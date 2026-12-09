@@ -20,6 +20,7 @@ interface SlideViewProps {
   onSelectElement?: (elementId: string | null) => void
   onSelectElements?: (elementIds: Set<string>, shiftKey: boolean) => void
   onMoveElement?: (elementId: string, x: number, y: number) => void
+  onMoveElements?: (updates: Array<{ id: string; x: number; y: number }>) => void
   onResizeElement?: (elementId: string, x: number, y: number, width: number, height: number) => void
   onDuplicateElement?: (elementId: string) => void
   onInteractionStart?: () => void
@@ -223,6 +224,7 @@ export function SlideView({
         }
       }
       
+      
       interaction.current = {
         pointerId: event.pointerId,
         startX,
@@ -272,19 +274,20 @@ export function SlideView({
       const deltaX = ((event.clientX - active.startX) / active.bounds.width) * 100
       const deltaY = ((event.clientY - active.startY) / active.bounds.height) * 100
       const { x: originalX, y: originalY, width: originalWidth, height: originalHeight } = active.original
+      
       if (active.mode.type === 'move') {
-        // 多选移动：移动所有选中的元素
-        if (active.selectedElements && active.originalPositions) {
+        // 多选移动：一次性更新所有选中的元素
+        if (active.selectedElements && active.originalPositions && active.selectedElements.size > 1) {
+          const updates: Array<{ id: string; x: number; y: number }> = []
           for (const elemId of active.selectedElements) {
             const original = active.originalPositions.get(elemId)
             if (original) {
-              onMoveElement?.(
-                elemId,
-                Math.max(0, Math.min(100, original.x + deltaX)),
-                Math.max(0, Math.min(100, original.y + deltaY)),
-              )
+              const newX = Math.max(0, Math.min(100, original.x + deltaX))
+              const newY = Math.max(0, Math.min(100, original.y + deltaY))
+              updates.push({ id: elemId, x: newX, y: newY })
             }
           }
+          onMoveElements?.(updates)
         } else {
           // 单选移动
           onMoveElement?.(

@@ -495,9 +495,27 @@ export function ThemeEditor({
   }
 
   const updateElement = (id: string, updates: Partial<ThemeElement>) => {
+    console.log(`updateElement called for ${id}:`, updates)
     updateLayout({
       ...layout,
       elements: layout.elements.map((element) => element.id === id ? { ...element, ...updates } : element),
+    })
+  }
+
+  const moveElements = (updates: Array<{ id: string; x: number; y: number }>) => {
+    console.log('moveElements called with:', updates)
+    const idSet = new Set(updates.map(u => u.id))
+    const updateMap = new Map(updates.map(u => [u.id, { x: u.x, y: u.y }]))
+    
+    updateLayout({
+      ...layout,
+      elements: layout.elements.map((element) => {
+        if (idSet.has(element.id)) {
+          const update = updateMap.get(element.id)
+          return { ...element, x: update!.x, y: update!.y }
+        }
+        return element
+      }),
     })
   }
 
@@ -1002,6 +1020,7 @@ export function ThemeEditor({
             selectedElementIds={selectedElementIds}
             onSelectElements={handleSelectElements}
             onMoveElement={(id, x, y) => updateElement(id, { x, y })}
+            onMoveElements={moveElements}
             onResizeElement={(id, x, y, width, height) => updateElement(id, { x, y, width, height })}
             onDuplicateElement={duplicateElement}
             onInteractionStart={beginThemeEdit}
