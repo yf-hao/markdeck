@@ -11,6 +11,7 @@ import {
   ChevronUp,
   Copy,
   Edit2,
+  Minus,
   MoreHorizontal,
   Plus,
   Redo2,
@@ -252,6 +253,7 @@ export function ThemeEditor({
   const [uploading, setUploading] = useState(false)
   const [showGlobalStyles, setShowGlobalStyles] = useState(false)
   const [showLayoutActions, setShowLayoutActions] = useState(false)
+  const [showAddElementMenu, setShowAddElementMenu] = useState(false)
   const [selectedElementIds, setSelectedElementIds] = useState<Set<string>>(new Set())
   const [showAlignmentToolbar, setShowAlignmentToolbar] = useState(false)
   const [collapsedPageGroups, setCollapsedPageGroups] = useState<Set<ThemeLayout['pageType']>>(() => new Set())
@@ -629,12 +631,37 @@ export function ThemeEditor({
       y: 30,
       width: 40,
       height: 18,
+      type: 'shape',
       binding: 'literal',
       text: '双击编辑文字',
       backgroundColor: '#2563c9',
       borderColor: '#2563c9',
       color: '#ffffff',
       fontSize: 28,
+      align: 'left',
+      fontWeight: 'normal',
+      zIndex: 0,
+    }
+    updateLayout({ ...layout, elements: [...layout.elements, element] })
+    setSelectedElementId(id)
+  }
+
+  const addLine = () => {
+    const id = `${layout.id}-element-${crypto.randomUUID().slice(0, 8)}`
+    const element: ThemeElement = {
+      id,
+      name: `线段 ${layout.elements.length + 1}`,
+      x: 10,
+      y: 50,
+      width: 80,
+      height: 0.5,
+      type: 'line',
+      binding: 'literal',
+      text: '',
+      backgroundColor: '#000000',
+      borderColor: '#000000',
+      color: '#000000',
+      fontSize: 32,
       align: 'left',
       fontWeight: 'normal',
       zIndex: 0,
@@ -967,9 +994,27 @@ export function ThemeEditor({
       <div className="theme-layout-editor">
         <div className="layout-canvas-toolbar">
           <div className="layout-toolbar-actions">
-            <button type="button" className="button button-secondary add-rectangle-button" onClick={addRectangle}>
-              <Square size={14} /> 添加矩形 <ChevronDown size={13} />
-            </button>
+            <div style={{ position: 'relative' }}>
+              <button type="button" className="button button-secondary add-rectangle-button" onClick={() => setShowAddElementMenu((shown) => !shown)}>
+                <Square size={14} /> 添加元素 <ChevronDown size={13} />
+              </button>
+              {showAddElementMenu && (
+                <div className="layout-more-menu">
+                  <button type="button" onClick={() => {
+                    addRectangle()
+                    setShowAddElementMenu(false)
+                  }}>
+                    <Square size={14} /> 添加矩形
+                  </button>
+                  <button type="button" onClick={() => {
+                    addLine()
+                    setShowAddElementMenu(false)
+                  }}>
+                    <Minus size={14} /> 添加线段
+                  </button>
+                </div>
+              )}
+            </div>
             <button type="button" className="icon-button" title="撤销 (Cmd/Ctrl+Z)" aria-label="撤销" disabled={!historyStatus.canUndo} onClick={undoThemeChange}>
               <Undo2 size={15} />
             </button>
@@ -1356,12 +1401,15 @@ export function ThemeEditor({
         ) : (
           <div className="inspector-empty">
             <h3>布局属性</h3>
-            <p>选择画布上的矩形编辑属性，或添加新矩形。</p>
+            <p>选择画布上的元素编辑属性，或添加新元素。</p>
             <label className="inspector-field">
               <span>布局名称</span>
               <input value={layout.name} onChange={(event) => updateLayout({ ...layout, name: event.target.value })} />
             </label>
-            <button type="button" className="button button-secondary" onClick={addRectangle}><Plus size={15} /> 添加矩形</button>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button type="button" className="button button-secondary" onClick={addRectangle}><Plus size={15} /> 添加矩形</button>
+              <button type="button" className="button button-secondary" onClick={addLine}><Plus size={15} /> 添加线段</button>
+            </div>
           </div>
         )}
         {operationError && <p className="theme-operation-error" role="alert">{operationError}</p>}
