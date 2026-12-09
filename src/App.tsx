@@ -1,0 +1,661 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import CodeMirror from '@uiw/react-codemirror'
+import { markdown } from '@codemirror/lang-markdown'
+import { scrollPastEnd } from '@codemirror/view'
+import {
+  ArrowDownToLine,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Folder,
+  LayoutGrid,
+  Maximize,
+  Moon,
+  Palette,
+  Play,
+  Save,
+  Sun,
+} from 'lucide-react'
+import type { Presentation } from './core/model'
+import { parsePresentation } from './markdown/parsePresentation'
+import { createProject, openProject, saveProjectDocument, saveProjectTheme } from './project/application/projectUseCases'
+import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
+import { isDesktopApp, tauriProjectGateway } from './project/adapters/tauriProjectGateway'
+import type { ProjectSnapshot } from './project/domain/project'
+import { defaultTheme, parseTheme, serializeTheme, type PresentationTheme } from './project/domain/theme'
+import { ProjectHome } from './project/ui/ProjectHome'
+import { ThemeEditor } from './project/ui/ThemeEditor'
+import { SlideView } from './renderer/SlideView'
+import defaultMarkdown from '../examples/lesson.md?raw'
+import './App.css'
+
+type Activity = 'project' | 'content' | 'theme' | 'layout'
+type Appearance = 'light' | 'dark'
+
+function readInitialDraft(): { markdown: string; error: string } {
+  try {
+    return { markdown: localStorage.getItem('markdeck.lesson') ?? defaultMarkdown, error: '' }
+  } catch (error) {
+    return {
+      markdown: defaultMarkdown,
+      error: error instanceof Error ? `无法读取浏览器草稿：${error.message}` : '无法读取浏览器草稿。',
+    }
+  }
+}
+
+function App() {
+  const [isDesktop] = useState(isDesktopApp)
+  const [hasBrowserProjectAccess] = useState(isBrowserProjectAccessAvailable)
+  const canManageProjects = isDesktop || hasBrowserProjectAccess
+  const projectGateway = isDesktop ? tauriProjectGateway : browserProjectGateway
+  const [initialDraft] = useState(readInitialDraft)
+  const [usingBrowserExample, setUsingBrowserExample] = useState(false)
+  const [project, setProject] = useState<ProjectSnapshot | null>(null)
+  const [savedMarkdown, setSavedMarkdown] = useState(initialDraft.markdown)
+  const [markdownText, setMarkdownText] = useState(isDesktop ? '' : initialDraft.markdown)
+  const [theme, setTheme] = useState<PresentationTheme>(defaultTheme)
+  const [savedTheme, setSavedTheme] = useState<PresentationTheme>(defaultTheme)
+  const [presentation, setPresentation] = useState<Presentation | null>(null)
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0)
+  const [activity, setActivity] = useState<Activity>('content')
+  const [appearance, setAppearance] = useState<Appearance>('light')
+  const [diagnostic, setDiagnostic] = useState(isDesktop ? '' : initialDraft.error)
+  const [storageDiagnostic, setStorageDiagnostic] = useState('')
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
+  const [isProjectBusy, setIsProjectBusy] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [showProjectHome, setShowProjectHome] = useState(false)
+  const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
+  const [pendingProjectAction, setPendingProjectAction] = useState<(() => Promise<void>) | null>(null)
+  const isThemeDirty = JSON.stringify(theme) !== JSON.stringify(savedTheme)
+  const isDirty = project !== null && (markdownText !== savedMarkdown || isThemeDirty)
+
+  useEffect(() => {
+    let active = true
+    void parsePresentation(markdownText)
+      .then((result) => {
+        if (!active) return
+        setPresentation(result)
+        setActiveSlideIndex((index) => Math.max(0, Math.min(index, result.slides.length - 1)))
+        setDiagnostic('')
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        setDiagnostic(error instanceof Error ? error.message : 'Markdown 解析失败。')
+      })
+    return () => {
+      active = false
+    }
+  }, [markdownText])
+
+  const saveDraft = (value: string) => {
+    setMarkdownText(value)
+    if (project) return
+    try {
+      localStorage.setItem('markdeck.lesson', value)
+      setSavedMarkdown(value)
+      setStorageDiagnostic('')
+    } catch (error) {
+      setStorageDiagnostic(
+        error instanceof Error
+          ? `无法保存浏览器草稿：${error.message}`
+          : '无法保存浏览器草稿。',
+      )
+    }
+  }
+
+  const uploadThemeAsset = async (file: File) => {
+    if (!project) throw new Error('请先打开或创建项目，再上传主题图片。')
+    if (file.size > 10 * 1024 * 1024) throw new Error('图片大小不能超过 10 MB。')
+    const extensionByMimeType: Record<string, string> = {
+      'image/png': 'png',
+      'image/jpeg': 'jpg',
+      'image/webp': 'webp',
+    }
+    const extension = extensionByMimeType[file.type]
+    if (!extension) throw new Error('仅支持 PNG、JPEG 或 WebP 图片。')
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => {
+        if (typeof reader.result === 'string') resolve(reader.result)
+        else reject(new Error('无法读取所选图片。'))
+      }
+      reader.onerror = () => reject(new Error('无法读取所选图片。'))
+      reader.readAsDataURL(file)
+    })
+    const asset = await projectGateway.saveAsset(`media-${crypto.randomUUID()}.${extension}`, dataUrl)
+    setProject((current) => current
+      ? { ...current, assets: { ...current.assets, [asset.path]: asset.dataUrl } }
+      : current)
+    return asset
+  }
+
+  const installProjectSnapshot = (snapshot: ProjectSnapshot) => {
+    const loadedTheme = parseTheme(snapshot.theme)
+    setProject(snapshot)
+    setMarkdownText(snapshot.content)
+    setSavedMarkdown(snapshot.content)
+    setTheme(loadedTheme)
+    setSavedTheme(loadedTheme)
+  }
+
+  const selectProjectTheme = async (path: string) => {
+    if (isDirty) throw new Error('请先保存当前更改，再切换主题。')
+    const snapshot = await projectGateway.activateTheme(path)
+    installProjectSnapshot(snapshot)
+  }
+
+  const createProjectTheme = async (name: string) => {
+    if (isDirty) throw new Error('请先保存当前更改，再新建主题。')
+    const nextTheme = { ...theme, name }
+    const snapshot = await projectGateway.createTheme(name, serializeTheme(nextTheme))
+    installProjectSnapshot(snapshot)
+  }
+
+  const saveCurrentProject = useCallback(async () => {
+    if (!project || !isDirty) return true
+    setIsSaving(true)
+    setDiagnostic('')
+    try {
+      if (markdownText !== savedMarkdown) {
+        await saveProjectDocument(projectGateway, markdownText)
+        setSavedMarkdown(markdownText)
+      }
+      if (isThemeDirty) {
+        const serializedTheme = serializeTheme(theme)
+        await saveProjectTheme(projectGateway, serializedTheme)
+        const savedThemeValue = parseTheme(serializedTheme)
+        setTheme(savedThemeValue)
+        setSavedTheme(savedThemeValue)
+        setProject((current) => current
+          ? {
+            ...current,
+            theme: serializedTheme,
+            themes: current.themes.map((entry) => entry.path === current.manifest.defaultTheme
+              ? { ...entry, name: savedThemeValue.name }
+              : entry),
+          }
+          : current)
+      }
+      return true
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法保存项目文档。')
+      return false
+    } finally {
+      setIsSaving(false)
+    }
+  }, [isDirty, isThemeDirty, markdownText, project, projectGateway, savedMarkdown, theme])
+
+  const runProjectAction = async (action: () => Promise<void>) => {
+    setIsProjectBusy(true)
+    setDiagnostic('')
+    try {
+      await action()
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '项目操作失败。')
+    } finally {
+      setIsProjectBusy(false)
+    }
+  }
+
+  const requestProjectAction = (action: () => Promise<void>) => {
+    setShowProjectHome(false)
+    if (isDirty) {
+      setPendingProjectAction(() => action)
+      setShowUnsavedDialog(true)
+      return
+    }
+    void runProjectAction(action)
+  }
+
+  const createAndInstallProject = async (name: string) => {
+    const snapshot = await createProject(projectGateway, name)
+    if (!snapshot) return
+    installProjectSnapshot(snapshot)
+    setActivity('content')
+    setShowProjectHome(false)
+  }
+
+  const performCreateProject = (name: string) => {
+    void runProjectAction(() => createAndInstallProject(name))
+  }
+
+  const performOpenProject = () => {
+    requestProjectAction(async () => {
+      const snapshot = await openProject(projectGateway)
+      if (!snapshot) return
+      installProjectSnapshot(snapshot)
+      setActivity('content')
+      setShowProjectHome(false)
+    })
+  }
+
+  const confirmUnsavedSave = async () => {
+    if (!(await saveCurrentProject())) return
+    const action = pendingProjectAction
+    setPendingProjectAction(null)
+    setShowUnsavedDialog(false)
+    if (action) void runProjectAction(action)
+  }
+
+  const confirmUnsavedDiscard = () => {
+    const action = pendingProjectAction
+    setPendingProjectAction(null)
+    setShowUnsavedDialog(false)
+    if (action) void runProjectAction(action)
+  }
+
+  useEffect(() => {
+    if (!canManageProjects) return
+    const handleSaveShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        if (isDirty) void saveCurrentProject()
+      }
+    }
+    document.addEventListener('keydown', handleSaveShortcut)
+    return () => document.removeEventListener('keydown', handleSaveShortcut)
+  }, [canManageProjects, isDirty, saveCurrentProject])
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      if (!document.fullscreenElement) setIsPlaying(false)
+    }
+    document.addEventListener('fullscreenchange', handleFullscreenChange)
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange)
+  }, [])
+
+  const activeSlide = presentation?.slides[activeSlideIndex]
+  const outlineBySlide = useMemo(() => {
+    const labels = new Map<string, string>()
+    for (const entry of presentation?.outline ?? []) {
+      if (!labels.has(entry.slideId)) labels.set(entry.slideId, entry.title)
+    }
+    return labels
+  }, [presentation])
+
+  const navigateTo = (slideId: string) => {
+    const index = presentation?.slides.findIndex((slide) => slide.id === slideId) ?? -1
+    if (index >= 0) setActiveSlideIndex(index)
+  }
+
+  const navigate = useCallback((direction: -1 | 1) => {
+    setActiveSlideIndex((index) =>
+      Math.max(0, Math.min(index + direction, (presentation?.slides.length ?? 1) - 1)),
+    )
+  }, [presentation?.slides.length])
+
+  const startPresentation = () => {
+    if (!document.documentElement.requestFullscreen) {
+      setDiagnostic('浏览器不支持网页全屏；可使用浏览器自身的全屏功能。')
+      setIsPlaying(true)
+      return
+    }
+    setIsPlaying(true)
+    document.documentElement.requestFullscreen().catch((error: unknown) => {
+      setIsPlaying(false)
+      setDiagnostic(
+        error instanceof Error
+          ? `全屏请求失败：${error.message}`
+          : '网页全屏请求失败，可使用浏览器自身的全屏功能。',
+      )
+    })
+  }
+
+  const exportHtml = async () => {
+    if (!presentation) return
+    setIsExporting(true)
+    setDiagnostic('')
+    try {
+      const { downloadPresentation } = await import('./exporter/exportHtml')
+      await downloadPresentation(presentation, theme, project?.assets ?? {})
+      setDiagnostic('已导出 MarkDeck 演示包。')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : 'HTML 导出失败。')
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!isPlaying) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable="true"]')) {
+        return
+      }
+      if (event.key === 'ArrowRight' || event.code === 'Space') {
+        event.preventDefault()
+        navigate(1)
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        navigate(-1)
+      } else if (event.key === 'Home') {
+        setActiveSlideIndex(0)
+      } else if (event.key === 'End') {
+        setActiveSlideIndex((presentation?.slides.length ?? 1) - 1)
+      } else if (event.key === 'Escape') {
+        setIsPlaying(false)
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown, true)
+    return () => document.removeEventListener('keydown', handleKeyDown, true)
+  }, [isPlaying, navigate, presentation?.slides.length])
+
+  if (isPlaying && activeSlide && presentation) {
+    return (
+      <main className="presentation-mode">
+        {diagnostic && <div className="presentation-notice" role="status">{diagnostic}</div>}
+        <SlideView
+          slide={activeSlide}
+          presentation={presentation}
+          theme={theme}
+          assets={project?.assets}
+          onNavigate={navigateTo}
+        />
+      </main>
+    )
+  }
+
+  if (!project && (isDesktop || !usingBrowserExample)) {
+    return (
+      <div className={`app-shell appearance-${appearance}`}>
+        <ProjectHome
+          isBusy={isProjectBusy}
+          error={!canManageProjects
+            ? '此浏览器不支持目录读写。请使用最新版 Chrome 或 Edge，并通过 localhost 或 HTTPS 打开。'
+            : diagnostic}
+          projectAccessAvailable={canManageProjects}
+          onCreate={performCreateProject}
+          onOpen={performOpenProject}
+          onContinueExample={!isDesktop ? () => setUsingBrowserExample(true) : undefined}
+        />
+        <button
+          className="home-appearance-toggle"
+          type="button"
+          title={appearance === 'light' ? '切换到暗色界面' : '切换到亮色界面'}
+          onClick={() => setAppearance(appearance === 'light' ? 'dark' : 'light')}
+        >
+          {appearance === 'light' ? <Moon size={17} /> : <Sun size={17} />}
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <main className={`app-shell appearance-${appearance}`}>
+      <header className="topbar">
+        <a className="brand" href="#" aria-label="MarkDeck 首页">
+          <span className="brand-mark">M</span>
+          <strong>MarkDeck</strong>
+        </a>
+        <div className="document-status">
+          <FileText size={16} />
+          <span>{project?.manifest.mainDocument ?? 'lesson.md'}</span>
+          <span className={`saved-dot${isDirty ? ' is-dirty' : ''}`} />
+          <span>{storageDiagnostic || (project
+            ? (isDirty ? '有未保存的更改' : '项目已保存')
+            : isDesktop ? '项目未打开' : '浏览器草稿已保存')}</span>
+        </div>
+        <div className="topbar-actions">
+          {canManageProjects && project && (
+            <button
+              className="button button-secondary"
+              type="button"
+              disabled={!isDirty || isSaving}
+              onClick={() => void saveCurrentProject()}
+              title="保存项目 (⌘/Ctrl+S)"
+            >
+              <Save size={16} /> {isSaving ? '正在保存…' : '保存'}
+            </button>
+          )}
+          <button
+            className="icon-button"
+            type="button"
+            title={appearance === 'light' ? '切换到暗色界面' : '切换到亮色界面'}
+            onClick={() => setAppearance(appearance === 'light' ? 'dark' : 'light')}
+          >
+            {appearance === 'light' ? <Moon size={17} /> : <Sun size={17} />}
+          </button>
+          <button className="button button-secondary" type="button" onClick={startPresentation}>
+            <Play size={16} /> 预览播放
+          </button>
+          <button
+            className="button button-primary"
+            type="button"
+            disabled={isExporting || !presentation}
+            onClick={() => void exportHtml()}
+          >
+            <ArrowDownToLine size={16} /> {isExporting ? '正在导出…' : '导出 HTML'}
+          </button>
+        </div>
+      </header>
+
+      <div className="workspace">
+        <nav className="activity-bar" aria-label="工作区">
+          <button
+            type="button"
+            className={activity === 'project' ? 'active' : ''}
+            onClick={() => setActivity('project')}
+          >
+            <Folder size={19} /><span>项目</span>
+          </button>
+          <button
+            type="button"
+            className={activity === 'content' ? 'active' : ''}
+            onClick={() => setActivity('content')}
+          >
+            <FileText size={19} /><span>内容</span>
+          </button>
+          <button
+            type="button"
+            className={activity === 'theme' ? 'active' : ''}
+            onClick={() => setActivity('theme')}
+          >
+            <Palette size={19} /><span>主题</span>
+          </button>
+          <button
+            type="button"
+            className={activity === 'layout' ? 'active' : ''}
+            onClick={() => setActivity('layout')}
+          >
+            <LayoutGrid size={19} /><span>布局</span>
+          </button>
+        </nav>
+
+        {activity !== 'theme' && activity !== 'layout' && <aside className="navigation-panel">
+          <div className="panel-heading">
+            <strong>{activity === 'project' ? '项目文件' : '幻灯片页面'}</strong>
+          </div>
+          {activity === 'project' ? (
+            canManageProjects && project ? (
+              <>
+                <div className="project-file-actions">
+                  <button type="button" className="button button-secondary" onClick={() => setShowProjectHome(true)}>新建项目</button>
+                  <button type="button" className="button button-secondary" onClick={performOpenProject}>打开项目</button>
+                </div>
+                <div className="file-tree">
+                  <div><Folder size={16} /> {project.manifest.name}</div>
+                  <div className="file-selected"><FileText size={16} /> {project.manifest.mainDocument}</div>
+                  <div><Folder size={16} /> themes</div>
+                  <div className="tree-child">{project.manifest.defaultTheme.split('/').at(-1)}</div>
+                  <div><Folder size={16} /> layouts</div>
+                  <div className="tree-child">cover.yaml</div>
+                  <div><Folder size={16} /> assets</div>
+                </div>
+              </>
+            ) : canManageProjects ? (
+              <>
+                <div className="project-file-actions">
+                  <button type="button" className="button button-secondary" onClick={() => setShowProjectHome(true)}>新建项目</button>
+                  <button type="button" className="button button-secondary" onClick={performOpenProject}>打开项目</button>
+                </div>
+                <div className="coming-soon">
+                  <Folder size={22} />
+                  <p>尚未打开项目</p>
+                  <span>新建项目或打开已有项目后开始编辑</span>
+                </div>
+              </>
+            ) : (
+              <div className="file-tree">
+                <div><Folder size={16} /> examples</div>
+                <div className="file-selected"><FileText size={16} /> lesson.md</div>
+                <div><Folder size={16} /> themes</div>
+                <div className="tree-child">classroom.yaml</div>
+                <div><Folder size={16} /> layouts</div>
+                <div className="tree-child">cover.yaml</div>
+                <div><Folder size={16} /> assets</div>
+              </div>
+            )
+          ) : (
+            <div className="slide-list">
+              {presentation?.slides.map((slide, index) => (
+                <button
+                  type="button"
+                  key={slide.id}
+                  className={index === activeSlideIndex ? 'selected' : ''}
+                  onClick={() => setActiveSlideIndex(index)}
+                >
+                  <span className="slide-number">{String(index + 1).padStart(2, '0')}</span>
+                  <span>{slide.type === 'cover' ? '封面' : slide.type === 'toc' ? '目录' : outlineBySlide.get(slide.id) ?? slide.title}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </aside>}
+
+        {activity === 'content' ? (
+          <section className="editor-panel" aria-label="Markdown 编辑器">
+            <div className="pane-header">
+              <FileText size={16} />
+              <span>{project?.manifest.mainDocument ?? 'lesson.md'}</span>
+              <span className={`tab-unsaved${isDirty ? ' is-dirty' : ''}`} title={project ? (isDirty ? '尚未保存到项目' : '项目文档已保存') : '自动保存到浏览器草稿'} />
+            </div>
+            <CodeMirror
+              value={markdownText}
+              className="markdown-editor-cm"
+              theme={appearance}
+              extensions={[markdown(), scrollPastEnd()]}
+              onChange={saveDraft}
+              aria-label="Markdown 源码"
+            />
+          </section>
+        ) : activity === 'theme' || activity === 'layout' ? (
+          <ThemeEditor
+            theme={theme}
+            onChange={setTheme}
+            isDirty={project !== null && isDirty}
+            canSave={project !== null}
+            assets={project?.assets ?? {}}
+            themes={project?.themes ?? []}
+            activeThemePath={project?.manifest.defaultTheme}
+            presentation={presentation}
+            activeSlide={activeSlide}
+            onUpload={uploadThemeAsset}
+            onCreateTheme={createProjectTheme}
+            onSelectTheme={selectProjectTheme}
+          />
+        ) : (
+          <section className="editor-placeholder">
+            <h2>{activity === 'project' ? '项目' : '布局设计'}</h2>
+            <p>
+              {activity === 'project'
+                ? '项目文件浏览目前为演示占位。'
+                : '此工作区将在后续阶段实现，当前仍可在内容模式编辑和预览 Markdown。'}
+            </p>
+            <button type="button" className="button button-secondary" onClick={() => setActivity('content')}>
+              返回内容编辑
+            </button>
+          </section>
+        )}
+
+        {activity !== 'theme' && <section className="preview-panel" aria-label="HTML 实时预览">
+          <div className="preview-toolbar">
+            <div className="preview-pages">
+              <button
+                type="button"
+                aria-label="上一页"
+                disabled={activeSlideIndex <= 0}
+                onClick={() => navigate(-1)}
+              >
+                <ChevronLeft size={17} />
+              </button>
+              <span>第 {presentation ? activeSlideIndex + 1 : 0} / {presentation?.slides.length ?? 0} 页</span>
+              <button
+                type="button"
+                aria-label="下一页"
+                disabled={activeSlideIndex >= (presentation?.slides.length ?? 1) - 1}
+                onClick={() => navigate(1)}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
+            <span className="preview-theme">演示主题：{theme.name}</span>
+            <button
+              type="button"
+              className="fullscreen-button"
+              onClick={startPresentation}
+              title="全屏播放"
+            >
+              <Maximize size={16} /> 全屏
+            </button>
+          </div>
+          <div className="preview-canvas">
+            {diagnostic && !presentation ? (
+              <div className="parse-error" role="alert">{diagnostic}</div>
+            ) : activeSlide && presentation ? (
+              <SlideView
+                slide={activeSlide}
+                presentation={presentation}
+                theme={theme}
+                assets={project?.assets}
+                onNavigate={navigateTo}
+              />
+            ) : (
+              <div className="parse-error" role="status">正在解析 Markdown…</div>
+            )}
+          </div>
+        </section>}
+      </div>
+
+      <footer className={`statusbar${diagnostic ? ' has-diagnostic' : ''}${activity === 'theme' || activity === 'layout' ? ' statusbar-theme-editor' : ''}`}>
+        <span className="status-indicator" />
+        <span>{diagnostic || storageDiagnostic || (isDirty ? '有未保存的更改' : '解析正常')}</span>
+        <span className="status-spacer" />
+        <span>{activeSlide ? `布局：${activeSlide.layout}` : '等待内容'}</span>
+      </footer>
+      {showProjectHome && canManageProjects && (
+        <ProjectHome
+          isDialog
+          isBusy={isProjectBusy}
+          error={diagnostic}
+          projectAccessAvailable={canManageProjects}
+          onCreate={(name) => requestProjectAction(() => createAndInstallProject(name))}
+          onOpen={performOpenProject}
+          onClose={() => setShowProjectHome(false)}
+        />
+      )}
+      {showUnsavedDialog && (
+        <div className="project-dialog-backdrop">
+          <section className="unsaved-dialog" role="dialog" aria-modal="true" aria-labelledby="unsaved-title">
+            <h2 id="unsaved-title">当前项目有未保存的更改</h2>
+            <p>切换项目之前，是否保存对 {project?.manifest.mainDocument} 的更改？</p>
+            {diagnostic && <p className="project-home-error" role="alert">{diagnostic}</p>}
+            <div className="unsaved-dialog-actions">
+              <button className="button button-secondary" type="button" onClick={() => {
+                setPendingProjectAction(null)
+                setShowUnsavedDialog(false)
+              }}>取消</button>
+              <button className="button button-secondary" type="button" onClick={confirmUnsavedDiscard}>不保存</button>
+              <button className="button button-primary" type="button" disabled={isSaving} onClick={() => void confirmUnsavedSave()}>
+                {isSaving ? '正在保存…' : '保存并继续'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </main>
+  )
+}
+
+export default App

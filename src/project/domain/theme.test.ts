@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest'
+import { defaultTheme, getContrastRatio, parseTheme, serializeTheme, themeSchema } from './theme'
+
+describe('presentation theme', () => {
+  it('fills defaults when loading a legacy theme file', () => {
+    expect(parseTheme('schemaVersion: 1\nname: classroom\n')).toEqual(defaultTheme)
+  })
+
+  it('round-trips an edited theme through YAML', () => {
+    const theme = { ...defaultTheme, colors: { ...defaultTheme.colors, accent: '#123456' } }
+    expect(parseTheme(serializeTheme(theme))).toEqual(theme)
+  })
+
+  it('fills border color defaults for older layout elements', () => {
+    const cover = defaultTheme.layouts.cover
+    const themeWithoutBorderColor = {
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        cover: {
+          ...cover,
+          elements: cover.elements.map(({ borderColor: _borderColor, ...element }) => element),
+        },
+      },
+    }
+
+    expect(themeSchema.parse(themeWithoutBorderColor).layouts.cover.elements[0]?.borderColor).toBe('#ffffff')
+  })
+
+  it('supports independent opacity values for rectangle colors', () => {
+    const cover = defaultTheme.layouts.cover
+    const theme = {
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        cover: {
+          ...cover,
+          elements: cover.elements.map((element, index) => index === 1
+            ? { ...element, backgroundOpacity: 45, colorOpacity: 80, borderOpacity: 25 }
+            : element),
+        },
+      },
+    }
+
+    const parsed = themeSchema.parse(theme)
+    expect(parsed.layouts.cover.elements[1]).toMatchObject({
+      backgroundOpacity: 45,
+      colorOpacity: 80,
+      borderOpacity: 25,
+    })
+    expect(themeSchema.safeParse({
+      ...theme,
+      layouts: {
+        ...theme.layouts,
+        cover: {
+          ...cover,
+          elements: cover.elements.map((element, index) => index === 1
+            ? { ...element, backgroundOpacity: 101 }
+            : element),
+        },
+      },
+    }).success).toBe(false)
+  })
+
+  it('round-trips background image fit and crop settings', () => {
+    const cover = defaultTheme.layouts.cover
+    const theme = {
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        cover: {
+          ...cover,
+          elements: cover.elements.map((element, index) => index === 0
+            ? {
+              ...element,
+              backgroundImage: 'assets/background.png',
+              backgroundFit: 'custom' as const,
+              backgroundPositionX: 25,
+              backgroundPositionY: 75,
+              backgroundScale: 180,
+            }
+            : element),
+        },
+      },
+    }
+
+    expect(parseTheme(serializeTheme(theme)).layouts.cover.elements[0]).toMatchObject({
+      backgroundFit: 'custom',
+      backgroundPositionX: 25,
+      backgroundPositionY: 75,
+      backgroundScale: 180,
+    })
+    expect(themeSchema.safeParse({
+      ...theme,
+      layouts: {
+        ...theme.layouts,
+        cover: {
+          ...cover,
+          elements: cover.elements.map((element, index) => index === 0
+            ? { ...element, backgroundFit: 'unknown', backgroundScale: 501 }
+            : element),
+        },
+      },
+    }).success).toBe(false)
+  })
+
+  it.each(['horizontal', 'vertical'] as const)('round-trips the %s image fill mode', (backgroundFit) => {
+    const cover = defaultTheme.layouts.cover
+    const theme = {
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        cover: {
+          ...cover,
+          elements: cover.elements.map((element, index) => index === 0
+            ? { ...element, backgroundFit }
+            : element),
+        },
+      },
+    }
+
+    expect(parseTheme(serializeTheme(theme)).layouts.cover.elements[0]?.backgroundFit).toBe(backgroundFit)
+  })
+
+  it('accepts justified text alignment in layout elements', () => {
+    const cover = defaultTheme.layouts.cover
+    const theme = {
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        cover: {
+          ...cover,
+          elements: cover.elements.map((element, index) => index === 1
+            ? { ...element, align: 'justify' as const }
+            : element),
+        },
+      },
+    }
+
+    expect(themeSchema.parse(theme).layouts.cover.elements[1]?.align).toBe('justify')
+  })
+
+  it('stores multiple page layouts with typed content bindings', () => {
+    const cover = defaultTheme.layouts.cover
+    const theme = {
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        'content-2': {
+          ...defaultTheme.layouts.content,
+          id: 'content-2',
+          name: '正文 2',
+          elements: [{
+            ...defaultTheme.layouts.content.elements[0]!,
+            id: 'section-title',
+            binding: 'slide.title' as const,
+          }],
+        },
+        cover: {
+          ...cover,
+          elements: cover.elements.map((element, index) => index === 1
+            ? { ...element, binding: 'presentation.title' as const }
+            : element),
+        },
+      },
+    }
+
+    expect(parseTheme(serializeTheme(theme)).layouts['content-2']?.elements[0]?.binding).toBe('slide.title')
+  })
+
+  it('rejects rectangle coordinates outside the slide and mismatched default layouts', () => {
+    const cover = defaultTheme.layouts.cover
+    expect(themeSchema.safeParse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        cover: {
+          ...cover,
+          elements: cover.elements.map((element, index) => index === 1
+            ? { ...element, x: 20, width: 90 }
+            : element),
+        },
+      },
+    }).success).toBe(false)
+    expect(themeSchema.safeParse({
+      ...defaultTheme,
+      layoutDefaults: { ...defaultTheme.layoutDefaults, content: 'cover' },
+    }).success).toBe(false)
+  })
+
+  it('rejects invalid colors, font CSS and out-of-range padding', () => {
+    expect(themeSchema.safeParse({
+      ...defaultTheme,
+      colors: { ...defaultTheme.colors, accent: 'red' },
+    }).success).toBe(false)
+    expect(themeSchema.safeParse({
+      ...defaultTheme,
+      typography: { ...defaultTheme.typography, bodyFont: 'url(javascript:alert(1))' },
+    }).success).toBe(false)
+    expect(themeSchema.safeParse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        content: {
+          ...defaultTheme.layouts.content,
+          elements: defaultTheme.layouts.content.elements.map((element) => ({
+            ...element,
+            fontSize: 120,
+          })),
+        },
+      },
+    }).success).toBe(false)
+    expect(themeSchema.safeParse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        cover: {
+          ...defaultTheme.layouts.cover,
+          elements: defaultTheme.layouts.cover.elements.map((element, index) => index === 0
+            ? { ...element, backgroundImage: '../logo.png' }
+            : element),
+        },
+      },
+    }).success).toBe(false)
+  })
+
+  it('calculates text contrast ratios for accessibility feedback', () => {
+    expect(getContrastRatio('#000000', '#ffffff')).toBeCloseTo(21)
+  })
+})

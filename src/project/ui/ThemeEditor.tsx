@@ -1,0 +1,930 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  MoreHorizontal,
+  Plus,
+  Redo2,
+  Search,
+  Square,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react'
+import { hexToHsva, hsvaToRgbaString } from '@uiw/color-convert'
+import type { Presentation, Slide } from '../../core/model'
+import type { ProjectAsset, ProjectThemeEntry } from '../domain/project'
+import {
+  defaultTheme,
+  themeBindingValues,
+  type PresentationTheme,
+  type ThemeElement,
+  type ThemeLayout,
+} from '../domain/theme'
+import { SlideView } from '../../renderer/SlideView'
+import { ThemedSelect } from './ThemedSelect'
+
+const LazySketch = lazy(async () => {
+  const { Sketch } = await import('@uiw/react-color')
+  return { default: Sketch }
+})
+
+const backgroundFitOptions: { value: NonNullable<ThemeElement['backgroundFit']>; label: string }[] = [
+  { value: 'cover', label: '填满并裁切' },
+  { value: 'contain', label: '完整显示' },
+  { value: 'horizontal', label: '水平填充（保持比例）' },
+  { value: 'vertical', label: '垂直填充（保持比例）' },
+  { value: 'stretch', label: '拉伸填满（可能变形）' },
+  { value: 'original', label: '原始尺寸' },
+  { value: 'custom', label: '自定义缩放' },
+]
+
+interface ThemeEditorProps {
+  theme: PresentationTheme
+  onChange: (theme: PresentationTheme) => void
+  isDirty: boolean
+  canSave: boolean
+  assets: Record<string, string>
+  themes: ProjectThemeEntry[]
+  activeThemePath?: string
+  presentation: Presentation | null
+  activeSlide?: Slide
+  onUpload: (file: File) => Promise<ProjectAsset>
+  onCreateTheme: (name: string) => Promise<void>
+  onSelectTheme: (path: string) => Promise<void>
+}
+
+interface ThemeColorPickerProps {
+  label: string
+  color: string
+  opacity: number
+  onChange: (color: string, opacity: number) => void
+}
+
+function ThemeColorPicker({ label, color, opacity, onChange }: ThemeColorPickerProps) {
+  const [isOpen, setIsOpen] = useState(false)
+  const pickerRef = useRef<HTMLDivElement>(null)
+  const hsva = { ...hexToHsva(color), a: opacity / 100 }
+  const rgbaColor = hsvaToRgbaString(hsva)
+
+  useEffect(() => {
+    if (!isOpen) return
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!pickerRef.current?.contains(event.target as Node)) setIsOpen(false)
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsOpen(false)
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isOpen])
+
+  return (
+    <div className="inspector-color-picker" ref={pickerRef}>
+      <button
+        type="button"
+        className="inspector-color-control"
+        aria-label={`${label}选择器`}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((open) => !open)}
+      >
+        <span className="inspector-color-swatch">
+          <span style={{ backgroundColor: rgbaColor }} />
+        </span>
+        <code>{color.toUpperCase()}</code>
+        <span className="inspector-color-opacity">{opacity}%</span>
+        <ChevronDown size={14} />
+      </button>
+      {isOpen && (
+        <div className="theme-color-picker-popover" role="dialog" aria-label={`${label}颜色选择器`}>
+          <Suspense fallback={<div className="color-picker-loading" role="status">正在加载拾色器…</div>}>
+            <LazySketch
+              width={190}
+              color={hsva}
+              onChange={(result) => onChange(result.hex, Math.round(result.hsva.a * 100))}
+            />
+          </Suspense>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const pageGroups: Array<{ type: ThemeLayout['pageType']; label: string }> = [
+  { type: 'cover', label: '封面' },
+  { type: 'toc', label: '目录' },
+  { type: 'title', label: '标题页' },
+  { type: 'content', label: '正文页' },
+  { type: 'custom', label: '自定义页' },
+]
+
+const bindingLabels: Record<(typeof themeBindingValues)[number], string> = {
+  literal: '固定文字',
+  'presentation.title': '演示文稿 · 标题',
+  'presentation.subtitle': '演示文稿 · 副标题',
+  'presentation.author': '演示文稿 · 作者',
+  'presentation.department': '演示文稿 · 院系',
+  'slide.title': '当前页 · 标题',
+  'slide.body': '当前页 · 正文',
+  'toc.items': '目录 · 条目',
+}
+
+const bindingOptions = themeBindingValues.map((value) => ({
+  value,
+  label: bindingLabels[value],
+}))
+
+const colorFields = [
+  ['background', '页面背景'],
+  ['foreground', '正文文字'],
+  ['accent', '强调色'],
+  ['surface', '内容区域'],
+  ['muted', '辅助文字'],
+  ['border', '边框'],
+  ['codeBackground', '代码背景'],
+] as const
+
+const fontFields = [
+  ['headingFont', '标题字体'],
+  ['bodyFont', '正文字体'],
+] as const
+
+const themeSwatches = ['#b81d2e', '#2874e8', '#ed8b22', '#7656c8'] as const
+
+function makePreview(
+  layout: ThemeLayout,
+  presentation: Presentation | null,
+  activeSlide?: Slide,
+): { slide: Slide; presentation: Presentation } {
+  const defaultPresentation: Presentation = presentation ?? {
+    metadata: {
+      title: '面向对象程序设计（Java）',
+      subtitle: '第一章：Java 与面向对象',
+      author: '郝老师',
+      department: '计算机科学系',
+      theme: 'classroom',
+    },
+    slides: [],
+    outline: [],
+  }
+  const existingSlide = layout.pageType === 'cover'
+    ? presentation?.slides.find((slide) => slide.type === 'cover')
+    : layout.pageType === 'toc'
+      ? presentation?.slides.find((slide) => slide.type === 'toc')
+      : activeSlide?.type === 'content'
+        ? activeSlide
+        : presentation?.slides.find((slide) => slide.type === 'content')
+  if (existingSlide) {
+    return {
+      slide: { ...existingSlide, layout: layout.id },
+      presentation: defaultPresentation,
+    }
+  }
+  return {
+    slide: {
+      id: 'layout-editor-preview',
+      type: layout.pageType === 'cover' ? 'cover' : layout.pageType === 'toc' ? 'toc' : 'content',
+      title: layout.pageType === 'title' ? '第二章：课程标题示例' : '正文标题示例',
+      layout: layout.id,
+      html: '<p>这里预览正文内容。演示时会显示当前页面绑定的内容。</p>',
+    },
+    presentation: defaultPresentation,
+  }
+}
+
+export function ThemeEditor({
+  theme,
+  onChange,
+  isDirty,
+  canSave,
+  assets,
+  themes,
+  activeThemePath,
+  presentation,
+  activeSlide,
+  onUpload,
+  onCreateTheme,
+  onSelectTheme,
+}: ThemeEditorProps) {
+  const [selectedLayoutId, setSelectedLayoutId] = useState(theme.layoutDefaults.cover)
+  const [selectedElementId, setSelectedElementId] = useState<string | null>(
+    theme.layouts.cover.elements.find((element) => element.binding !== 'literal')?.id
+      ?? theme.layouts.cover.elements[0]?.id
+      ?? null,
+  )
+  const [newThemeName, setNewThemeName] = useState('')
+  const [isCreatingTheme, setIsCreatingTheme] = useState(false)
+  const [operationError, setOperationError] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [showGlobalStyles, setShowGlobalStyles] = useState(false)
+  const [showLayoutActions, setShowLayoutActions] = useState(false)
+  const [collapsedPageGroups, setCollapsedPageGroups] = useState<Set<ThemeLayout['pageType']>>(() => new Set())
+  const [historyStatus, setHistoryStatus] = useState({ canUndo: false, canRedo: false })
+  const themeForHistory = useRef(theme)
+  const history = useRef<{ past: PresentationTheme[]; future: PresentationTheme[] }>({ past: [], future: [] })
+  const historyTransaction = useRef<PresentationTheme | null>(null)
+  const previousThemePath = useRef(activeThemePath)
+  const layout = theme.layouts[selectedLayoutId] ?? Object.values(theme.layouts)[0] ?? defaultTheme.layouts.cover
+  const selectedElement = layout.elements.find((element) => element.id === selectedElementId)
+  const currentThemeSwatch = theme.layouts[theme.layoutDefaults.cover]?.elements
+    .find((element) => element.binding === 'presentation.title')?.backgroundColor
+    ?? theme.colors.accent
+  const canDeleteLayout = layout.pageType === 'custom'
+    || Object.values(theme.layouts).some((item) => item.pageType === layout.pageType && item.id !== layout.id)
+  const preview = useMemo(
+    () => makePreview(layout, presentation, activeSlide),
+    [activeSlide, layout, presentation],
+  )
+
+  useEffect(() => {
+    if (previousThemePath.current === activeThemePath) return
+    previousThemePath.current = activeThemePath
+    themeForHistory.current = theme
+    history.current = { past: [], future: [] }
+    historyTransaction.current = null
+    setHistoryStatus({ canUndo: false, canRedo: false })
+    setSelectedLayoutId(theme.layoutDefaults.cover)
+    setSelectedElementId(null)
+  }, [activeThemePath, theme, theme.layoutDefaults.cover])
+
+  useEffect(() => {
+    themeForHistory.current = theme
+  }, [theme])
+
+  const refreshHistoryStatus = useCallback(() => {
+    setHistoryStatus({
+      canUndo: history.current.past.length > 0,
+      canRedo: history.current.future.length > 0,
+    })
+  }, [])
+
+  const commitTheme = (nextTheme: PresentationTheme) => {
+    if (JSON.stringify(themeForHistory.current) === JSON.stringify(nextTheme)) return
+    if (historyTransaction.current) {
+      history.current.future = []
+    } else {
+      history.current.past.push(themeForHistory.current)
+      if (history.current.past.length > 50) history.current.past.shift()
+      history.current.future = []
+    }
+    themeForHistory.current = nextTheme
+    refreshHistoryStatus()
+    onChange(nextTheme)
+  }
+
+  const beginThemeEdit = () => {
+    historyTransaction.current ??= themeForHistory.current
+  }
+
+  const endThemeEdit = () => {
+    const initialTheme = historyTransaction.current
+    historyTransaction.current = null
+    if (!initialTheme || JSON.stringify(initialTheme) === JSON.stringify(themeForHistory.current)) return
+    history.current.past.push(initialTheme)
+    if (history.current.past.length > 50) history.current.past.shift()
+    refreshHistoryStatus()
+  }
+
+  const undoThemeChange = useCallback(() => {
+    const previous = history.current.past.pop()
+    if (!previous) return
+    history.current.future.push(themeForHistory.current)
+    themeForHistory.current = previous
+    refreshHistoryStatus()
+    onChange(previous)
+  }, [onChange, refreshHistoryStatus])
+
+  const redoThemeChange = useCallback(() => {
+    const next = history.current.future.pop()
+    if (!next) return
+    history.current.past.push(themeForHistory.current)
+    themeForHistory.current = next
+    refreshHistoryStatus()
+    onChange(next)
+  }, [onChange, refreshHistoryStatus])
+
+  useEffect(() => {
+    const handleHistoryShortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+      const target = event.target
+      if (target instanceof HTMLElement
+        && (target.isContentEditable || target.closest('input, textarea, select, [contenteditable="true"]'))) return
+      const key = event.key.toLowerCase()
+      if (key === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) redoThemeChange()
+        else undoThemeChange()
+      } else if (key === 'y' && event.ctrlKey) {
+        event.preventDefault()
+        redoThemeChange()
+      }
+    }
+    document.addEventListener('keydown', handleHistoryShortcut)
+    return () => document.removeEventListener('keydown', handleHistoryShortcut)
+  }, [redoThemeChange, undoThemeChange])
+
+  const setLayoutAsDefault = (item: ThemeLayout) => {
+    if (item.pageType === 'custom') return
+    commitTheme({
+      ...theme,
+      layoutDefaults: { ...theme.layoutDefaults, [item.pageType]: item.id },
+    })
+  }
+
+  const selectLayout = (item: ThemeLayout) => {
+    setSelectedLayoutId(item.id)
+    setLayoutAsDefault(item)
+    setSelectedElementId(
+      item.elements.find((element) => element.binding !== 'literal')?.id
+        ?? item.elements[0]?.id
+        ?? null,
+    )
+  }
+
+  const updateLayout = (updatedLayout: ThemeLayout) => {
+    commitTheme({
+      ...theme,
+      layouts: { ...theme.layouts, [updatedLayout.id]: updatedLayout },
+    })
+  }
+
+  const updateElement = (id: string, updates: Partial<ThemeElement>) => {
+    updateLayout({
+      ...layout,
+      elements: layout.elements.map((element) => element.id === id ? { ...element, ...updates } : element),
+    })
+  }
+
+  const imageRangeHistoryProps = {
+    onPointerDown: beginThemeEdit,
+    onPointerUp: endThemeEdit,
+    onPointerCancel: endThemeEdit,
+    onKeyDown: beginThemeEdit,
+    onKeyUp: endThemeEdit,
+    onBlur: endThemeEdit,
+  }
+
+  const createLayout = (pageType: ThemeLayout['pageType']) => {
+    const siblings = Object.values(theme.layouts).filter((item) => item.pageType === pageType)
+    let index = siblings.length + 1
+    while (theme.layouts[`${pageType}-${index}`]) index += 1
+    const id = `${pageType}-${index}`
+    const source = siblings.at(-1) ?? theme.layouts[pageType] ?? layout
+    const nextLayout: ThemeLayout = {
+      ...source,
+      id,
+      name: `${pageGroups.find((group) => group.type === pageType)?.label ?? '布局'} ${siblings.length + 1}`,
+      elements: source.elements.map((element, index) => ({
+        ...element,
+        id: `${id}-element-${index + 1}`,
+      })),
+    }
+    if (pageType !== 'custom') {
+      commitTheme({
+        ...theme,
+        layouts: { ...theme.layouts, [id]: nextLayout },
+        layoutDefaults: { ...theme.layoutDefaults, [pageType]: id },
+      })
+    } else {
+      commitTheme({ ...theme, layouts: { ...theme.layouts, [id]: nextLayout } })
+    }
+    setSelectedLayoutId(id)
+    setSelectedElementId(nextLayout.elements[0]?.id ?? null)
+  }
+
+  const duplicateLayout = () => {
+    let index = Object.values(theme.layouts).filter((item) => item.pageType === layout.pageType).length + 1
+    while (theme.layouts[`${layout.pageType}-${index}`]) index += 1
+    const id = `${layout.pageType}-${index}`
+    const duplicate: ThemeLayout = {
+      ...layout,
+      id,
+      name: `${layout.name} 副本`,
+      elements: layout.elements.map((element) => ({
+        ...element,
+        id: `${id}-element-${crypto.randomUUID().slice(0, 8)}`,
+      })),
+    }
+    commitTheme({ ...theme, layouts: { ...theme.layouts, [id]: duplicate } })
+    setSelectedLayoutId(id)
+    setSelectedElementId(duplicate.elements[0]?.id ?? null)
+  }
+
+  const deleteLayout = () => {
+    if (!canDeleteLayout) return
+    const sibling = Object.values(theme.layouts).find(
+      (item) => item.pageType === layout.pageType && item.id !== layout.id,
+    )
+    const layouts = { ...theme.layouts }
+    delete layouts[layout.id]
+    const layoutDefaults = layout.pageType !== 'custom'
+      && theme.layoutDefaults[layout.pageType] === layout.id
+      && sibling
+      ? { ...theme.layoutDefaults, [layout.pageType]: sibling.id }
+      : theme.layoutDefaults
+    commitTheme({ ...theme, layouts, layoutDefaults })
+    const nextLayout = sibling ?? Object.values(layouts)[0]
+    if (nextLayout) {
+      setSelectedLayoutId(nextLayout.id)
+      setSelectedElementId(nextLayout.elements[0]?.id ?? null)
+    }
+  }
+
+  const addRectangle = () => {
+    const id = `${layout.id}-element-${crypto.randomUUID().slice(0, 8)}`
+    const element: ThemeElement = {
+      id,
+      name: `矩形 ${layout.elements.length + 1}`,
+      x: 10,
+      y: 30,
+      width: 40,
+      height: 18,
+      binding: 'literal',
+      text: '双击编辑文字',
+      backgroundColor: '#2563c9',
+      borderColor: '#2563c9',
+      color: '#ffffff',
+      fontSize: 28,
+      align: 'left',
+      fontWeight: 'normal',
+    }
+    updateLayout({ ...layout, elements: [...layout.elements, element] })
+    setSelectedElementId(id)
+  }
+
+  const createTheme = async () => {
+    const name = newThemeName.trim()
+    if (!name) {
+      setOperationError('请输入新主题名称。')
+      return
+    }
+    setOperationError('')
+    try {
+      await onCreateTheme(name)
+      setNewThemeName('')
+      setIsCreatingTheme(false)
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : '无法创建主题。')
+    }
+  }
+
+  const changeTheme = async (path: string) => {
+    setOperationError('')
+    try {
+      await onSelectTheme(path)
+      setSelectedLayoutId('cover')
+      setSelectedElementId(null)
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : '无法切换主题。')
+    }
+  }
+
+  const uploadBackground = async (file?: File) => {
+    if (!selectedElement || !file) return
+    setUploading(true)
+    setOperationError('')
+    try {
+      const asset = await onUpload(file)
+      updateElement(selectedElement.id, { backgroundImage: asset.path })
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : '无法上传图片。')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  return (
+    <section className="theme-workbench" aria-label="主题与布局编辑器">
+      <aside className="theme-workbench-sidebar">
+        <button
+          type="button"
+          className="button button-primary new-theme-trigger"
+          disabled={!canSave || isDirty || isCreatingTheme}
+          onClick={() => setIsCreatingTheme(true)}
+        >
+          <Plus size={15} /> 新建主题
+        </button>
+        {isCreatingTheme && (
+          <div className="new-theme-row">
+            <input
+              value={newThemeName}
+              maxLength={64}
+              placeholder="新主题名称"
+              aria-label="新主题名称"
+              onChange={(event) => setNewThemeName(event.target.value)}
+            />
+            <button type="button" className="button button-primary" onClick={() => void createTheme()}>
+              创建
+            </button>
+            <button type="button" className="icon-button" title="取消新建主题" aria-label="取消新建主题" onClick={() => {
+              setNewThemeName('')
+              setIsCreatingTheme(false)
+            }}>
+              <X size={14} />
+            </button>
+          </div>
+        )}
+        {isDirty && <p className="theme-sidebar-hint">保存当前主题后才能切换或新建。</p>}
+
+        <section className="theme-list-section" aria-label="主题列表">
+          <div className="theme-list-heading">
+            <strong>主题列表</strong>
+          </div>
+          <div className="theme-list">
+            {(themes.length ? themes : [{ path: '', name: theme.name }]).map((entry, index) => {
+              const isActive = activeThemePath ? entry.path === activeThemePath : !entry.path
+              return (
+                <button
+                  type="button"
+                  key={entry.path || entry.name}
+                  className={`theme-list-item${isActive ? ' selected' : ''}`}
+                  disabled={!entry.path || !canSave || isDirty}
+                  onClick={() => void changeTheme(entry.path)}
+                >
+                  <span
+                    className="theme-color-swatch"
+                    style={{ backgroundColor: isActive ? currentThemeSwatch : themeSwatches[index % themeSwatches.length] }}
+                  />
+                  <span>{entry.name}</span>
+                  {isActive && <span className="theme-list-active" aria-label="当前主题" />}
+                </button>
+              )
+            })}
+          </div>
+        </section>
+
+        <div className="layout-list-heading">
+          <strong>页面布局</strong>
+          <button type="button" className="icon-button" title="新建当前类型布局" aria-label="新建当前类型布局" onClick={() => createLayout(layout.pageType)}>
+            <Plus size={16} />
+          </button>
+        </div>
+        <nav className="layout-groups" aria-label="页面布局分类">
+          {pageGroups.map((group) => {
+            const layouts = Object.values(theme.layouts).filter((item) => item.pageType === group.type)
+            const collapsed = collapsedPageGroups.has(group.type)
+            return (
+              <section key={group.type} className="layout-group">
+                <div className="layout-group-heading">
+                  <button
+                    type="button"
+                    className="layout-group-toggle"
+                    aria-expanded={!collapsed}
+                    onClick={() => setCollapsedPageGroups((current) => {
+                      const next = new Set(current)
+                      if (next.has(group.type)) next.delete(group.type)
+                      else next.add(group.type)
+                      return next
+                    })}
+                  >
+                    {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                    <strong>{group.label}</strong>
+                  </button>
+                  <button type="button" className="icon-button" title={`新建${group.label}布局`} onClick={() => createLayout(group.type)}>
+                    <Plus size={14} />
+                  </button>
+                </div>
+                {!collapsed && layouts.map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    className={`layout-list-item${item.id === layout.id ? ' selected' : ''}`}
+                    onClick={() => selectLayout(item)}
+                  >
+                    <span className="layout-thumb" aria-hidden="true"><i /><i /><i /></span>
+                    <span>{item.name}</span>
+                    {item.pageType !== 'custom' && theme.layoutDefaults[item.pageType] === item.id && (
+                      <small className="layout-default-badge">默认</small>
+                    )}
+                  </button>
+                ))}
+              </section>
+            )
+          })}
+        </nav>
+        <button type="button" className="new-layout-button" onClick={() => createLayout(layout.pageType)}>
+          <Plus size={14} /> 新建布局
+        </button>
+        <button type="button" className="global-style-toggle" onClick={() => setShowGlobalStyles((shown) => !shown)}>
+          <span>全局样式</span><span>{showGlobalStyles ? '−' : '+'}</span>
+        </button>
+        {showGlobalStyles && (
+          <div className="global-style-panel">
+            <div className="theme-color-grid">
+              {colorFields.map(([key, label]) => (
+                <label className="theme-color-field" key={key}>
+                  <span>{label}</span>
+                  <input
+                    type="color"
+                    value={theme.colors[key]}
+                    onChange={(event) => commitTheme({
+                      ...theme,
+                      colors: { ...theme.colors, [key]: event.target.value },
+                      })}
+                  />
+                </label>
+              ))}
+            </div>
+            {fontFields.map(([key, label]) => (
+              <label className="theme-field" key={key}>
+                <span>{label}</span>
+                <input
+                  value={theme.typography[key]}
+                  onChange={(event) => commitTheme({
+                    ...theme,
+                    typography: { ...theme.typography, [key]: event.target.value },
+                  })}
+                />
+              </label>
+            ))}
+          </div>
+        )}
+      </aside>
+
+      <div className="theme-layout-editor">
+        <div className="layout-canvas-toolbar">
+          <div className="layout-toolbar-actions">
+            <button type="button" className="button button-secondary add-rectangle-button" onClick={addRectangle}>
+              <Square size={14} /> 添加矩形 <ChevronDown size={13} />
+            </button>
+            <button type="button" className="icon-button" title="撤销 (Cmd/Ctrl+Z)" aria-label="撤销" disabled={!historyStatus.canUndo} onClick={undoThemeChange}>
+              <Undo2 size={15} />
+            </button>
+            <button type="button" className="icon-button" title="重做 (Cmd/Ctrl+Shift+Z)" aria-label="重做" disabled={!historyStatus.canRedo} onClick={redoThemeChange}>
+              <Redo2 size={15} />
+            </button>
+          </div>
+          <div className="layout-toolbar-right">
+            <div className="layout-more">
+              <button type="button" className="icon-button" title="布局操作" aria-label="布局操作" aria-expanded={showLayoutActions} onClick={() => setShowLayoutActions((shown) => !shown)}>
+                <MoreHorizontal size={16} />
+              </button>
+              {showLayoutActions && (
+                <div className="layout-more-menu">
+                  <button type="button" onClick={() => {
+                    duplicateLayout()
+                    setShowLayoutActions(false)
+                  }}>
+                    <Copy size={14} /> 复制布局
+                  </button>
+                  <button type="button" className="danger" disabled={!canDeleteLayout} onClick={() => {
+                    deleteLayout()
+                    setShowLayoutActions(false)
+                  }}>
+                    <Trash2 size={14} /> 删除布局
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="layout-zoom-display"><Search size={13} /><span>100%</span><ChevronDown size={12} /></div>
+          </div>
+        </div>
+        <div className="layout-canvas-stage">
+          <SlideView
+            slide={preview.slide}
+            presentation={preview.presentation}
+            theme={{ ...theme, layouts: { ...theme.layouts, [layout.id]: layout } }}
+            assets={assets}
+            interactive
+            selectedElementId={selectedElementId ?? undefined}
+            onSelectElement={setSelectedElementId}
+            onMoveElement={(id, x, y) => updateElement(id, { x, y })}
+            onResizeElement={(id, x, y, width, height) => updateElement(id, { x, y, width, height })}
+            onInteractionStart={beginThemeEdit}
+            onInteractionEnd={endThemeEdit}
+          />
+        </div>
+        <div className="layout-canvas-footer">
+          <div><span className="canvas-ratio">16:9 <ChevronDown size={12} /></span><span className="canvas-tip">ⓘ　拖动矩形调整位置与大小</span></div>
+          <span>{layout.elements.length} 个组件</span>
+        </div>
+      </div>
+
+      <aside className="layout-inspector" aria-label="组件属性">
+        {selectedElement ? (
+          <>
+            <div className="inspector-header">
+              <h3>矩形属性</h3>
+              <div className="inspector-actions">
+                <button
+                  type="button"
+                  className="icon-button"
+                  title="关闭组件属性"
+                  aria-label="关闭组件属性"
+                  onClick={() => setSelectedElementId(null)}
+                ><X size={15} /></button>
+              </div>
+            </div>
+            <div className="inspector-element-summary">
+              <span className="theme-color-swatch" style={{ backgroundColor: selectedElement.backgroundColor }} />
+              <input
+                aria-label="组件名称"
+                value={selectedElement.name}
+                onChange={(event) => updateElement(selectedElement.id, { name: event.target.value })}
+              />
+            </div>
+            <label className="inspector-field">
+              <span>内容绑定</span>
+              <ThemedSelect
+                ariaLabel="内容绑定"
+                value={selectedElement.binding}
+                options={bindingOptions}
+                onValueChange={(binding) => updateElement(selectedElement.id, { binding })}
+              />
+            </label>
+            {selectedElement.binding === 'literal' && (
+              <label className="inspector-field">
+                <span>固定文字</span>
+                <textarea value={selectedElement.text} rows={3} onChange={(event) => updateElement(selectedElement.id, { text: event.target.value })} />
+              </label>
+            )}
+            <div className="inspector-section-title">位置与尺寸</div>
+            <div className="inspector-number-grid inspector-geometry-grid">
+              {([
+                ['x', 'X', 0, 99],
+                ['y', 'Y', 0, 99],
+                ['width', '宽', 1, 100],
+                ['height', '高', 1, 100],
+              ] as const).map(([key, label, min, suggestedMax]) => {
+                const max = key === 'x'
+                  ? 100 - selectedElement.width
+                  : key === 'y'
+                    ? 100 - selectedElement.height
+                    : key === 'width'
+                      ? 100 - selectedElement.x
+                      : key === 'height'
+                        ? 100 - selectedElement.y
+                        : suggestedMax
+                return (
+                <label className="inspector-field inspector-geometry-field" key={key}>
+                  <span>{label}</span>
+                  <span className="geometry-input">
+                    <input
+                      type="number"
+                      min={min}
+                      max={max}
+                      value={selectedElement[key]}
+                      onChange={(event) => {
+                        const value = Number(event.target.value)
+                        if (Number.isFinite(value)) updateElement(selectedElement.id, { [key]: Math.max(min, Math.min(max, value)) })
+                      }}
+                    />
+                    <span>%</span>
+                  </span>
+                </label>
+                )
+              })}
+            </div>
+            <label className="inspector-field">
+              <span>字体大小</span>
+              <input type="number" min="8" max="96" value={selectedElement.fontSize} onChange={(event) => updateElement(selectedElement.id, { fontSize: Math.max(8, Math.min(96, Number(event.target.value))) })} />
+            </label>
+            <div className="inspector-field">
+              <span>文字颜色</span>
+              <ThemeColorPicker
+                label="文字"
+                color={selectedElement.color}
+                opacity={selectedElement.colorOpacity ?? 100}
+                onChange={(color, opacity) => updateElement(selectedElement.id, { color, colorOpacity: opacity })}
+              />
+            </div>
+            <div className="inspector-field">
+              <span>背景颜色</span>
+              <ThemeColorPicker
+                label="背景"
+                color={selectedElement.backgroundColor}
+                opacity={selectedElement.backgroundOpacity ?? 100}
+                onChange={(color, opacity) => updateElement(selectedElement.id, { backgroundColor: color, backgroundOpacity: opacity })}
+              />
+            </div>
+            {selectedElement.backgroundImage && (
+              <>
+                <div className="inspector-image">
+                  {assets[selectedElement.backgroundImage] && <img src={assets[selectedElement.backgroundImage]} alt="组件背景预览" />}
+                  <code>{selectedElement.backgroundImage}</code>
+                  <button type="button" className="button button-secondary" onClick={() => updateElement(selectedElement.id, { backgroundImage: undefined })}>移除图片</button>
+                </div>
+                <label className="inspector-field">
+                  <span>背景图片填充方式</span>
+                  <ThemedSelect
+                    ariaLabel="背景图片填充方式"
+                    value={selectedElement.backgroundFit ?? 'cover'}
+                    options={backgroundFitOptions}
+                    onValueChange={(backgroundFit) => updateElement(selectedElement.id, { backgroundFit })}
+                  />
+                </label>
+                {selectedElement.backgroundFit !== 'stretch' && (
+                  <>
+                    <label className="inspector-field inspector-range-field">
+                      <span>水平位置 <output>{selectedElement.backgroundPositionX ?? 50}%</output></span>
+                      <input
+                        type="range"
+                        aria-label="背景图片水平位置"
+                        {...imageRangeHistoryProps}
+                        min="0"
+                        max="100"
+                        value={selectedElement.backgroundPositionX ?? 50}
+                        onChange={(event) => updateElement(selectedElement.id, { backgroundPositionX: Number(event.target.value) })}
+                      />
+                    </label>
+                    <label className="inspector-field inspector-range-field">
+                      <span>垂直位置 <output>{selectedElement.backgroundPositionY ?? 50}%</output></span>
+                      <input
+                        type="range"
+                        aria-label="背景图片垂直位置"
+                        {...imageRangeHistoryProps}
+                        min="0"
+                        max="100"
+                        value={selectedElement.backgroundPositionY ?? 50}
+                        onChange={(event) => updateElement(selectedElement.id, { backgroundPositionY: Number(event.target.value) })}
+                      />
+                    </label>
+                  </>
+                )}
+                {selectedElement.backgroundFit === 'custom' && (
+                  <label className="inspector-field inspector-range-field">
+                    <span>自定义缩放 <output>{selectedElement.backgroundScale ?? 100}%</output></span>
+                    <input
+                      type="range"
+                      aria-label="背景图片自定义缩放"
+                      {...imageRangeHistoryProps}
+                      min="10"
+                      max="500"
+                      value={selectedElement.backgroundScale ?? 100}
+                      onChange={(event) => updateElement(selectedElement.id, { backgroundScale: Number(event.target.value) })}
+                    />
+                  </label>
+                )}
+              </>
+            )}
+            <details className="inspector-advanced">
+              <summary>更多背景选项</summary>
+              <div className="inspector-field">
+                <span>边框颜色</span>
+                <ThemeColorPicker
+                  label="边框"
+                  color={selectedElement.borderColor}
+                  opacity={selectedElement.borderOpacity ?? 100}
+                  onChange={(color, opacity) => updateElement(selectedElement.id, { borderColor: color, borderOpacity: opacity })}
+                />
+              </div>
+              <label className="inspector-field">
+                <span>背景图片</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" disabled={!canSave || uploading} onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  void uploadBackground(file)
+                }} />
+              </label>
+            </details>
+            <div className="inspector-field">
+              <span>对齐方式</span>
+              <div className="alignment-buttons" role="group" aria-label="文字对齐">
+                <button type="button" className={selectedElement.align === 'left' ? 'selected' : ''} aria-label="左对齐" aria-pressed={selectedElement.align === 'left'} onClick={() => updateElement(selectedElement.id, { align: 'left' })}><AlignLeft size={14} /></button>
+                <button type="button" className={selectedElement.align === 'center' ? 'selected' : ''} aria-label="居中对齐" aria-pressed={selectedElement.align === 'center'} onClick={() => updateElement(selectedElement.id, { align: 'center' })}><AlignCenter size={14} /></button>
+                <button type="button" className={selectedElement.align === 'right' ? 'selected' : ''} aria-label="右对齐" aria-pressed={selectedElement.align === 'right'} onClick={() => updateElement(selectedElement.id, { align: 'right' })}><AlignRight size={14} /></button>
+                <button type="button" className={selectedElement.align === 'justify' ? 'selected' : ''} aria-label="两端对齐" aria-pressed={selectedElement.align === 'justify'} onClick={() => updateElement(selectedElement.id, { align: 'justify' })}><AlignJustify size={14} /></button>
+              </div>
+            </div>
+            <button type="button" className="inspector-delete-button" onClick={() => {
+              updateLayout({ ...layout, elements: layout.elements.filter((element) => element.id !== selectedElement.id) })
+              setSelectedElementId(null)
+            }}>
+              <Trash2 size={14} /> 删除组件
+            </button>
+          </>
+        ) : (
+          <div className="inspector-empty">
+            <h3>布局属性</h3>
+            <p>选择画布上的矩形编辑属性，或添加新矩形。</p>
+            <label className="inspector-field">
+              <span>布局名称</span>
+              <input value={layout.name} onChange={(event) => updateLayout({ ...layout, name: event.target.value })} />
+            </label>
+            <button type="button" className="button button-secondary" onClick={addRectangle}><Plus size={15} /> 添加矩形</button>
+          </div>
+        )}
+        {operationError && <p className="theme-operation-error" role="alert">{operationError}</p>}
+        <p className="theme-save-hint">
+          {!canSave
+            ? '示例模式仅供预览；打开项目后可保存主题和布局。'
+            : isDirty
+              ? '主题有未保存的更改，可使用顶部“保存”或 Cmd/Ctrl+S 保存。'
+              : '更改会即时预览；保存后写入项目主题 YAML。'}
+        </p>
+      </aside>
+    </section>
+  )
+}

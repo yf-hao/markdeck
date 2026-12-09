@@ -1,0 +1,96 @@
+import { readFile } from 'node:fs/promises'
+import { describe, expect, it } from 'vitest'
+import JSZip from 'jszip'
+import { buildExportHtml, buildPresentationArchive } from './exportHtml'
+import type { Presentation } from '../core/model'
+import { defaultTheme } from '../project/domain/theme'
+
+describe('buildExportHtml', () => {
+  it('creates a standalone player with embedded KaTeX fonts and browser fullscreen', async () => {
+    const assetFile = new URL('../../public/generated/export-assets.json', import.meta.url)
+    const assets = JSON.parse(await readFile(assetFile, 'utf8'))
+    const presentation: Presentation = {
+      metadata: { title: '课件 <安全>', theme: 'classroom' },
+      outline: [],
+      slides: [
+        {
+          id: 'slide-1',
+          type: 'content',
+          title: '公式',
+          layout: 'single',
+          html: '<p>方程</p>',
+        },
+      ],
+    }
+
+    const html = buildExportHtml(presentation, assets)
+
+    expect(html).toContain('<title>课件 &lt;安全&gt;</title>')
+    expect(html).toContain('document.documentElement.requestFullscreen()')
+    expect(html).toContain('data:font/woff2;base64,')
+    expect(html).toContain('id="next"')
+    expect(html).toContain('html:fullscreen .player-controls{display:none}')
+    expect(html).toContain("event.code === 'Space'")
+    expect(html).toContain('class="presentation-slide slide layout-canvas layout-content layout-single"')
+
+    const customizedHtml = buildExportHtml(presentation, assets, {
+      ...defaultTheme,
+      colors: { ...defaultTheme.colors, background: '#112233' },
+    })
+    expect(customizedHtml).toContain('--slide-background:#112233')
+    expect(customizedHtml).toContain('style="--slide-background:#112233')
+
+    const archive = await buildPresentationArchive(presentation, assets)
+    const zip = await JSZip.loadAsync(archive)
+    const exportedHtml = await zip.file('index.html')?.async('string')
+    expect(exportedHtml).toContain('document.documentElement.requestFullscreen()')
+  })
+
+  it('renders selected layout bindings and embeds local background images in the exported HTML', async () => {
+    const assetFile = new URL('../../public/generated/export-assets.json', import.meta.url)
+    const assets = JSON.parse(await readFile(assetFile, 'utf8'))
+    const presentation: Presentation = {
+      metadata: {
+        title: '课程标题',
+        subtitle: '第一章',
+        author: '教师',
+        department: '院系',
+        theme: 'classroom',
+      },
+      outline: [],
+      slides: [{
+        id: 'cover',
+        type: 'cover',
+        title: '课程标题',
+        layout: 'title',
+        html: '',
+      }],
+    }
+    const coverBackground = 'data:image/jpeg;base64,YmFja2dyb3VuZA=='
+    const coverLayout = defaultTheme.layouts.cover
+    const html = buildExportHtml(
+      presentation,
+      assets,
+      {
+        ...defaultTheme,
+        layouts: {
+          ...defaultTheme.layouts,
+          cover: {
+            ...coverLayout,
+            elements: coverLayout.elements.map((element, index) => index === 0
+              ? { ...element, backgroundImage: 'assets/cover.jpg' }
+              : element),
+          },
+        },
+      },
+      { 'assets/cover.jpg': coverBackground },
+    )
+
+    expect(html).toContain('data-layout-id="cover"')
+    expect(html).toContain(coverBackground)
+    expect(html).toContain('课程标题')
+    expect(html).toContain('第一章')
+    expect(html).toContain('教师')
+    expect(html).toContain('院系')
+  })
+})

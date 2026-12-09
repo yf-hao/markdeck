@@ -1,0 +1,292 @@
+import { useRef, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import type { Presentation, Slide } from '../core/model'
+import {
+  defaultTheme,
+  getThemeStyle,
+  type PresentationTheme,
+  type ThemeElement,
+  type ThemeLayout,
+} from '../project/domain/theme'
+import { getBackgroundImageStyle } from './backgroundImageStyle'
+
+interface SlideViewProps {
+  slide: Slide
+  presentation: Presentation
+  theme?: PresentationTheme
+  assets?: Record<string, string>
+  onNavigate?: (slideId: string) => void
+  selectedElementId?: string
+  onSelectElement?: (elementId: string) => void
+  onMoveElement?: (elementId: string, x: number, y: number) => void
+  onResizeElement?: (elementId: string, x: number, y: number, width: number, height: number) => void
+  onInteractionStart?: () => void
+  onInteractionEnd?: () => void
+  interactive?: boolean
+}
+
+const resizeHandles = [
+  { direction: 'n', label: '上' },
+  { direction: 'ne', label: '右上' },
+  { direction: 'e', label: '右' },
+  { direction: 'se', label: '右下' },
+  { direction: 's', label: '下' },
+  { direction: 'sw', label: '左下' },
+  { direction: 'w', label: '左' },
+  { direction: 'nw', label: '左上' },
+] as const
+
+type ResizeDirection = (typeof resizeHandles)[number]['direction']
+
+interface LayoutInteraction {
+  pointerId: number
+  startX: number
+  startY: number
+  bounds: DOMRect
+  original: { x: number; y: number; width: number; height: number }
+  mode: { type: 'move' } | { type: 'resize'; direction: ResizeDirection }
+}
+
+function getSlideLayout(slide: Slide, theme: PresentationTheme): ThemeLayout {
+  if (slide.type === 'cover') {
+    return theme.layouts[theme.layoutDefaults.cover] ?? theme.layouts.cover
+  }
+  if (slide.type === 'toc') {
+    return theme.layouts[theme.layoutDefaults.toc] ?? theme.layouts.toc
+  }
+  const preferred = theme.layouts[slide.layout]
+  if (preferred) return preferred
+  return theme.layouts[theme.layoutDefaults.content] ?? theme.layouts.content
+    ?? Object.values(theme.layouts)[0]
+    ?? defaultTheme.layouts.content
+}
+
+function getBindingValue(
+  element: ThemeElement,
+  slide: Slide,
+  presentation: Presentation,
+): string {
+  switch (element.binding) {
+    case 'presentation.title':
+      return presentation.metadata.title
+    case 'presentation.subtitle':
+      return presentation.metadata.subtitle ?? ''
+    case 'presentation.author':
+      return [presentation.metadata.department, presentation.metadata.author].filter(Boolean).join('　·　')
+    case 'presentation.department':
+      return presentation.metadata.department ?? ''
+    case 'slide.title':
+      return slide.title
+    case 'slide.body':
+      return slide.html
+    case 'toc.items':
+      return slide.html
+    case 'literal':
+      return element.text
+  }
+}
+
+function colorWithOpacity(color: string, opacity = 100): string {
+  const red = Number.parseInt(color.slice(1, 3), 16)
+  const green = Number.parseInt(color.slice(3, 5), 16)
+  const blue = Number.parseInt(color.slice(5, 7), 16)
+  return `rgba(${red}, ${green}, ${blue}, ${Math.max(0, Math.min(100, opacity)) / 100})`
+}
+
+function getElementStyle(element: ThemeElement, backgroundImage?: string): CSSProperties {
+  return {
+    position: 'absolute',
+    left: `${element.x}%`,
+    top: `${element.y}%`,
+    width: `${element.width}%`,
+    height: `${element.height}%`,
+    display: 'flex',
+    alignItems: 'center',
+    overflow: 'hidden',
+    padding: '1.2%',
+    backgroundColor: colorWithOpacity(element.backgroundColor, element.backgroundOpacity),
+    border: `1px solid ${colorWithOpacity(element.borderColor, element.borderOpacity)}`,
+    backgroundImage: backgroundImage ? `url("${backgroundImage}")` : undefined,
+    ...getBackgroundImageStyle(element),
+    color: colorWithOpacity(element.color, element.colorOpacity),
+    fontSize: `${element.fontSize / 1280 * 100}cqw`,
+    fontWeight: element.fontWeight === 'medium' ? 500 : element.fontWeight,
+    textAlign: element.align,
+    justifyContent: element.align === 'left' || element.align === 'justify' ? 'flex-start' : element.align === 'right' ? 'flex-end' : 'center',
+    lineHeight: 1.2,
+    cursor: 'default',
+    whiteSpace: element.binding === 'slide.body' || element.binding === 'toc.items' ? 'normal' : 'pre-wrap',
+  }
+}
+
+export function SlideView({
+  slide,
+  presentation,
+  theme = defaultTheme,
+  assets = {},
+  onNavigate,
+  selectedElementId,
+  onSelectElement,
+  onMoveElement,
+  onResizeElement,
+  onInteractionStart,
+  onInteractionEnd,
+  interactive = false,
+}: SlideViewProps) {
+  const interaction = useRef<LayoutInteraction | null>(null)
+  const style = {
+    ...getThemeStyle(theme),
+    position: 'relative',
+    padding: 0,
+    containerType: 'size',
+  } as CSSProperties
+  const layout = getSlideLayout(slide, theme)
+
+  const handleTocClick = (event: MouseEvent<HTMLElement>) => {
+    if (!(event.target instanceof HTMLElement)) return
+    const button = event.target.closest<HTMLButtonElement>('[data-slide]')
+    if (button?.dataset.slide) onNavigate?.(button.dataset.slide)
+  }
+
+  const renderElement = (element: ThemeElement) => {
+    const content = getBindingValue(element, slide, presentation)
+    const isHtml = element.binding === 'slide.body' || element.binding === 'toc.items'
+    const elementStyle = getElementStyle(
+      element,
+      element.backgroundImage ? assets[element.backgroundImage] : undefined,
+    )
+    const selected = interactive && selectedElementId === element.id
+    const isCanvasBackground = element.x === 0 && element.y === 0 && element.width === 100 && element.height === 100
+    const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (!interactive || !onMoveElement) return
+      if (event.target instanceof Element && event.target.closest('.layout-resize-handle')) return
+      event.preventDefault()
+      event.stopPropagation()
+      onSelectElement?.(element.id)
+      const target = event.currentTarget
+      const canvas = target.closest<HTMLElement>('.layout-canvas')
+      if (!canvas) return
+      const bounds = canvas.getBoundingClientRect()
+      const startX = event.clientX
+      const startY = event.clientY
+      onInteractionStart?.()
+      target.setPointerCapture(event.pointerId)
+      interaction.current = {
+        pointerId: event.pointerId,
+        startX,
+        startY,
+        bounds,
+        original: { x: element.x, y: element.y, width: element.width, height: element.height },
+        mode: { type: 'move' },
+      }
+    }
+    const handleResizePointerDown = (
+      direction: ResizeDirection,
+      event: ReactPointerEvent<HTMLButtonElement>,
+    ) => {
+      if (!onResizeElement) return
+      event.preventDefault()
+      event.stopPropagation()
+      onSelectElement?.(element.id)
+      const target = event.currentTarget
+      const canvas = target.closest<HTMLElement>('.layout-canvas')
+      if (!canvas) return
+      const bounds = canvas.getBoundingClientRect()
+      const startX = event.clientX
+      const startY = event.clientY
+      const original = { x: element.x, y: element.y, width: element.width, height: element.height }
+      onInteractionStart?.()
+      target.setPointerCapture(event.pointerId)
+      interaction.current = {
+        pointerId: event.pointerId,
+        startX,
+        startY,
+        bounds,
+        original,
+        mode: { type: 'resize', direction },
+      }
+    }
+    const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+      const active = interaction.current
+      if (!active || active.pointerId !== event.pointerId) return
+      const deltaX = ((event.clientX - active.startX) / active.bounds.width) * 100
+      const deltaY = ((event.clientY - active.startY) / active.bounds.height) * 100
+      const { x: originalX, y: originalY, width: originalWidth, height: originalHeight } = active.original
+      if (active.mode.type === 'move') {
+        onMoveElement?.(
+          element.id,
+          Math.max(0, Math.min(100 - originalWidth, originalX + deltaX)),
+          Math.max(0, Math.min(100 - originalHeight, originalY + deltaY)),
+        )
+        return
+      }
+      const { direction } = active.mode
+      let x = originalX
+      let y = originalY
+      let width = originalWidth
+      let height = originalHeight
+      if (direction.includes('e')) width = Math.max(1, Math.min(100 - x, originalWidth + deltaX))
+      if (direction.includes('s')) height = Math.max(1, Math.min(100 - y, originalHeight + deltaY))
+      if (direction.includes('w')) {
+        x = Math.max(0, Math.min(originalX + originalWidth - 1, originalX + deltaX))
+        width = originalX + originalWidth - x
+      }
+      if (direction.includes('n')) {
+        y = Math.max(0, Math.min(originalY + originalHeight - 1, originalY + deltaY))
+        height = originalY + originalHeight - y
+      }
+      onResizeElement?.(element.id, x, y, width, height)
+    }
+    const finishInteraction = (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (interaction.current?.pointerId !== event.pointerId) return
+      interaction.current = null
+      onInteractionEnd?.()
+    }
+
+    return (
+      <div
+        key={element.id}
+        className={`layout-element${selected ? ' is-selected' : ''}${isCanvasBackground ? ' layout-element-canvas-background' : ''}${isHtml ? ' layout-element-html' : ''}`}
+        data-element-id={element.id}
+        data-binding={element.binding}
+        style={elementStyle}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishInteraction}
+        onPointerCancel={finishInteraction}
+        onClick={(event) => {
+          if (!interactive) return
+          event.stopPropagation()
+          onSelectElement?.(element.id)
+        }}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        {isHtml
+          ? <div className="layout-element-content" dangerouslySetInnerHTML={{ __html: content }} />
+          : content}
+        {selected && onResizeElement && resizeHandles.map(({ direction, label }) => (
+          <button
+            type="button"
+            key={direction}
+            className={`layout-resize-handle layout-resize-${direction}`}
+            aria-label={`调整${element.name}大小：${label}`}
+            onPointerDown={(event) => handleResizePointerDown(direction, event)}
+            onClick={(event) => event.stopPropagation()}
+          />
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <article
+      className={`presentation-slide slide layout-canvas layout-${layout.pageType} layout-${slide.layout}`}
+      data-id={slide.id}
+      data-layout-id={layout.id}
+      style={style}
+      onClick={layout.pageType === 'toc' ? handleTocClick : undefined}
+    >
+      {layout.elements.map(renderElement)}
+      {interactive && <div className="layout-canvas-empty" aria-hidden="true" />}
+    </article>
+  )
+}

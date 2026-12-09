@@ -1,0 +1,36 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { projectAssetSchema, projectSnapshotSchema, type ProjectGateway } from '../domain/project'
+
+async function invokeProjectSnapshot(
+  command: 'create_project' | 'open_project' | 'activate_project_theme' | 'create_project_theme',
+  args?: { name: string } | { path: string } | { name: string; theme: string },
+) {
+  const result = await invoke<unknown>(command, args)
+  return result === null ? null : projectSnapshotSchema.parse(result)
+}
+
+async function invokeRequiredProjectSnapshot(
+  command: 'activate_project_theme' | 'create_project_theme',
+  args: { path: string } | { name: string; theme: string },
+) {
+  const result = await invoke<unknown>(command, args)
+  if (result === null) throw new Error(`Tauri 命令“${command}”未返回项目。`)
+  return projectSnapshotSchema.parse(result)
+}
+
+export const tauriProjectGateway: ProjectGateway = {
+  createProject: (name) => invokeProjectSnapshot('create_project', { name }),
+  openProject: () => invokeProjectSnapshot('open_project'),
+  saveDocument: (content) => invoke<void>('save_project_document', { content }),
+  saveTheme: (theme) => invoke<void>('save_project_theme', { theme }),
+  activateTheme: (path) => invokeRequiredProjectSnapshot('activate_project_theme', { path }),
+  createTheme: (name, theme) => invokeRequiredProjectSnapshot('create_project_theme', { name, theme }),
+  async saveAsset(filename, dataUrl) {
+    const result = await invoke<unknown>('save_project_asset', { filename, dataUrl })
+    return projectAssetSchema.parse(result)
+  },
+}
+
+export function isDesktopApp(): boolean {
+  return isTauri()
+}
