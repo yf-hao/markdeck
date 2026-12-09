@@ -188,8 +188,8 @@ export function SlideView({
       // 检查是否在已选中的元素上点击
       const isAlreadySelected = selectedElementIds?.has(element.id)
       
-      // 处理Alt多选（添加或切换选择）
-      if (event.altKey && onSelectElements) {
+      // 处理Shift多选（添加或切换选择）
+      if (event.shiftKey && onSelectElements) {
         const newSelection = new Set(selectedElementIds || (selectedElementId ? new Set([selectedElementId]) : new Set()))
         if (newSelection.has(element.id)) {
           newSelection.delete(element.id)
@@ -275,8 +275,8 @@ export function SlideView({
       let deltaX = ((event.clientX - active.startX) / active.bounds.width) * 100
       let deltaY = ((event.clientY - active.startY) / active.bounds.height) * 100
       
-      // Shift键约束：只能垂直或水平移动
-      if (event.shiftKey && active.mode.type === 'move') {
+      // Alt键约束：只能垂直或水平移动
+      if (event.altKey && active.mode.type === 'move') {
         const absDeltaX = Math.abs(deltaX)
         const absDeltaY = Math.abs(deltaY)
         if (absDeltaX > absDeltaY) {
