@@ -656,16 +656,9 @@ export function ThemeEditor({
       width: 80,
       height: 0.5,
       type: 'line',
-      binding: 'literal',
-      text: '',
-      backgroundColor: '#000000',
       borderColor: '#000000',
-      color: '#000000',
-      fontSize: 32,
-      align: 'left',
-      fontWeight: 'normal',
       zIndex: 0,
-    }
+    } as ThemeElement
     updateLayout({ ...layout, elements: [...layout.elements, element] })
     setSelectedElementId(id)
   }
@@ -1158,7 +1151,7 @@ export function ThemeEditor({
         {selectedElement ? (
           <>
             <div className="inspector-header">
-              <h3>矩形属性</h3>
+              <h3>{selectedElement.type === 'line' ? '线段属性' : '矩形属性'}</h3>
               <div className="inspector-actions">
                 <button
                   type="button"
@@ -1169,80 +1162,148 @@ export function ThemeEditor({
                 ><X size={15} /></button>
               </div>
             </div>
-            <div className="inspector-element-summary">
-              <span className="theme-color-swatch" style={{ backgroundColor: selectedElement.backgroundColor }} />
-              <input
-                aria-label="组件名称"
-                value={selectedElement.name}
-                onChange={(event) => updateElement(selectedElement.id, { name: event.target.value })}
-              />
-            </div>
-            <label className="inspector-field">
-              <span>内容绑定</span>
-              <ThemedSelect
-                ariaLabel="内容绑定"
-                value={selectedElement.binding}
-                options={bindingOptions}
-                onValueChange={(binding) => updateElement(selectedElement.id, { binding })}
-              />
-            </label>
-            {selectedElement.binding === 'literal' && (
-              <label className="inspector-field">
-                <span>固定文字</span>
-                <textarea value={selectedElement.text} rows={3} onChange={(event) => updateElement(selectedElement.id, { text: event.target.value })} />
-              </label>
-            )}
-            <div className="inspector-section-title">位置与尺寸</div>
-            <div className="inspector-number-grid inspector-geometry-grid">
-              {([
-                ['x', 'X', 0, 99],
-                ['y', 'Y', 0, 99],
-                ['width', '宽', 0, 100],
-                ['height', '高', 0, 100],
-              ] as const).map(([key, label, min, suggestedMax]) => {
-                const max = key === 'x'
-                  ? 100 - selectedElement.width
-                  : key === 'y'
-                    ? 100 - selectedElement.height
-                    : key === 'width'
-                      ? 100 - selectedElement.x
-                      : key === 'height'
-                        ? 100 - selectedElement.y
-                        : suggestedMax
-                return (
-                <label className="inspector-field inspector-geometry-field" key={key}>
-                  <span>{label}</span>
-                  <span className="geometry-input">
+            {selectedElement.type === 'line' ? (
+              <>
+                <div className="inspector-element-summary">
+                  <span className="theme-color-swatch" style={{ backgroundColor: selectedElement.borderColor }} />
+                  <input
+                    aria-label="线段名称"
+                    value={selectedElement.name}
+                    onChange={(event) => updateElement(selectedElement.id, { name: event.target.value })}
+                  />
+                </div>
+                <div className="inspector-section-title">位置与尺寸</div>
+                <div className="inspector-number-grid inspector-geometry-grid">
+                  {([
+                    ['x', 'X', 0, 99],
+                    ['y', 'Y', 0, 99],
+                    ['width', '宽', 0, 100],
+                    ['height', '高', 0, 100],
+                  ] as const).map(([key, label, min, suggestedMax]) => {
+                    const max = key === 'x'
+                      ? 100 - selectedElement.width
+                      : key === 'y'
+                        ? 100 - selectedElement.height
+                        : key === 'width'
+                          ? 100 - selectedElement.x
+                          : key === 'height'
+                            ? 100 - selectedElement.y
+                            : suggestedMax
+                    return (
+                      <label className="inspector-field inspector-geometry-field" key={key}>
+                        <span>{label}</span>
+                        <span className="geometry-input">
+                          <input
+                            type="number"
+                            min={min}
+                            max={max}
+                            step="0.1"
+                            value={selectedElement[key]}
+                            onChange={(event) => {
+                              const value = Number(event.target.value)
+                              if (Number.isFinite(value)) updateElement(selectedElement.id, { [key]: Math.max(min, Math.min(max, value)) })
+                            }}
+                          />
+                          <span>%</span>
+                        </span>
+                      </label>
+                    )
+                  })}</div>
+                <label className="inspector-field">
+                  <span>线条颜色</span>
+                  <div className="color-input-group">
+                    <input
+                      type="color"
+                      value={selectedElement.borderColor}
+                      onChange={(event) => updateElement(selectedElement.id, { borderColor: event.target.value })}
+                    />
                     <input
                       type="number"
-                      min={min}
-                      max={max}
-                      step="0.1"
-                      value={selectedElement[key]}
-                      onChange={(event) => {
-                        const value = Number(event.target.value)
-                        if (Number.isFinite(value)) updateElement(selectedElement.id, { [key]: Math.max(min, Math.min(max, value)) })
-                      }}
+                      min="0"
+                      max="100"
+                      value={selectedElement.borderOpacity ?? 100}
+                      onChange={(event) => updateElement(selectedElement.id, { borderOpacity: Math.max(0, Math.min(100, Number(event.target.value))) })}
+                      placeholder="不透明度"
                     />
-                    <span>%</span>
-                  </span>
+                  </div>
                 </label>
-                )
-              })}
-            </div>
-            <label className="inspector-field">
-              <span>字体大小</span>
-              <input 
-                type="text"
-                inputMode="numeric"
-                value={fontSizeInput !== null ? fontSizeInput : selectedElement.fontSize}
-                onFocus={(event) => {
-                  setFontSizeInput(String(selectedElement.fontSize))
-                  event.target.select()
-                }}
-                onChange={(event) => setFontSizeInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
+              </>
+            ) : (
+              <>
+                <div className="inspector-element-summary">
+                  <span className="theme-color-swatch" style={{ backgroundColor: selectedElement.backgroundColor }} />
+                  <input
+                    aria-label="组件名称"
+                    value={selectedElement.name}
+                    onChange={(event) => updateElement(selectedElement.id, { name: event.target.value })}
+                  />
+                </div>
+                <label className="inspector-field">
+                  <span>内容绑定</span>
+                  <ThemedSelect
+                    ariaLabel="内容绑定"
+                    value={selectedElement.binding}
+                    options={bindingOptions}
+                    onValueChange={(binding) => updateElement(selectedElement.id, { binding })}
+                  />
+                </label>
+                {selectedElement.binding === 'literal' && (
+                  <label className="inspector-field">
+                    <span>固定文字</span>
+                    <textarea value={selectedElement.text} rows={3} onChange={(event) => updateElement(selectedElement.id, { text: event.target.value })} />
+                  </label>
+                )}
+                <div className="inspector-section-title">位置与尺寸</div>
+                <div className="inspector-number-grid inspector-geometry-grid">
+                  {([
+                    ['x', 'X', 0, 99],
+                    ['y', 'Y', 0, 99],
+                    ['width', '宽', 0, 100],
+                    ['height', '高', 0, 100],
+                  ] as const).map(([key, label, min, suggestedMax]) => {
+                    const max = key === 'x'
+                      ? 100 - selectedElement.width
+                      : key === 'y'
+                        ? 100 - selectedElement.height
+                        : key === 'width'
+                          ? 100 - selectedElement.x
+                          : key === 'height'
+                            ? 100 - selectedElement.y
+                            : suggestedMax
+                    return (
+                      <label className="inspector-field inspector-geometry-field" key={key}>
+                        <span>{label}</span>
+                        <span className="geometry-input">
+                          <input
+                            type="number"
+                            min={min}
+                            max={max}
+                            step="0.1"
+                            value={selectedElement[key]}
+                            onChange={(event) => {
+                              const value = Number(event.target.value)
+                              if (Number.isFinite(value)) updateElement(selectedElement.id, { [key]: Math.max(min, Math.min(max, value)) })
+                            }}
+                          />
+                          <span>%</span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+                <label className="inspector-field">
+                  <span>字体大小</span>
+                  <input 
+                    type="text"
+                    inputMode="numeric"
+                    value={fontSizeInput !== null ? fontSizeInput : selectedElement.fontSize}
+                    onFocus={(event) => {
+                      setFontSizeInput(String(selectedElement.fontSize))
+                      event.target.select()
+                    }}
+                    onChange={(event) => setFontSizeInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
                     const value = Number((event.target as HTMLInputElement).value)
                     if (!Number.isNaN(value)) {
                       updateElement(selectedElement.id, { fontSize: Math.max(8, Math.min(96, value)) })

@@ -25,11 +25,14 @@ export const themeBindingValues = [
 
 export const backgroundFitValues = ['cover', 'contain', 'horizontal', 'vertical', 'stretch', 'original', 'custom'] as const
 
-const baseElementSchema = z.object({
+const shapeElementSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/),
   name: z.string().min(1).max(64),
   x: z.number().min(0).max(100),
   y: z.number().min(0).max(100),
+  width: z.number().min(1).max(100),
+  height: z.number().min(1).max(100),
+  type: z.literal('shape').default('shape'),
   binding: z.enum(themeBindingValues),
   text: z.string().max(500).default(''),
   backgroundColor: hexColorSchema.default('#000000'),
@@ -48,37 +51,37 @@ const baseElementSchema = z.object({
   align: z.enum(['left', 'center', 'right', 'justify']).default('left'),
   fontWeight: z.enum(['normal', 'medium', 'bold']).default('normal'),
   zIndex: z.number().int().default(0),
+}).superRefine((element, context) => {
+  if (element.x + element.width > 100) {
+    context.addIssue({ code: 'custom', path: ['width'], message: '矩形不能超出画布右边界。' })
+  }
+  if (element.y + element.height > 100) {
+    context.addIssue({ code: 'custom', path: ['height'], message: '矩形不能超出画布下边界。' })
+  }
 })
 
-export const themeElementSchema = z.discriminatedUnion('type', [
-  baseElementSchema.extend({
-    type: z.literal('shape').default('shape'),
-    width: z.number().min(1).max(100),
-    height: z.number().min(1).max(100),
-  }).superRefine((element, context) => {
-    if (element.x + element.width > 100) {
-      context.addIssue({ code: 'custom', path: ['width'], message: '矩形不能超出画布右边界。' })
-    }
-    if (element.y + element.height > 100) {
-      context.addIssue({ code: 'custom', path: ['height'], message: '矩形不能超出画布下边界。' })
-    }
-  }),
-  baseElementSchema.extend({
-    type: z.literal('line'),
-    width: z.number().min(0.1).max(100),
-    height: z.number().min(0.1).max(100),
-  }).superRefine((element, context) => {
-    if (element.x + element.width > 100) {
-      context.addIssue({ code: 'custom', path: ['width'], message: '线段不能超出画布右边界。' })
-    }
-    if (element.y + element.height > 100) {
-      context.addIssue({ code: 'custom', path: ['height'], message: '线段不能超出画布下边界。' })
-    }
-  }),
-]).superRefine((element, context) => {
-  // 这个验证会被应用到 union 结果后
-  return element
+const lineElementSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]+$/),
+  name: z.string().min(1).max(64),
+  x: z.number().min(0).max(100),
+  y: z.number().min(0).max(100),
+  width: z.number().min(0.1).max(100),
+  height: z.number().min(0.1).max(100),
+  type: z.literal('line'),
+  borderColor: hexColorSchema.default('#000000'),
+  borderOpacity: z.number().min(0).max(100).optional(),
+  borderWidth: z.number().min(0.1).max(10).default(1).optional(),
+  zIndex: z.number().int().default(0),
+}).superRefine((element, context) => {
+  if (element.x + element.width > 100) {
+    context.addIssue({ code: 'custom', path: ['width'], message: '线段不能超出画布右边界。' })
+  }
+  if (element.y + element.height > 100) {
+    context.addIssue({ code: 'custom', path: ['height'], message: '线段不能超出画布下边界。' })
+  }
 })
+
+export const themeElementSchema = z.discriminatedUnion('type', [shapeElementSchema, lineElementSchema])
 
 export const themeLayoutSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/),
