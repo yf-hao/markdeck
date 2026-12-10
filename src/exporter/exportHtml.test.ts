@@ -4,6 +4,8 @@ import JSZip from 'jszip'
 import { buildExportHtml, buildPresentationArchive } from './exportHtml'
 import type { Presentation } from '../core/model'
 import { defaultTheme } from '../project/domain/theme'
+import { createDefaultReusableComponent } from '../project/domain/reusableComponent'
+import { parsePresentation } from '../markdown/parsePresentation'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -97,5 +99,19 @@ describe('buildExportHtml', () => {
     expect(html).toContain('第一章')
     expect(html).toContain('教师')
     expect(html).toContain('院系')
+  })
+
+  it('includes generated reusable component styles in exported slides', async () => {
+    const assetFile = new URL('../../public/generated/export-assets.json', import.meta.url)
+    const assets = JSON.parse(await readFile(assetFile, 'utf8'))
+    const component = createDefaultReusableComponent('list', 'bullet-list', '圆点列表')
+    const presentation = await parsePresentation(`:::component{type="list" id="bullet-list"}
+- Repeated style
+:::`, [component])
+
+    const html = buildExportHtml(presentation, assets, defaultTheme)
+
+    expect(html).toContain('Repeated style')
+    expect(html).toContain('.reusable-component-instance-0>ul>li')
   })
 })

@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest'
+import {
+  createDefaultReusableComponent,
+  reusableComponentSchema,
+} from './reusableComponent'
+
+describe('reusable component schema', () => {
+  it('creates a normalized list component with one reusable item style', () => {
+    expect(createDefaultReusableComponent('list', 'bullet-list', '圆点列表')).toMatchObject({
+      schemaVersion: 1,
+      type: 'list',
+      itemStyle: {
+        marker: 'disc',
+        markerOverlay: 'none',
+        markerColor: '#2874e8',
+        fontSize: 18,
+        markerSize: 8,
+        markerSpacing: 8,
+        markerOffsetX: 0,
+        markerOffsetY: 0,
+        itemSpacing: 12,
+      },
+      alternateItemStyles: [],
+    })
+  })
+
+  it('defaults the marker size when loading an older list component', () => {
+    const list = createDefaultReusableComponent('list', 'legacy-list', '旧列表')
+    if (list.type !== 'list') throw new Error('Expected a list component.')
+    const { markerSize, markerOverlay, ...legacyStyle } = list.itemStyle
+    expect(markerSize).toBe(8)
+    expect(markerOverlay).toBe('none')
+
+    expect(reusableComponentSchema.parse({
+      ...list,
+      itemStyle: legacyStyle,
+    })).toMatchObject({ itemStyle: { markerSize: 8, markerOverlay: 'none' } })
+  })
+
+  it('accepts a table with one or two alternating body row styles', () => {
+    const oneRowStyle = createDefaultReusableComponent('table', 'simple-table', '简洁表格')
+    const alternating = reusableComponentSchema.parse({
+      ...oneRowStyle,
+      bodyRowStyles: [{ backgroundColor: '#ffffff' }, { backgroundColor: '#f4f7fb' }],
+    })
+
+    expect(alternating.type).toBe('table')
+    if (alternating.type === 'table') expect(alternating.bodyRowStyles).toHaveLength(2)
+  })
+
+  it('accepts supported custom image data and rejects custom markers without image data', () => {
+    const list = createDefaultReusableComponent('list', 'custom-marker-list', '自定义符号列表')
+    if (list.type !== 'list') throw new Error('Expected a list component.')
+
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: {
+        ...list.itemStyle,
+        marker: 'custom-image',
+        markerImageDataUrl: 'data:image/png;base64,AA==',
+      },
+    }).success).toBe(true)
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...list.itemStyle, marker: 'custom-image' },
+    }).success).toBe(false)
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: {
+        ...list.itemStyle,
+        marker: 'custom-image',
+        markerImageDataUrl: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=',
+      },
+    }).success).toBe(true)
+  })
+
+  it('allows decimal and alphabet overlays only on custom image markers', () => {
+    const list = createDefaultReusableComponent('list', 'composite-marker-list', '复合符号列表')
+    if (list.type !== 'list') throw new Error('Expected a list component.')
+
+    const customImageStyle = {
+      ...list.itemStyle,
+      marker: 'custom-image' as const,
+      markerImageDataUrl: 'data:image/png;base64,AA==',
+    }
+
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...customImageStyle, markerOverlay: 'decimal' },
+    }).success).toBe(true)
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...customImageStyle, markerOverlay: 'lower-alpha' },
+    }).success).toBe(true)
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...list.itemStyle, markerOverlay: 'decimal' },
+    }).success).toBe(false)
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...customImageStyle, markerOverlay: 'upper-alpha' },
+    }).success).toBe(false)
+  })
+
+  it('rejects marker-to-text spacing outside the supported range', () => {
+    const list = createDefaultReusableComponent('list', 'spaced-list', '间距列表')
+    if (list.type !== 'list') throw new Error('Expected a list component.')
+
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...list.itemStyle, markerSpacing: 97 },
+    }).success).toBe(false)
+  })
+
+  it('rejects marker sizes outside the supported range', () => {
+    const list = createDefaultReusableComponent('list', 'sized-list', '尺寸列表')
+    if (list.type !== 'list') throw new Error('Expected a list component.')
+
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...list.itemStyle, markerSize: 97 },
+    }).success).toBe(false)
+  })
+
+  it('rejects marker position offsets outside the supported range', () => {
+    const list = createDefaultReusableComponent('list', 'offset-list', '位置列表')
+    if (list.type !== 'list') throw new Error('Expected a list component.')
+
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...list.itemStyle, markerOffsetX: 25 },
+    }).success).toBe(false)
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...list.itemStyle, markerOffsetY: -25 },
+    }).success).toBe(false)
+  })
+
+  it('rejects invalid identifiers, colors and more than two table row styles', () => {
+    const table = createDefaultReusableComponent('table', 'table-a', '表格')
+    if (table.type !== 'table') throw new Error('Expected a table component.')
+
+    expect(reusableComponentSchema.safeParse({ ...table, id: '../outside' }).success).toBe(false)
+    expect(reusableComponentSchema.safeParse({
+      ...table,
+      headerStyle: { ...table.headerStyle, backgroundColor: 'transparent' },
+    }).success).toBe(false)
+    expect(reusableComponentSchema.safeParse({
+      ...table,
+      bodyRowStyles: [{}, {}, {}],
+    }).success).toBe(false)
+  })
+})

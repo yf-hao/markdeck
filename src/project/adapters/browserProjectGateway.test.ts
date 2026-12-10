@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createBrowserProjectGateway } from './browserProjectGateway'
 import { defaultTheme, serializeTheme } from '../domain/theme'
+import { createDefaultReusableComponent } from '../domain/reusableComponent'
 
 class MemoryFileHandle {
   contents: string | Blob = ''
@@ -155,5 +156,26 @@ describe('browser project gateway', () => {
     const switchedBack = await gateway.activateTheme('themes/classroom.yaml')
     expect(switchedBack.theme).toContain('name: classroom')
     expect(switchedBack.manifest.defaultTheme).toBe('themes/classroom.yaml')
+  })
+
+  it('treats a missing component directory as empty and persists component changes', async () => {
+    const parent = new MemoryDirectoryHandle()
+    const gateway = createBrowserProjectGateway(async () => parent)
+    await gateway.createProject('组件项目')
+    const projectDirectory = parent.directories.get('组件项目')
+    if (!projectDirectory) throw new Error('project directory missing')
+    await projectDirectory.removeEntry('components')
+
+    expect(await gateway.list()).toEqual([])
+    expect(await gateway.get('bullet-list')).toBeNull()
+
+    const component = createDefaultReusableComponent('list', 'bullet-list', '圆点列表')
+    await gateway.save(component)
+    expect(await gateway.get(component.id)).toEqual(component)
+    expect(await gateway.list()).toEqual([component])
+    expect(projectDirectory.directories.has('components')).toBe(true)
+
+    await gateway.delete(component.id)
+    expect(await gateway.list()).toEqual([])
   })
 })

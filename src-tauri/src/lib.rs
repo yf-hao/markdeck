@@ -12,6 +12,8 @@ use tauri_plugin_dialog::DialogExt;
 use tempfile::NamedTempFile;
 use uuid::Uuid;
 
+mod commands;
+
 const DEFAULT_DOCUMENT: &str = "# 新建演示文稿\n\n## 第一部分\n\n在这里开始编写 Markdown 内容。\n\n## 第二部分\n\n使用二级标题创建新的演示页面。\n";
 const DEFAULT_THEME: &str = r##"schemaVersion: 1
 name: classroom
@@ -63,8 +65,8 @@ struct ProjectAsset {
     data_url: String,
 }
 
-struct OpenProject {
-    root: PathBuf,
+pub(crate) struct OpenProject {
+    pub(crate) root: PathBuf,
     manifest: ProjectManifest,
     saved_content: String,
     saved_theme: String,
@@ -72,7 +74,7 @@ struct OpenProject {
 }
 
 #[derive(Default)]
-struct ProjectRuntime(Mutex<Option<OpenProject>>);
+pub(crate) struct ProjectRuntime(pub(crate) Mutex<Option<OpenProject>>);
 
 fn validate_project_name(name: &str) -> Result<(), String> {
     let trimmed = name.trim();
@@ -353,6 +355,8 @@ fn write_new_project(root: &Path, name: &str) -> Result<(), String> {
             .map_err(|error| format!("无法创建布局目录：{error}"))?;
         fs::create_dir_all(staging.join("assets"))
             .map_err(|error| format!("无法创建素材目录：{error}"))?;
+        fs::create_dir_all(staging.join("components"))
+            .map_err(|error| format!("无法创建组件目录：{error}"))?;
         fs::create_dir_all(staging.join("exports"))
             .map_err(|error| format!("无法创建导出目录：{error}"))?;
 
@@ -596,8 +600,7 @@ fn delete_project_theme(
         return Err("不能删除当前激活的主题。请先切换到其他主题。".to_string());
     }
     let theme_path = resolve_existing_project_file(&project.root, path)?;
-    fs::remove_file(&theme_path)
-        .map_err(|error| format!("无法删除主题文件：{error}"))?;
+    fs::remove_file(&theme_path).map_err(|error| format!("无法删除主题文件：{error}"))?;
     let (updated, snapshot) = load_project(project.root.clone())?;
     *project = updated;
     Ok(snapshot)
@@ -624,8 +627,8 @@ fn duplicate_project_theme(
     let source_theme_text = fs::read_to_string(&source_theme_path)
         .map_err(|error| format!("无法读取源主题文件：{error}"))?;
     validate_theme_yaml(&source_theme_text)?;
-    let value: serde_yaml::Value =
-        serde_yaml::from_str(&source_theme_text).map_err(|error| format!("主题 YAML 无效：{error}"))?;
+    let value: serde_yaml::Value = serde_yaml::from_str(&source_theme_text)
+        .map_err(|error| format!("主题 YAML 无效：{error}"))?;
     let old_name = value
         .get("name")
         .and_then(serde_yaml::Value::as_str)
@@ -645,8 +648,8 @@ fn duplicate_project_theme(
     let mut copied_value = value.clone();
     *copied_value
         .get_mut("name")
-        .ok_or_else(|| "主题配置中无法找到 name 字段。".to_string())?
-        = serde_yaml::Value::String(final_name);
+        .ok_or_else(|| "主题配置中无法找到 name 字段。".to_string())? =
+        serde_yaml::Value::String(final_name);
     let new_theme_text =
         serde_yaml::to_string(&copied_value).map_err(|error| format!("无法生成新主题：{error}"))?;
     let filename = format!("theme-{}.yaml", uuid::Uuid::new_v4());
@@ -700,8 +703,8 @@ fn rename_project_theme(
         .as_mut()
         .ok_or_else(|| "当前没有打开的项目。".to_string())?;
     let theme_path = resolve_existing_project_file(&project.root, path)?;
-    let theme_text = fs::read_to_string(&theme_path)
-        .map_err(|error| format!("无法读取主题文件：{error}"))?;
+    let theme_text =
+        fs::read_to_string(&theme_path).map_err(|error| format!("无法读取主题文件：{error}"))?;
     validate_theme_yaml(&theme_text)?;
     let value: serde_yaml::Value =
         serde_yaml::from_str(&theme_text).map_err(|error| format!("主题 YAML 无效：{error}"))?;
@@ -721,8 +724,8 @@ fn rename_project_theme(
     let mut renamed_value = value;
     *renamed_value
         .get_mut("name")
-        .ok_or_else(|| "主题配置中无法找到 name 字段。".to_string())?
-        = serde_yaml::Value::String(new_name.to_string());
+        .ok_or_else(|| "主题配置中无法找到 name 字段。".to_string())? =
+        serde_yaml::Value::String(new_name.to_string());
     let new_theme_text =
         serde_yaml::to_string(&renamed_value).map_err(|error| format!("无法生成主题：{error}"))?;
     if let Err(error) = write_atomic_text(&theme_path, &new_theme_text) {
@@ -1332,6 +1335,7 @@ mod tests {
         assert_eq!(snapshot.manifest.name, "课程演示");
         assert!(snapshot.content.contains("# 新建演示文稿"));
         assert!(parent.path().join("课程演示/exports").is_dir());
+        assert!(parent.path().join("课程演示/components").is_dir());
     }
 
     #[test]
@@ -1542,6 +1546,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::components::list_project_components,
+            commands::components::get_project_component,
+            commands::components::save_project_component,
+            commands::components::delete_project_component,
             create_project,
             open_project,
             activate_project_theme,

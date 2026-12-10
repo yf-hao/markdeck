@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
-import { scrollPastEnd } from '@codemirror/view'
+import { scrollPastEnd, type EditorView } from '@codemirror/view'
 import {
   ArrowDownToLine,
+  Boxes,
   ChevronLeft,
   ChevronRight,
   FileText,
   Folder,
-  LayoutGrid,
   Maximize,
   Moon,
   Palette,
@@ -21,15 +21,26 @@ import { parsePresentation } from './markdown/parsePresentation'
 import { createProject, openProject, saveProjectDocument, saveProjectTheme } from './project/application/projectUseCases'
 import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
 import { isDesktopApp, tauriProjectGateway } from './project/adapters/tauriProjectGateway'
+import { tauriComponentRepository } from './project/adapters/tauriComponentRepository'
+import {
+  createReusableComponent,
+  deleteReusableComponent,
+  duplicateReusableComponent,
+  listReusableComponents,
+  updateReusableComponent,
+} from './project/application/componentUseCases'
+import type { ComponentRepository } from './project/domain/componentRepository'
 import type { ProjectSnapshot } from './project/domain/project'
+import type { ReusableComponent, ReusableComponentType } from './project/domain/reusableComponent'
 import { defaultTheme, parseTheme, serializeTheme, type PresentationTheme } from './project/domain/theme'
+import { ComponentWorkbench } from './project/ui/ComponentWorkbench'
 import { ProjectHome } from './project/ui/ProjectHome'
 import { ThemeEditor } from './project/ui/ThemeEditor'
 import { SlideView } from './renderer/SlideView'
 import defaultMarkdown from '../examples/lesson.md?raw'
 import './App.css'
 
-type Activity = 'project' | 'content' | 'theme' | 'layout'
+type Activity = 'project' | 'content' | 'theme' | 'components'
 type Appearance = 'light' | 'dark'
 
 function readInitialDraft(): { markdown: string; error: string } {
@@ -48,14 +59,17 @@ function App() {
   const [hasBrowserProjectAccess] = useState(isBrowserProjectAccessAvailable)
   const canManageProjects = isDesktop || hasBrowserProjectAccess
   const projectGateway = isDesktop ? tauriProjectGateway : browserProjectGateway
+  const componentRepository: ComponentRepository = isDesktop ? tauriComponentRepository : browserProjectGateway
   const [initialDraft] = useState(readInitialDraft)
   const [usingBrowserExample, setUsingBrowserExample] = useState(false)
   const [project, setProject] = useState<ProjectSnapshot | null>(null)
+  const [components, setComponents] = useState<ReusableComponent[]>([])
   const [savedMarkdown, setSavedMarkdown] = useState(initialDraft.markdown)
   const [markdownText, setMarkdownText] = useState(isDesktop ? '' : initialDraft.markdown)
   const [theme, setTheme] = useState<PresentationTheme>(defaultTheme)
   const [savedTheme, setSavedTheme] = useState<PresentationTheme>(defaultTheme)
   const [presentation, setPresentation] = useState<Presentation | null>(null)
+  const [componentIssues, setComponentIssues] = useState<string[]>([])
   const [activeSlideIndex, setActiveSlideIndex] = useState(0)
   const [activity, setActivity] = useState<Activity>('content')
   const [appearance, setAppearance] = useState<Appearance>('light')
@@ -68,26 +82,30 @@ function App() {
   const [showProjectHome, setShowProjectHome] = useState(false)
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
   const [pendingProjectAction, setPendingProjectAction] = useState<(() => Promise<void>) | null>(null)
+  const editorViewRef = useRef<EditorView | null>(null)
+  const [contentComponentId, setContentComponentId] = useState('')
   const isThemeDirty = JSON.stringify(theme) !== JSON.stringify(savedTheme)
   const isDirty = project !== null && (markdownText !== savedMarkdown || isThemeDirty)
 
   useEffect(() => {
     let active = true
-    void parsePresentation(markdownText)
+    void parsePresentation(markdownText, components)
       .then((result) => {
         if (!active) return
         setPresentation(result)
+        setComponentIssues(result.componentIssues ?? [])
         setActiveSlideIndex((index) => Math.max(0, Math.min(index, result.slides.length - 1)))
         setDiagnostic('')
       })
       .catch((error: unknown) => {
         if (!active) return
+        setComponentIssues([])
         setDiagnostic(error instanceof Error ? error.message : 'Markdown 解析失败。')
       })
     return () => {
       active = false
     }
-  }, [markdownText])
+  }, [components, markdownText])
 
   const saveDraft = (value: string) => {
     setMarkdownText(value)
@@ -131,44 +149,47 @@ function App() {
     return asset
   }
 
-  const installProjectSnapshot = (snapshot: ProjectSnapshot) => {
+  const installProjectSnapshot = async (snapshot: ProjectSnapshot) => {
     const loadedTheme = parseTheme(snapshot.theme)
+    const loadedComponents = await listReusableComponents(componentRepository)
     setProject(snapshot)
     setMarkdownText(snapshot.content)
     setSavedMarkdown(snapshot.content)
     setTheme(loadedTheme)
     setSavedTheme(loadedTheme)
+    setComponents(loadedComponents)
+    setContentComponentId(loadedComponents[0]?.id ?? '')
   }
 
   const selectProjectTheme = async (path: string) => {
     if (isDirty) throw new Error('请先保存当前更改，再切换主题。')
     const snapshot = await projectGateway.activateTheme(path)
-    installProjectSnapshot(snapshot)
+    await installProjectSnapshot(snapshot)
   }
 
   const createProjectTheme = async (name: string) => {
     if (isDirty) throw new Error('请先保存当前更改，再新建主题。')
     const nextTheme = { ...theme, name }
     const snapshot = await projectGateway.createTheme(name, serializeTheme(nextTheme))
-    installProjectSnapshot(snapshot)
+    await installProjectSnapshot(snapshot)
   }
 
   const duplicateProjectTheme = async (path: string) => {
     if (isDirty) throw new Error('请先保存当前更改，再复制主题。')
     const snapshot = await projectGateway.duplicateTheme(path)
-    installProjectSnapshot(snapshot)
+    await installProjectSnapshot(snapshot)
   }
 
   const deleteProjectTheme = async (path: string) => {
     if (isDirty) throw new Error('请先保存当前更改，再删除主题。')
     const snapshot = await projectGateway.deleteTheme(path)
-    installProjectSnapshot(snapshot)
+    await installProjectSnapshot(snapshot)
   }
 
   const renameProjectTheme = async (path: string, newName: string) => {
     if (isDirty) throw new Error('请先保存当前更改，再重命名主题。')
     const snapshot = await projectGateway.renameTheme(path, newName)
-    installProjectSnapshot(snapshot)
+    await installProjectSnapshot(snapshot)
   }
 
   const saveCurrentProject = useCallback(async () => {
@@ -230,7 +251,7 @@ function App() {
   const createAndInstallProject = async (name: string) => {
     const snapshot = await createProject(projectGateway, name)
     if (!snapshot) return
-    installProjectSnapshot(snapshot)
+    await installProjectSnapshot(snapshot)
     setActivity('content')
     setShowProjectHome(false)
   }
@@ -243,10 +264,73 @@ function App() {
     requestProjectAction(async () => {
       const snapshot = await openProject(projectGateway)
       if (!snapshot) return
-      installProjectSnapshot(snapshot)
+      await installProjectSnapshot(snapshot)
       setActivity('content')
       setShowProjectHome(false)
     })
+  }
+
+  const createComponent = async (type: ReusableComponentType): Promise<ReusableComponent> => {
+    const existing = await listReusableComponents(componentRepository)
+    const baseName = type === 'list' ? '列表模板' : '表格模板'
+    let count = existing.filter((component) => component.type === type).length + 1
+    let name = `${baseName} ${count}`
+    while (existing.some((component) => component.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      name = `${baseName} ${++count}`
+    }
+    const component = await createReusableComponent(componentRepository, type, name)
+    setComponents(await listReusableComponents(componentRepository))
+    setContentComponentId((current) => current || component.id)
+    return component
+  }
+
+  const updateComponent = async (component: ReusableComponent): Promise<void> => {
+    const updated = await updateReusableComponent(componentRepository, component)
+    setComponents((current) => current.map((item) => item.id === updated.id ? updated : item))
+  }
+
+  const duplicateComponent = async (id: string): Promise<ReusableComponent> => {
+    const component = await duplicateReusableComponent(componentRepository, id)
+    setComponents(await listReusableComponents(componentRepository))
+    setContentComponentId((current) => current || component.id)
+    return component
+  }
+
+  const removeComponent = async (id: string): Promise<void> => {
+    const referencePattern = new RegExp(`:::component\\{[^}]*\\bid\\s*=\\s*(?:"${id}"|'${id}')[^}]*\\}`)
+    await deleteReusableComponent(
+      componentRepository,
+      id,
+      async () => referencePattern.test(markdownText),
+    )
+    const remaining = await listReusableComponents(componentRepository)
+    setComponents(remaining)
+    setContentComponentId((current) => current === id ? remaining[0]?.id ?? '' : current)
+  }
+
+  const applyComponentToSelection = () => {
+    const editor = editorViewRef.current
+    const component = components.find((item) => item.id === contentComponentId)
+    if (!editor || !component) {
+      setDiagnostic('请先选择一个组件。')
+      return
+    }
+    const selection = editor.state.selection.main
+    const selectedContent = editor.state.doc.sliceString(selection.from, selection.to).trim()
+    if (selection.empty || !selectedContent) {
+      setDiagnostic('请先在 Markdown 编辑器中选中一个列表或表格内容块。')
+      return
+    }
+
+    editor.dispatch({
+      changes: {
+        from: selection.from,
+        to: selection.to,
+        insert: `:::component{type="${component.type}" id="${component.id}"}\n${selectedContent}\n:::`,
+      },
+    })
+    editor.focus()
+    setDiagnostic('')
   }
 
   const confirmUnsavedSave = async () => {
@@ -363,7 +447,11 @@ function App() {
   if (isPlaying && activeSlide && presentation) {
     return (
       <main className="presentation-mode">
-        {diagnostic && <div className="presentation-notice" role="status">{diagnostic}</div>}
+        {(diagnostic || presentation?.componentIssues?.[0]) && (
+          <div className="presentation-notice" role="status">
+            {diagnostic || presentation?.componentIssues?.[0]}
+          </div>
+        )}
         <SlideView
           slide={activeSlide}
           presentation={presentation}
@@ -474,14 +562,14 @@ function App() {
           </button>
           <button
             type="button"
-            className={activity === 'layout' ? 'active' : ''}
-            onClick={() => setActivity('layout')}
+            className={activity === 'components' ? 'active' : ''}
+            onClick={() => setActivity('components')}
           >
-            <LayoutGrid size={19} /><span>布局</span>
+            <Boxes size={19} /><span>组件</span>
           </button>
         </nav>
 
-        {activity !== 'theme' && activity !== 'layout' && <aside className="navigation-panel">
+        {activity !== 'theme' && activity !== 'components' && <aside className="navigation-panel">
           <div className="panel-heading">
             <strong>{activity === 'project' ? '项目文件' : '幻灯片页面'}</strong>
           </div>
@@ -549,16 +637,53 @@ function App() {
               <span>{project?.manifest.mainDocument ?? 'lesson.md'}</span>
               <span className={`tab-unsaved${isDirty ? ' is-dirty' : ''}`} title={project ? (isDirty ? '尚未保存到项目' : '项目文档已保存') : '自动保存到浏览器草稿'} />
             </div>
+            {project && (
+              <div className="component-content-actions">
+                <select
+                  aria-label="要应用的组件"
+                  value={contentComponentId}
+                  onChange={(event) => setContentComponentId(event.target.value)}
+                  disabled={components.length === 0}
+                >
+                  {components.length === 0
+                    ? <option value="">暂无组件</option>
+                    : components.map((component) => (
+                      <option key={component.id} value={component.id}>
+                        {component.type === 'list' ? '列表' : '表格'} · {component.name}
+                      </option>
+                    ))}
+                </select>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  disabled={components.length === 0}
+                  onClick={applyComponentToSelection}
+                  title="选择 Markdown 列表或表格后应用组件"
+                >
+                  应用组件
+                </button>
+              </div>
+            )}
             <CodeMirror
               value={markdownText}
               className="markdown-editor-cm"
               theme={appearance}
               extensions={[markdown(), scrollPastEnd()]}
               onChange={saveDraft}
+              onCreateEditor={(view) => { editorViewRef.current = view }}
               aria-label="Markdown 源码"
             />
           </section>
-        ) : activity === 'theme' || activity === 'layout' ? (
+        ) : activity === 'components' ? (
+          <ComponentWorkbench
+            components={components}
+            isProjectOpen={project !== null}
+            onCreate={createComponent}
+            onUpdate={updateComponent}
+            onDuplicate={duplicateComponent}
+            onDelete={removeComponent}
+          />
+        ) : activity === 'theme' ? (
           <ThemeEditor
             theme={theme}
             onChange={setTheme}
@@ -578,19 +703,15 @@ function App() {
           />
         ) : (
           <section className="editor-placeholder">
-            <h2>{activity === 'project' ? '项目' : '布局设计'}</h2>
-            <p>
-              {activity === 'project'
-                ? '项目文件浏览目前为演示占位。'
-                : '此工作区将在后续阶段实现，当前仍可在内容模式编辑和预览 Markdown。'}
-            </p>
+            <h2>项目</h2>
+            <p>项目文件浏览目前为演示占位。</p>
             <button type="button" className="button button-secondary" onClick={() => setActivity('content')}>
               返回内容编辑
             </button>
           </section>
         )}
 
-        {activity !== 'theme' && <section className="preview-panel" aria-label="HTML 实时预览">
+        {activity !== 'theme' && activity !== 'components' && <section className="preview-panel" aria-label="HTML 实时预览">
           <div className="preview-toolbar">
             <div className="preview-pages">
               <button
@@ -639,9 +760,9 @@ function App() {
         </section>}
       </div>
 
-      <footer className={`statusbar${diagnostic ? ' has-diagnostic' : ''}${activity === 'theme' || activity === 'layout' ? ' statusbar-theme-editor' : ''}`}>
+      <footer className={`statusbar${diagnostic || componentIssues.length ? ' has-diagnostic' : ''}${activity === 'theme' || activity === 'components' ? ' statusbar-theme-editor' : ''}`}>
         <span className="status-indicator" />
-        <span>{diagnostic || storageDiagnostic || (isDirty ? '有未保存的更改' : '解析正常')}</span>
+        <span>{diagnostic || componentIssues[0] || storageDiagnostic || (isDirty ? '有未保存的更改' : '解析正常')}</span>
         <span className="status-spacer" />
         <span>{activeSlide ? `布局：${activeSlide.layout}` : '等待内容'}</span>
       </footer>

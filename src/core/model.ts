@@ -27,4 +27,5 @@ export interface Presentation {
   metadata: PresentationMetadata
   slides: Slide[]
   outline: OutlineEntry[]
+  componentIssues?: string[]
 }

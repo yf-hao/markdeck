@@ -10,6 +10,8 @@ import {
   type ProjectThemeEntry,
 } from '../domain/project'
 import { parseTheme } from '../domain/theme'
+import { createBrowserComponentRepository } from './browserComponentRepository'
+import type { ComponentRepository } from '../domain/componentRepository'
 
 interface BrowserWritableFile {
   write(contents: string | Blob): Promise<void>
@@ -230,6 +232,7 @@ async function createProjectFiles(root: BrowserDirectoryHandle, name: string): P
   await root.getDirectoryHandle('themes', { create: true })
   await root.getDirectoryHandle('layouts', { create: true })
   await root.getDirectoryHandle('assets', { create: true })
+  await root.getDirectoryHandle('components', { create: true })
   await root.getDirectoryHandle('exports', { create: true })
   await writeProjectText(root, 'project.yaml', stringifyYaml(manifest))
   await writeProjectText(root, 'lesson.md', defaultDocument)
@@ -259,10 +262,51 @@ export function isBrowserProjectAccessAvailable(): boolean {
 
 export function createBrowserProjectGateway(
   chooseDirectory: typeof pickDirectory = pickDirectory,
-): ProjectGateway {
+): ProjectGateway & ComponentRepository {
   let currentProject: BrowserOpenProject | null = null
+  const componentRepository = createBrowserComponentRepository({
+    async listFiles(directoryName) {
+      if (!currentProject) throw new Error('当前没有打开的项目。')
+      let directory: BrowserDirectoryHandle
+      try {
+        directory = await currentProject.root.getDirectoryHandle(directoryName)
+      } catch (error) {
+        if (getErrorName(error) === 'NotFoundError') return null
+        throw new Error(`无法读取“${directoryName}”目录：${getErrorMessage(error)}`)
+      }
+      const filenames: string[] = []
+      for await (const entry of directory.values()) {
+        if (entry.kind === 'file') filenames.push(entry.name)
+      }
+      return filenames
+    },
+    async readText(relativePath) {
+      if (!currentProject) throw new Error('当前没有打开的项目。')
+      try {
+        return await readProjectText(currentProject.root, relativePath)
+      } catch (error) {
+        if (getErrorName(error) === 'NotFoundError') return null
+        throw new Error(`无法读取“${relativePath}”：${getErrorMessage(error)}`)
+      }
+    },
+    async writeText(relativePath, contents) {
+      if (!currentProject) throw new Error('当前没有打开的项目。')
+      const directoryName = relativePath.split('/')[0]
+      if (!directoryName) throw new Error('组件文件路径无效。')
+      await currentProject.root.getDirectoryHandle(directoryName, { create: true })
+      await writeProjectText(currentProject.root, relativePath, contents)
+    },
+    async removeFile(relativePath) {
+      if (!currentProject) throw new Error('当前没有打开的项目。')
+      const [directoryName, filename, ...extra] = relativePath.split('/')
+      if (!directoryName || !filename || extra.length > 0) throw new Error('组件文件路径无效。')
+      const directory = await currentProject.root.getDirectoryHandle(directoryName)
+      await directory.removeEntry(filename)
+    },
+  })
 
   return {
+    ...componentRepository,
     async createProject(name) {
       const parent = await chooseDirectory()
       if (!parent) return null

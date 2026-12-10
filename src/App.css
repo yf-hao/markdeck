@@ -2275,3 +2275,689 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+
+.component-workbench {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: minmax(180px, 220px) minmax(280px, 1fr) minmax(245px, 285px);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-muted);
+}
+
+.component-library,
+.component-inspector {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: auto;
+  background: var(--surface);
+}
+
+.component-library {
+  border-right: 1px solid var(--line);
+}
+
+.component-inspector {
+  gap: 16px;
+  padding: 18px 16px;
+  border-left: 1px solid var(--line);
+}
+
+.component-library-heading,
+.component-inspector-heading,
+.component-canvas-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 15px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.component-library-heading > span,
+.component-inspector-heading > span {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.component-create-actions {
+  display: flex;
+  gap: 7px;
+  padding: 12px 10px 8px;
+}
+
+.component-create-actions button,
+.component-library-selection-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.component-create-actions button:hover,
+.component-library-selection-actions button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.component-library-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 9px 5px;
+}
+
+.component-library-group > span {
+  padding: 0 8px 5px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.component-library-group > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.component-library-group > button.selected {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.component-library-group small {
+  padding: 5px 9px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.component-type-mark {
+  width: 15px;
+  color: var(--accent);
+  text-align: center;
+  font-size: 18px;
+}
+
+.component-type-mark-table {
+  font-size: 15px;
+}
+
+.component-library-selection-actions {
+  display: flex;
+  gap: 7px;
+  margin: auto 10px 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.component-editor-canvas {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.component-canvas-heading {
+  flex: 0 0 48px;
+  border-bottom: 0;
+  color: var(--text-muted);
+}
+
+.component-canvas-heading small {
+  font-size: 10px;
+}
+
+.component-preview-sheet {
+  width: min(92%, 760px);
+  min-height: 270px;
+  margin: auto;
+  padding: clamp(24px, 5vw, 58px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(22 37 61 / 8%);
+  color: #1a2437;
+  aspect-ratio: 16 / 9;
+}
+
+.component-preview-list {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.component-preview-list li {
+  border-radius: 3px;
+  padding: 5px 8px;
+}
+
+.component-preview-list li::marker {
+  color: var(--component-marker-color);
+}
+
+.component-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12px;
+}
+
+.component-preview-table th,
+.component-preview-table td {
+  border: 1px solid;
+}
+
+.component-inspector-heading {
+  min-height: 28px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.component-name-field,
+.component-type-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.component-name-field input,
+.component-type-field .inspector-select-trigger,
+.component-style-fields select {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  outline: 0;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+  font-weight: 450;
+}
+
+.component-type-field .inspector-select-trigger {
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.component-name-field input:focus,
+.component-type-field select:focus,
+.component-number-field:focus-within,
+.component-color-field:focus-within {
+  border-color: var(--accent);
+}
+
+.component-style-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+
+.component-style-section > strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.component-style-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.component-marker-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.component-marker-settings-group + .component-marker-settings-group {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.component-marker-settings-group > strong {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.component-marker-settings-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.component-style-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 88px) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.component-marker-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.component-marker-options button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 36px;
+  padding: 0 2px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text-muted);
+  background: var(--surface);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.component-marker-options button.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.component-marker-picker {
+  position: relative;
+  min-width: 0;
+}
+
+.component-marker-options button:focus-visible,
+.component-marker-menu button:focus-visible,
+.component-marker-import:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.component-marker-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: min(220px, calc(100vw - 32px));
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(16 24 40 / 18%);
+}
+
+.component-marker-menu-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+
+.component-marker-menu-options button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.component-marker-menu-options button > span:nth-child(2) {
+  flex: 1;
+}
+
+.component-marker-menu-options button.selected,
+.component-marker-menu-options button:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.component-marker-import {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 3px 8px;
+  margin-top: 5px;
+  padding: 8px;
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.component-marker-import:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.component-marker-import-hint {
+  grid-column: 2;
+  color: var(--text-muted);
+  font-size: 9px;
+}
+
+.component-marker-import input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.component-marker-error {
+  margin: 6px 4px 2px;
+  color: #a22d2d;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.component-preview-marker {
+  display: flex;
+  align-items: center;
+  height: 1em;
+  line-height: 1em;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 1em 1em;
+}
+
+.component-color-field,
+.component-number-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text-muted);
+  background: var(--surface);
+}
+
+.component-color-field {
+  justify-content: space-between;
+  padding: 0 10px;
+}
+
+.component-color-swatch {
+  width: 23px;
+  height: 20px;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: 4px;
+}
+
+.component-color-field input[type="color"] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.component-color-field svg {
+  flex: 0 0 auto;
+}
+
+.component-number-field {
+  overflow: hidden;
+}
+
+.component-number-field input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-weight: 450;
+}
+
+.component-number-field > span {
+  padding: 0 9px 0 4px;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.component-range-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 38px;
+}
+
+.component-range-slider {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 22px;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.component-range-track {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.component-range-range {
+  position: absolute;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.component-range-thumb {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  outline: none;
+  background: var(--surface);
+}
+
+.component-range-thumb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.component-range-field output {
+  min-width: 38px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.component-style-fields .component-toggle-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.component-style-fields input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+.component-field-note {
+  margin-left: 98px;
+  color: var(--text-muted);
+  font-size: 9px;
+}
+
+.component-save-button {
+  align-self: stretch;
+  justify-content: center;
+}
+
+.component-inspector-empty {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.component-editor-canvas.is-empty {
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.component-editor-canvas.is-empty div {
+  display: grid;
+  gap: 8px;
+}
+
+.component-editor-canvas.is-empty strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.component-editor-canvas.is-empty span {
+  font-size: 11px;
+}
+
+.component-workbench-error {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  max-width: min(55%, 500px);
+  padding: 9px 12px;
+  border: 1px solid #e8b5b5;
+  border-radius: 6px;
+  color: #a22d2d;
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgb(22 37 61 / 8%);
+  font-size: 11px;
+}
+
+.component-content-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.component-content-actions select {
+  max-width: min(65%, 280px);
+  min-width: 120px;
+  height: 27px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 10px;
+}
+
+.component-content-actions .button {
+  min-height: 27px;
+  padding: 0 9px;
+  font-size: 10px;
+}
+
+.component-library-notice {
+  margin: auto 10px 12px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.component-create-actions button:disabled,
+.component-content-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.appearance-dark .component-preview-sheet {
+  background: #fff;
+}
+
+@media (max-width: 1080px) {
+  .component-workbench {
+    grid-template-columns: minmax(150px, 175px) minmax(220px, 1fr) minmax(210px, 235px);
+  }
+}
+
+@media (max-width: 860px) {
+  .component-workbench {
+    grid-template-columns: minmax(135px, 155px) minmax(210px, 1fr) minmax(190px, 215px);
+  }
+
+  .component-inspector {
+    padding: 12px 10px;
+  }
+}

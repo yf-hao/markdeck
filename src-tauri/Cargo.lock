@@ -70,6 +70,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "log",
+ "quick-xml 0.42.0",
  "serde",
  "serde_json",
  "serde_yaml",
