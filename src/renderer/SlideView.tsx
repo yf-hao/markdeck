@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Presentation, Slide } from '../core/model'
 import {
   defaultTheme,
@@ -7,7 +7,9 @@ import {
   type ThemeElement,
   type ThemeLayout,
 } from '../project/domain/theme'
+import { getLineEndpoints, getLineGeometryAfterEndpointDrag } from '../project/domain/lineGeometry'
 import { getBackgroundImageStyle } from './backgroundImageStyle'
+import { getMarqueeSelection, type MarqueeBounds } from './marqueeSelection'
 
 interface SlideViewProps {
   slide: Slide
@@ -21,7 +23,7 @@ interface SlideViewProps {
   onSelectElements?: (elementIds: Set<string>) => void
   onMoveElement?: (elementId: string, x: number, y: number) => void
   onMoveElements?: (updates: Array<{ id: string; x: number; y: number }>) => void
-  onResizeElement?: (elementId: string, x: number, y: number, width: number, height: number) => void
+  onResizeElement?: (elementId: string, updates: Partial<ThemeElement>) => void
   onDuplicateElement?: (elementId: string) => void
   onInteractionStart?: () => void
   onInteractionEnd?: () => void
@@ -40,11 +42,20 @@ const resizeHandles = [
 ] as const
 
 const lineResizeHandles = [
-  { direction: 'w', label: '左端' },
-  { direction: 'e', label: '右端' },
+  { direction: 'start', label: '起点' },
+  { direction: 'end', label: '终点' },
 ] as const
 
 type ResizeDirection = (typeof resizeHandles)[number]['direction']
+type LineEndpoint = (typeof lineResizeHandles)[number]['direction']
+type HandleDirection = ResizeDirection | LineEndpoint
+
+interface LineSvgEndpoints {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
 
 interface LayoutInteraction {
   pointerId: number
@@ -53,9 +64,36 @@ interface LayoutInteraction {
   bounds: DOMRect
   original: { x: number; y: number; width: number; height: number }
   isDuplicate: boolean
-  mode: { type: 'move' } | { type: 'resize'; direction: ResizeDirection }
+  mode:
+    | { type: 'move' }
+    | { type: 'resize'; direction: ResizeDirection }
+    | {
+      type: 'line-endpoint'
+      endpoint: LineEndpoint
+      fixedPoint: { x: number; y: number }
+      pointerOffset: { x: number; y: number }
+    }
   selectedElements?: Set<string>
   originalPositions?: Map<string, { x: number; y: number }>
+}
+
+interface MarqueeInteraction {
+  pointerId: number
+  bounds: DOMRect
+  startClientX: number
+  startClientY: number
+  start: { x: number; y: number }
+  current: { x: number; y: number }
+  moved: boolean
+  additive: boolean
+  initialSelection: Set<string>
+}
+
+interface SelectionMarquee {
+  left: number
+  top: number
+  width: number
+  height: number
 }
 
 function getSlideLayout(slide: Slide, theme: PresentationTheme): ThemeLayout {
@@ -104,14 +142,46 @@ function colorWithOpacity(color: string, opacity = 100): string {
   return `rgba(${red}, ${green}, ${blue}, ${Math.max(0, Math.min(100, opacity)) / 100})`
 }
 
+function getLineSvgEndpoints(line: Extract<ThemeElement, { type: 'line' }>): LineSvgEndpoints {
+  const viewWidth = Math.max(line.width, 0.1)
+  const viewHeight = Math.max(line.height, 0.1)
+  const xSpan = (line.width / viewWidth) * 100
+  const ySpan = (line.height / viewHeight) * 100
+  const centerX = line.width === 0 ? 0 : (line.width / 2 / viewWidth) * 100
+  const centerY = line.height === 0 ? 0 : (line.height / 2 / viewHeight) * 100
+
+  let endpoints: LineSvgEndpoints
+  switch (line.lineDirection) {
+    case 'horizontal':
+      endpoints = { x1: 0, y1: centerY, x2: xSpan, y2: centerY }
+      break
+    case 'vertical':
+      endpoints = { x1: centerX, y1: 0, x2: centerX, y2: ySpan }
+      break
+    case 'falling':
+      endpoints = { x1: 0, y1: 0, x2: xSpan, y2: ySpan }
+      break
+    case 'rising':
+      endpoints = { x1: 0, y1: ySpan, x2: xSpan, y2: 0 }
+      break
+    default: {
+      const direction: never = line.lineDirection
+      throw new Error(`Unsupported line direction: ${direction}`)
+    }
+  }
+  return line.lineReversed
+    ? { x1: endpoints.x2, y1: endpoints.y2, x2: endpoints.x1, y2: endpoints.y1 }
+    : endpoints
+}
+
 function getElementStyle(element: ThemeElement, backgroundImage?: string, theme?: PresentationTheme): CSSProperties {
   if (element.type === 'line') {
     return {
       position: 'absolute',
       left: `${element.x}%`,
       top: `${element.y}%`,
-      width: `${element.width}%`,
-      height: `${element.height}%`,
+      width: `${Math.max(element.width, 0.1)}%`,
+      height: `${Math.max(element.height, 0.1)}%`,
       overflow: 'visible',
       border: 0,
       background: 'transparent',
@@ -167,6 +237,9 @@ export function SlideView({
   interactive = false,
 }: SlideViewProps) {
   const interaction = useRef<LayoutInteraction | null>(null)
+  const marqueeInteraction = useRef<MarqueeInteraction | null>(null)
+  const suppressMarqueeClick = useRef(false)
+  const [marquee, setMarquee] = useState<SelectionMarquee | null>(null)
   const style = {
     ...getThemeStyle(theme),
     position: 'relative',
@@ -175,12 +248,93 @@ export function SlideView({
   } as CSSProperties
   const layout = getSlideLayout(slide, theme)
 
-  const handleContainerPointerMove = (event: ReactPointerEvent<HTMLArticleElement>) => {
-    // 拖拽由元素层的 handlePointerMove 处理
+  const getCanvasPoint = (clientX: number, clientY: number, bounds: DOMRect) => ({
+    x: Math.max(0, Math.min(100, ((clientX - bounds.left) / bounds.width) * 100)),
+    y: Math.max(0, Math.min(100, ((clientY - bounds.top) / bounds.height) * 100)),
+  })
+
+  const updateMarquee = (event: ReactPointerEvent<HTMLArticleElement>) => {
+    const active = marqueeInteraction.current
+    if (!active || active.pointerId !== event.pointerId) return
+    if (!active.moved && Math.hypot(event.clientX - active.startClientX, event.clientY - active.startClientY) < 3) return
+
+    active.moved = true
+    active.current = getCanvasPoint(event.clientX, event.clientY, active.bounds)
+    setMarquee({
+      left: Math.min(active.start.x, active.current.x),
+      top: Math.min(active.start.y, active.current.y),
+      width: Math.abs(active.current.x - active.start.x),
+      height: Math.abs(active.current.y - active.start.y),
+    })
   }
 
-  const handleContainerPointerUp = (event: ReactPointerEvent<HTMLArticleElement>) => {
-    // 由元素层的 finishInteraction 处理
+  const finishMarquee = (event: ReactPointerEvent<HTMLArticleElement>, canceled = false) => {
+    const active = marqueeInteraction.current
+    if (!active || active.pointerId !== event.pointerId) return
+
+    if (!canceled) {
+      updateMarquee(event)
+      if (active.moved) {
+        const bounds: MarqueeBounds = {
+          left: Math.min(active.start.x, active.current.x),
+          top: Math.min(active.start.y, active.current.y),
+          right: Math.max(active.start.x, active.current.x),
+          bottom: Math.max(active.start.y, active.current.y),
+        }
+        const selection = getMarqueeSelection(layout.elements, bounds)
+        if (active.additive) {
+          for (const id of active.initialSelection) selection.add(id)
+        }
+        onSelectElements?.(selection)
+        suppressMarqueeClick.current = true
+      }
+    }
+
+    marqueeInteraction.current = null
+    setMarquee(null)
+  }
+
+  const handleMarqueePointerDownCapture = (event: ReactPointerEvent<HTMLArticleElement>) => {
+    const target = event.target instanceof Element ? event.target : null
+    const canvasBackground = target?.closest<HTMLElement>('.layout-element-canvas-background') ?? null
+    const targetElementNode = target?.closest<HTMLElement>('[data-element-id]') ?? null
+    const targetElementId = targetElementNode?.dataset.elementId
+    const targetElement = layout.elements.find((element) => element.id === targetElementId)
+    if (!interactive || !onSelectElements || event.button !== 0) return
+    if (target?.closest('.layout-resize-handle')) return
+    if (event.target !== event.currentTarget && !canvasBackground && !targetElement?.locked) return
+
+    const bounds = event.currentTarget.getBoundingClientRect()
+    if (bounds.width === 0 || bounds.height === 0) return
+    const start = getCanvasPoint(event.clientX, event.clientY, bounds)
+    const currentSelection = selectedElementIds
+      ?? new Set(selectedElementId ? [selectedElementId] : [])
+    const initialSelection = event.shiftKey
+      ? new Set(Array.from(currentSelection).filter((id) => {
+        const element = layout.elements.find((candidate) => candidate.id === id)
+        return element !== undefined
+          && !element.locked
+          && !(element.x === 0 && element.y === 0 && element.width === 100 && element.height === 100)
+      }))
+      : new Set<string>()
+
+    suppressMarqueeClick.current = false
+    marqueeInteraction.current = {
+      pointerId: event.pointerId,
+      bounds,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      start,
+      current: start,
+      moved: false,
+      additive: event.shiftKey,
+      initialSelection,
+    }
+    setMarquee(null)
+    const captureTarget = canvasBackground
+      ?? (targetElement?.locked ? targetElementNode : null)
+      ?? event.currentTarget
+    captureTarget.setPointerCapture(event.pointerId)
   }
 
   const renderElement = (element: ThemeElement) => {
@@ -191,11 +345,15 @@ export function SlideView({
       element.type === 'shape' && element.backgroundImage ? assets[element.backgroundImage] : undefined,
       theme,
     )
-    const selected = interactive && (selectedElementIds?.has(element.id) ?? selectedElementId === element.id)
+    const selected = interactive
+      && !element.locked
+      && (selectedElementIds?.has(element.id) ?? selectedElementId === element.id)
     const isCanvasBackground = element.x === 0 && element.y === 0 && element.width === 100 && element.height === 100
     const elementResizeHandles = element.type === 'line' ? lineResizeHandles : resizeHandles
+    const lineSvgEndpoints = element.type === 'line' ? getLineSvgEndpoints(element) : undefined
     const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (!interactive || !onMoveElement) return
+      if (marqueeInteraction.current?.pointerId === event.pointerId) return
+      if (!interactive || element.locked || !onMoveElement) return
       if (event.target instanceof Element && event.target.closest('.layout-resize-handle')) return
       event.preventDefault()
       event.stopPropagation()
@@ -264,7 +422,7 @@ export function SlideView({
       target.setPointerCapture(event.pointerId)
     }
     const handleResizePointerDown = (
-      direction: ResizeDirection,
+      direction: HandleDirection,
       event: ReactPointerEvent<HTMLButtonElement>,
     ) => {
       if (!onResizeElement) return
@@ -278,6 +436,24 @@ export function SlideView({
       const startX = event.clientX
       const startY = event.clientY
       const original = { x: element.x, y: element.y, width: element.width, height: element.height }
+      let mode: LayoutInteraction['mode']
+      if (element.type === 'line') {
+        if (direction !== 'start' && direction !== 'end') return
+        const endpoints = getLineEndpoints(element)
+        const movingPoint = direction === 'start' ? endpoints.start : endpoints.end
+        mode = {
+          type: 'line-endpoint',
+          endpoint: direction,
+          fixedPoint: direction === 'start' ? endpoints.end : endpoints.start,
+          pointerOffset: {
+            x: startX - (bounds.left + (movingPoint.x / 100) * bounds.width),
+            y: startY - (bounds.top + (movingPoint.y / 100) * bounds.height),
+          },
+        }
+      } else {
+        if (direction === 'start' || direction === 'end') return
+        mode = { type: 'resize', direction }
+      }
       onInteractionStart?.()
       target.setPointerCapture(event.pointerId)
       interaction.current = {
@@ -287,7 +463,7 @@ export function SlideView({
         bounds,
         original,
         isDuplicate: false,
-        mode: { type: 'resize', direction },
+        mode,
       }
     }
     const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -332,6 +508,20 @@ export function SlideView({
         }
         return
       }
+      if (active.mode.type === 'line-endpoint') {
+        const geometry = getLineGeometryAfterEndpointDrag(
+          active.mode.fixedPoint,
+          {
+            x: ((event.clientX - active.mode.pointerOffset.x - active.bounds.left) / active.bounds.width) * 100,
+            y: ((event.clientY - active.mode.pointerOffset.y - active.bounds.top) / active.bounds.height) * 100,
+          },
+          { width: active.bounds.width, height: active.bounds.height },
+          event.shiftKey,
+          active.mode.endpoint,
+        )
+        if (geometry) onResizeElement?.(element.id, geometry)
+        return
+      }
       const { direction } = active.mode
       let x = originalX
       let y = originalY
@@ -347,7 +537,7 @@ export function SlideView({
         y = Math.max(0, Math.min(originalY + originalHeight, originalY + deltaY))
         height = Math.max(0, originalY + originalHeight - y)
       }
-      onResizeElement?.(element.id, x, y, width, height)
+      onResizeElement?.(element.id, { x, y, width, height })
     }
     const finishInteraction = (event: ReactPointerEvent<HTMLDivElement>) => {
       if (interaction.current?.pointerId !== event.pointerId) return
@@ -368,6 +558,12 @@ export function SlideView({
         onPointerCancel={finishInteraction}
         onClick={(event) => {
           if (!interactive) return
+          if (suppressMarqueeClick.current) {
+            suppressMarqueeClick.current = false
+            event.preventDefault()
+            event.stopPropagation()
+            return
+          }
           event.stopPropagation()
           onSelectElement?.(element.id)
         }}
@@ -380,12 +576,20 @@ export function SlideView({
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
           >
-            <line x1="0" y1="50" x2="100" y2="50" stroke="transparent" strokeWidth="12" pointerEvents="stroke" />
             <line
-              x1="0"
-              y1="50"
-              x2="100"
-              y2="50"
+              x1={lineSvgEndpoints?.x1}
+              y1={lineSvgEndpoints?.y1}
+              x2={lineSvgEndpoints?.x2}
+              y2={lineSvgEndpoints?.y2}
+              stroke="transparent"
+              strokeWidth="12"
+              pointerEvents="stroke"
+            />
+            <line
+              x1={lineSvgEndpoints?.x1}
+              y1={lineSvgEndpoints?.y1}
+              x2={lineSvgEndpoints?.x2}
+              y2={lineSvgEndpoints?.y2}
               stroke={colorWithOpacity(element.borderColor, element.borderOpacity)}
               strokeWidth={element.borderWidth ?? 1}
               vectorEffect="non-scaling-stroke"
@@ -400,6 +604,11 @@ export function SlideView({
             key={direction}
             className={`layout-resize-handle layout-resize-${direction}`}
             aria-label={`调整${element.name}大小：${label}`}
+            style={element.type === 'line' && lineSvgEndpoints ? {
+              left: `${direction === 'start' ? lineSvgEndpoints.x1 : lineSvgEndpoints.x2}%`,
+              top: `${direction === 'start' ? lineSvgEndpoints.y1 : lineSvgEndpoints.y2}%`,
+              transform: 'translate(-50%, -50%)',
+            } : undefined}
             onPointerDown={(event) => handleResizePointerDown(direction, event)}
             onClick={(event) => event.stopPropagation()}
           />
@@ -415,6 +624,12 @@ export function SlideView({
       data-layout-id={layout.id}
       style={style}
       onClick={(event) => {
+        if (suppressMarqueeClick.current) {
+          suppressMarqueeClick.current = false
+          event.preventDefault()
+          event.stopPropagation()
+          return
+        }
         if (layout.pageType === 'toc') {
           handleTocClick(event as unknown as MouseEvent<HTMLElement>)
         } else if (interactive && event.target === event.currentTarget) {
@@ -426,15 +641,33 @@ export function SlideView({
           }
         }
       }}
-      onPointerMove={handleContainerPointerMove}
-      onPointerUp={handleContainerPointerUp}
+      onPointerDownCapture={handleMarqueePointerDownCapture}
+      onPointerMoveCapture={updateMarquee}
+      onPointerUpCapture={(event) => finishMarquee(event)}
+      onPointerCancelCapture={(event) => finishMarquee(event, true)}
     >
       {layout.elements.map(renderElement)}
+      {marquee && (
+        <div
+          className="layout-marquee-selection"
+          aria-hidden="true"
+          style={{
+            left: `${marquee.left}%`,
+            top: `${marquee.top}%`,
+            width: `${marquee.width}%`,
+            height: `${marquee.height}%`,
+          }}
+        />
+      )}
       {interactive && (
         <div
           className="layout-canvas-empty"
           aria-hidden="true"
           onClick={() => {
+            if (suppressMarqueeClick.current) {
+              suppressMarqueeClick.current = false
+              return
+            }
             if (onSelectElements) {
               onSelectElements(new Set())
             } else {

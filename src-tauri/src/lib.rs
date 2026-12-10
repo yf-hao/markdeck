@@ -859,6 +859,24 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                     "line" => true,
                     _ => return Err("布局组件类型不受支持。".to_string()),
                 };
+                if element_field("locked").is_some_and(|value| value.as_bool().is_none()) {
+                    return Err("布局组件锁定状态无效。".to_string());
+                }
+                if is_line {
+                    let direction = match element_field("lineDirection") {
+                        Some(value) => {
+                            value.as_str().ok_or_else(|| "线段方向无效。".to_string())?
+                        }
+                        None => "horizontal",
+                    };
+                    if !["horizontal", "vertical", "falling", "rising"].contains(&direction) {
+                        return Err("线段方向不受支持。".to_string());
+                    }
+                    if element_field("lineReversed").is_some_and(|value| value.as_bool().is_none())
+                    {
+                        return Err("线段端点方向无效。".to_string());
+                    }
+                }
                 for key in ["id", "name"] {
                     let value = element_field(key)
                         .and_then(serde_yaml::Value::as_str)
@@ -894,7 +912,7 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                     let min = if key == "x" || key == "y" {
                         0.0
                     } else if is_line {
-                        0.1
+                        0.0
                     } else {
                         1.0
                     };
@@ -912,6 +930,9 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                 }
                 if position("y")? + position("height")? > 100.0 {
                     return Err("布局组件不能超出画布下边界。".to_string());
+                }
+                if is_line && position("width")? == 0.0 && position("height")? == 0.0 {
+                    return Err("线段长度必须大于 0。".to_string());
                 }
                 if !is_line {
                     for key in ["backgroundColor", "color"] {
@@ -1355,8 +1376,11 @@ layouts:
         x: 10
         y: 50
         width: 80
-        height: 0.5
+        height: 0
         type: line
+        locked: true
+        lineDirection: horizontal
+        lineReversed: false
         borderColor: "#000000"
         borderWidth: 3.5
 layoutDefaults:
@@ -1364,9 +1388,23 @@ layoutDefaults:
 "##;
 
         assert!(validate_theme_yaml(theme).is_ok());
+        let vertical_line = theme
+            .replace("y: 50", "y: 10")
+            .replace("width: 80", "width: 0")
+            .replace("height: 0", "height: 80")
+            .replace("lineDirection: horizontal", "lineDirection: vertical");
+        assert!(validate_theme_yaml(&vertical_line).is_ok());
         assert!(
             validate_theme_yaml(&theme.replace("borderWidth: 3.5", "borderWidth: 10.1")).is_err()
         );
+        assert!(validate_theme_yaml(&theme.replace("width: 80", "width: 0")).is_err());
+        assert!(
+            validate_theme_yaml(
+                &theme.replace("lineDirection: horizontal", "lineDirection: invalid")
+            )
+            .is_err()
+        );
+        assert!(validate_theme_yaml(&theme.replace("locked: true", "locked: invalid")).is_err());
     }
 
     #[test]

@@ -27,6 +27,49 @@ describe('presentation theme', () => {
     expect(themeSchema.parse(themeWithoutBorderColor).layouts.cover.elements[0]?.borderColor).toBe('#ffffff')
   })
 
+  it('accepts horizontal and vertical line geometry but rejects zero-length lines', () => {
+    const horizontalLine = {
+      id: 'horizontal-line',
+      name: '水平线',
+      x: 10,
+      y: 50,
+      width: 80,
+      height: 0,
+      type: 'line' as const,
+      borderColor: '#000000',
+    }
+    const verticalLine = {
+      ...horizontalLine,
+      id: 'vertical-line',
+      x: 50,
+      y: 10,
+      width: 0,
+      height: 80,
+      locked: true,
+      lineDirection: 'vertical' as const,
+    }
+    const themeWithLines = (elements: typeof horizontalLine[]) => ({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        content: { ...defaultTheme.layouts.content, elements },
+      },
+    })
+
+    const parsedHorizontal = themeSchema.parse(themeWithLines([horizontalLine]))
+    expect(parsedHorizontal.layouts.content.elements[0])
+      .toMatchObject({ lineDirection: 'horizontal', height: 0 })
+    const parsedVertical = themeSchema.parse(themeWithLines([verticalLine]))
+    expect(parsedVertical.layouts.content.elements[0])
+      .toMatchObject({ lineDirection: 'vertical', locked: true, width: 0 })
+    expect(parseTheme(serializeTheme(parsedVertical)).layouts.content.elements[0])
+      .toMatchObject({ lineDirection: 'vertical', lineReversed: false, locked: true, width: 0, height: 80 })
+    expect(themeSchema.safeParse(themeWithLines([{
+      ...horizontalLine,
+      width: 0,
+    }])).success).toBe(false)
+  })
+
   it('supports independent opacity values for rectangle colors', () => {
     const cover = defaultTheme.layouts.cover
     const theme = {

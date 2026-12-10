@@ -11,6 +11,7 @@ import {
   ChevronUp,
   Copy,
   Edit2,
+  Lock,
   Minus,
   MoreHorizontal,
   Plus,
@@ -18,6 +19,7 @@ import {
   Search,
   Square,
   Trash2,
+  Unlock,
   Undo2,
   X,
 } from 'lucide-react'
@@ -265,6 +267,7 @@ export function ThemeEditor({
   const previousThemePath = useRef(activeThemePath)
   const layout = theme.layouts[selectedLayoutId] ?? Object.values(theme.layouts)[0] ?? defaultTheme.layouts.cover
   const selectedElement = layout.elements.find((element) => element.id === selectedElementId)
+  const lockedElements = layout.elements.filter((element) => element.locked)
   const currentThemeSwatch = theme.layouts[theme.layoutDefaults.cover]?.elements
     .find((element) => element.binding === 'presentation.title')?.backgroundColor
     ?? theme.colors.accent
@@ -309,7 +312,7 @@ export function ThemeEditor({
     })
   }, [])
 
-  const commitTheme = (nextTheme: PresentationTheme) => {
+  const commitTheme = useCallback((nextTheme: PresentationTheme) => {
     if (JSON.stringify(themeForHistory.current) === JSON.stringify(nextTheme)) return
     if (historyTransaction.current) {
       history.current.future = []
@@ -321,7 +324,14 @@ export function ThemeEditor({
     themeForHistory.current = nextTheme
     refreshHistoryStatus()
     onChange(nextTheme)
-  }
+  }, [onChange, refreshHistoryStatus])
+
+  const updateLayout = useCallback((updatedLayout: ThemeLayout) => {
+    commitTheme({
+      ...theme,
+      layouts: { ...theme.layouts, [updatedLayout.id]: updatedLayout },
+    })
+  }, [commitTheme, theme])
 
   const beginThemeEdit = () => {
     historyTransaction.current ??= themeForHistory.current
@@ -366,7 +376,7 @@ export function ThemeEditor({
     }
     updateLayout({ ...layout, elements: [...layout.elements, duplicate] })
     setSelectedElementId(newId)
-  }, [layout])
+  }, [layout, updateLayout])
 
   const handleSelectElements = useCallback((elementIds: Set<string>) => {
     setSelectedElementIds(elementIds)
@@ -402,7 +412,7 @@ export function ThemeEditor({
       }
     })
     updateLayout({ ...layout, elements: updatedElements })
-  }, [layout, selectedElementIds])
+  }, [layout, selectedElementIds, updateLayout])
 
   const handleDistribute = useCallback((distribution: 'horizontal' | 'vertical') => {
     const selectedElements = Array.from(selectedElementIds)
@@ -423,7 +433,7 @@ export function ThemeEditor({
       }
     })
     updateLayout({ ...layout, elements: updatedElements })
-  }, [layout, selectedElementIds])
+  }, [layout, selectedElementIds, updateLayout])
 
   useEffect(() => {
     const handleHistoryShortcut = (event: KeyboardEvent) => {
@@ -461,7 +471,7 @@ export function ThemeEditor({
     const handleCopy = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
       if (event.key.toLowerCase() !== 'c') return
-      if (!selectedElement) return
+      if (!selectedElement || selectedElement.locked) return
       const target = event.target
       if (target instanceof HTMLElement
         && (target.isContentEditable || target.closest('input, textarea, select, [contenteditable="true"]'))) return
@@ -482,19 +492,14 @@ export function ThemeEditor({
 
   const selectLayout = (item: ThemeLayout) => {
     setSelectedLayoutId(item.id)
+    setSelectedElementIds(new Set())
+    setShowAlignmentToolbar(false)
     setLayoutAsDefault(item)
     setSelectedElementId(
       item.elements.find((element) => element.binding !== 'literal')?.id
         ?? item.elements[0]?.id
         ?? null,
     )
-  }
-
-  const updateLayout = (updatedLayout: ThemeLayout) => {
-    commitTheme({
-      ...theme,
-      layouts: { ...theme.layouts, [updatedLayout.id]: updatedLayout },
-    })
   }
 
   const updateElement = (id: string, updates: Partial<ThemeElement>) => {
@@ -504,6 +509,84 @@ export function ThemeEditor({
       elements: layout.elements.map((element) => element.id === id ? { ...element, ...updates } : element),
     })
   }
+
+  const toggleElementLock = (elementId: string) => {
+    const element = layout.elements.find((item) => item.id === elementId)
+    if (!element) return
+    const locked = !element.locked
+    updateElement(elementId, { locked })
+    if (locked) {
+      const remainingSelection = new Set(selectedElementIds)
+      remainingSelection.delete(elementId)
+      setSelectedElementIds(remainingSelection)
+      setShowAlignmentToolbar(remainingSelection.size > 1)
+    }
+  }
+
+  const renderElementLockButton = (element: ThemeElement) => (
+    <button
+      type="button"
+      className={`inspector-lock-button${element.locked ? ' is-locked' : ''}`}
+      title={element.locked ? '解锁组件' : '锁定组件'}
+      aria-label={element.locked ? '解锁组件' : '锁定组件'}
+      aria-pressed={element.locked}
+      onClick={() => toggleElementLock(element.id)}
+    >
+      {element.locked ? <Lock size={14} /> : <Unlock size={14} />}
+    </button>
+  )
+
+  const deleteElements = useCallback((elementIds: Iterable<string>) => {
+    const idsToDelete = new Set(elementIds)
+    const elements = layout.elements.filter((element) => !idsToDelete.has(element.id))
+    if (elements.length === layout.elements.length) return
+
+    updateLayout({ ...layout, elements })
+    const remainingIds = new Set(elements.map((element) => element.id))
+    const remainingSelection = new Set(
+      Array.from(selectedElementIds).filter((id) => remainingIds.has(id)),
+    )
+    setSelectedElementIds(remainingSelection)
+    setSelectedElementId((currentId) => (
+      currentId && remainingIds.has(currentId)
+        ? currentId
+        : remainingSelection.values().next().value ?? null
+    ))
+    setShowAlignmentToolbar(remainingSelection.size > 1)
+  }, [layout, selectedElementIds, updateLayout])
+
+  useEffect(() => {
+    const handleDelete = (event: KeyboardEvent) => {
+      if (event.defaultPrevented
+        || (event.key !== 'Delete' && event.key !== 'Backspace')
+        || event.metaKey
+        || event.ctrlKey
+        || event.altKey) return
+      const target = event.target
+      if (target instanceof HTMLElement
+        && (target.isContentEditable || target.closest('input, textarea, select, [contenteditable="true"]'))) return
+
+      const unlockedElementIds = new Set(
+        layout.elements.filter((element) => !element.locked).map((element) => element.id),
+      )
+      const selectedIds = Array.from(selectedElementIds).filter((id) => unlockedElementIds.has(id))
+      const currentSelectedElementId = selectedElementId && unlockedElementIds.has(selectedElementId)
+        ? selectedElementId
+        : null
+      const idsToDelete = selectedIds.length > 0
+        ? selectedIds
+        : currentSelectedElementId
+          ? [currentSelectedElementId]
+          : []
+      if (idsToDelete.length === 0) return
+
+      event.preventDefault()
+      deleteElements(idsToDelete)
+    }
+
+    document.addEventListener('keydown', handleDelete)
+    return () => document.removeEventListener('keydown', handleDelete)
+  }, [deleteElements, layout, selectedElementId, selectedElementIds])
 
   const moveElements = (updates: Array<{ id: string; x: number; y: number }>) => {
     console.log('moveElements called with:', updates)
@@ -582,6 +665,8 @@ export function ThemeEditor({
       commitTheme({ ...theme, layouts: { ...theme.layouts, [id]: nextLayout } })
     }
     setSelectedLayoutId(id)
+    setSelectedElementIds(new Set())
+    setShowAlignmentToolbar(false)
     setSelectedElementId(nextLayout.elements[0]?.id ?? null)
   }
 
@@ -600,6 +685,8 @@ export function ThemeEditor({
     }
     commitTheme({ ...theme, layouts: { ...theme.layouts, [id]: duplicate } })
     setSelectedLayoutId(id)
+    setSelectedElementIds(new Set())
+    setShowAlignmentToolbar(false)
     setSelectedElementId(duplicate.elements[0]?.id ?? null)
   }
 
@@ -619,6 +706,8 @@ export function ThemeEditor({
     const nextLayout = sibling ?? Object.values(layouts)[0]
     if (nextLayout) {
       setSelectedLayoutId(nextLayout.id)
+      setSelectedElementIds(new Set())
+      setShowAlignmentToolbar(false)
       setSelectedElementId(nextLayout.elements[0]?.id ?? null)
     }
   }
@@ -633,6 +722,7 @@ export function ThemeEditor({
       width: 40,
       height: 18,
       type: 'shape',
+      locked: false,
       binding: 'literal',
       text: '双击编辑文字',
       backgroundColor: '#2563c9',
@@ -655,8 +745,11 @@ export function ThemeEditor({
       x: 10,
       y: 50,
       width: 80,
-      height: 0.5,
+      height: 0,
       type: 'line',
+      locked: false,
+      lineDirection: 'horizontal',
+      lineReversed: false,
       borderColor: '#000000',
       zIndex: 0,
     } as ThemeElement
@@ -1060,9 +1153,20 @@ export function ThemeEditor({
             interactive
             selectedElementIds={selectedElementIds}
             onSelectElements={handleSelectElements}
+            onSelectElement={(id) => {
+              if (!id) return
+              const element = layout.elements.find((item) => item.id === id)
+              if (element?.locked) {
+                setSelectedElementId(id)
+                setSelectedElementIds(new Set())
+                setShowAlignmentToolbar(false)
+              } else {
+                handleSelectElements(new Set([id]))
+              }
+            }}
             onMoveElement={(id, x, y) => updateElement(id, { x, y })}
             onMoveElements={moveElements}
-            onResizeElement={(id, x, y, width, height) => updateElement(id, { x, y, width, height })}
+            onResizeElement={(id, updates) => updateElement(id, updates)}
             onDuplicateElement={duplicateElement}
             onInteractionStart={beginThemeEdit}
             onInteractionEnd={endThemeEdit}
@@ -1145,7 +1249,7 @@ export function ThemeEditor({
           )}
         </div>
         <div className="layout-canvas-footer">
-          <div><span className="canvas-ratio">16:9 <ChevronDown size={12} /></span><span className="canvas-tip">ⓘ　拖动矩形调整位置与大小 • Cmd+拖拽或Ctrl+C复制 • Shift+点击多选</span></div>
+          <div><span className="canvas-ratio">16:9 <ChevronDown size={12} /></span><span className="canvas-tip">ⓘ　拖动组件调整位置与大小 • 空白处或锁定组件上按住左键拖动框选 • Shift+框选追加 • Cmd+拖拽或Ctrl+C复制</span></div>
           <span>{layout.elements.length} 个组件</span>
         </div>
       </div>
@@ -1174,13 +1278,14 @@ export function ThemeEditor({
                     value={selectedElement.name}
                     onChange={(event) => updateElement(selectedElement.id, { name: event.target.value })}
                   />
+                  {renderElementLockButton(selectedElement)}
                 </div>
                 <div className="inspector-section-title">位置与尺寸</div>
                 <div className="inspector-number-grid inspector-geometry-grid">
                   {([
                     ['x', 'X', 0, 99],
                     ['y', 'Y', 0, 99],
-                    ['width', '宽', 0.1, 100],
+                    ['width', '宽', selectedElement.lineDirection === 'vertical' ? 0 : 0.1, 100],
                   ] as const).map(([key, label, min, suggestedMax]) => {
                     const max = key === 'x'
                       ? 100 - selectedElement.width
@@ -1244,6 +1349,7 @@ export function ThemeEditor({
                     value={selectedElement.name}
                     onChange={(event) => updateElement(selectedElement.id, { name: event.target.value })}
                   />
+                  {renderElementLockButton(selectedElement)}
                 </div>
                 <label className="inspector-field">
                   <span>内容绑定</span>
@@ -1462,8 +1568,7 @@ export function ThemeEditor({
               <Copy size={14} /> 复制组件
             </button>
             <button type="button" className="inspector-delete-button" onClick={() => {
-              updateLayout({ ...layout, elements: layout.elements.filter((element) => element.id !== selectedElement.id) })
-              setSelectedElementId(null)
+              deleteElements([selectedElement.id])
             }}>
               <Trash2 size={14} /> 删除组件
             </button>
@@ -1472,6 +1577,37 @@ export function ThemeEditor({
           <div className="inspector-empty">
             <h3>布局属性</h3>
             <p>选择画布上的元素编辑属性，或添加新元素。</p>
+            {lockedElements.length > 0 && (
+              <section className="locked-elements-list" aria-label="已锁定组件">
+                <h4>已锁定组件</h4>
+                {lockedElements.map((element) => (
+                  <div className="locked-elements-row" key={element.id}>
+                    <button
+                      type="button"
+                      className="locked-element-open"
+                      aria-label={`查看${element.name}属性`}
+                      onClick={() => {
+                        setSelectedElementId(element.id)
+                        setSelectedElementIds(new Set())
+                        setShowAlignmentToolbar(false)
+                      }}
+                    >
+                      <Lock size={13} />
+                      <span>{element.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="inspector-lock-button is-locked"
+                      aria-label={`解锁${element.name}`}
+                      title={`解锁${element.name}`}
+                      onClick={() => toggleElementLock(element.id)}
+                    >
+                      <Unlock size={14} />
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
             <label className="inspector-field">
               <span>布局名称</span>
               <input value={layout.name} onChange={(event) => updateLayout({ ...layout, name: event.target.value })} />

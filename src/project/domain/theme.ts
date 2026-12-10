@@ -24,10 +24,12 @@ export const themeBindingValues = [
 ] as const
 
 export const backgroundFitValues = ['cover', 'contain', 'horizontal', 'vertical', 'stretch', 'original', 'custom'] as const
+export const lineDirectionValues = ['horizontal', 'vertical', 'falling', 'rising'] as const
 
 const shapeElementSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/),
   name: z.string().min(1).max(64),
+  locked: z.boolean().default(false),
   x: z.number().min(0).max(100),
   y: z.number().min(0).max(100),
   width: z.number().min(1).max(100),
@@ -63,16 +65,22 @@ const shapeElementSchema = z.object({
 const lineElementSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/),
   name: z.string().min(1).max(64),
+  locked: z.boolean().default(false),
   x: z.number().min(0).max(100),
   y: z.number().min(0).max(100),
-  width: z.number().min(0.1).max(100),
-  height: z.number().min(0.1).max(100),
+  width: z.number().min(0).max(100),
+  height: z.number().min(0).max(100),
   type: z.literal('line'),
+  lineDirection: z.enum(lineDirectionValues).default('horizontal'),
+  lineReversed: z.boolean().default(false),
   borderColor: hexColorSchema.default('#000000'),
   borderOpacity: z.number().min(0).max(100).optional(),
   borderWidth: z.number().min(0.1).max(10).default(1).optional(),
   zIndex: z.number().int().default(0),
 }).superRefine((element, context) => {
+  if (element.width === 0 && element.height === 0) {
+    context.addIssue({ code: 'custom', path: ['width'], message: '线段长度必须大于 0。' })
+  }
   if (element.x + element.width > 100) {
     context.addIssue({ code: 'custom', path: ['width'], message: '线段不能超出画布右边界。' })
   }
@@ -82,6 +90,7 @@ const lineElementSchema = z.object({
 })
 
 export const themeElementSchema = z.discriminatedUnion('type', [shapeElementSchema, lineElementSchema])
+export type LineDirection = (typeof lineDirectionValues)[number]
 
 export const themeLayoutSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/),
