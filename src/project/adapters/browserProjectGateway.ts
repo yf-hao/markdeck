@@ -154,8 +154,9 @@ async function loadProjectAssets(
 ): Promise<Record<string, string>> {
   const theme = parseTheme(themeText)
   const paths = Object.values(theme.layouts)
-    .flatMap((layout) => layout.elements.map((element) => element.backgroundImage))
-    .filter((path): path is string => path !== undefined)
+    .flatMap((layout) => layout.elements.flatMap((element) => (
+      element.type === 'shape' && element.backgroundImage ? [element.backgroundImage] : []
+    )))
   const assets: Record<string, string> = {}
   for (const path of new Set(paths)) {
     const handle = await getProjectFile(root, path)

@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ProjectGateway } from '../domain/project'
 import { createProject, saveProjectDocument } from './projectUseCases'
 
+const unexpectedGatewayCall = async (): Promise<never> => {
+  throw new Error('Unexpected project gateway call')
+}
+
 describe('project use cases', () => {
   it('validates and normalizes a project name before creating it', async () => {
     const gateway: ProjectGateway = {
@@ -12,6 +16,9 @@ describe('project use cases', () => {
       saveAsset: vi.fn().mockResolvedValue({ path: 'assets/logo.png', dataUrl: 'data:image/png;base64,AA==' }),
       activateTheme: vi.fn().mockResolvedValue(null),
       createTheme: vi.fn().mockResolvedValue(null),
+      deleteTheme: vi.fn(unexpectedGatewayCall),
+      duplicateTheme: vi.fn(unexpectedGatewayCall),
+      renameTheme: vi.fn(unexpectedGatewayCall),
     }
 
     await createProject(gateway, '  课程演示  ')
@@ -28,6 +35,9 @@ describe('project use cases', () => {
       saveAsset: vi.fn().mockResolvedValue({ path: 'assets/logo.png', dataUrl: 'data:image/png;base64,AA==' }),
       activateTheme: vi.fn().mockResolvedValue(null),
       createTheme: vi.fn().mockResolvedValue(null),
+      deleteTheme: vi.fn(unexpectedGatewayCall),
+      duplicateTheme: vi.fn(unexpectedGatewayCall),
+      renameTheme: vi.fn(unexpectedGatewayCall),
     }
 
     await expect(createProject(gateway, '../outside')).rejects.toThrow()
@@ -43,6 +53,9 @@ describe('project use cases', () => {
       saveAsset: vi.fn().mockResolvedValue({ path: 'assets/logo.png', dataUrl: 'data:image/png;base64,AA==' }),
       activateTheme: vi.fn().mockResolvedValue(null),
       createTheme: vi.fn().mockResolvedValue(null),
+      deleteTheme: vi.fn(unexpectedGatewayCall),
+      duplicateTheme: vi.fn(unexpectedGatewayCall),
+      renameTheme: vi.fn(unexpectedGatewayCall),
     }
 
     await saveProjectDocument(gateway, '# Updated')

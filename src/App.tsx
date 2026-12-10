@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import type { Presentation } from './core/model'
 import { parsePresentation } from './markdown/parsePresentation'
-import { createProject, openProject, saveProjectDocument, saveProjectTheme, deleteProjectTheme, duplicateProjectTheme, renameProjectTheme } from './project/application/projectUseCases'
+import { createProject, openProject, saveProjectDocument, saveProjectTheme } from './project/application/projectUseCases'
 import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
 import { isDesktopApp, tauriProjectGateway } from './project/adapters/tauriProjectGateway'
 import type { ProjectSnapshot } from './project/domain/project'

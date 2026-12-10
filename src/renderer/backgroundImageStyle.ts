@@ -1,7 +1,7 @@
 import type { ThemeElement } from '../project/domain/theme'
 
 type BackgroundImageSettings = Pick<
-  ThemeElement,
+  Extract<ThemeElement, { type: 'shape' }>,
   'backgroundFit' | 'backgroundPositionX' | 'backgroundPositionY' | 'backgroundScale'
 >
 

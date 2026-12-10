@@ -185,6 +185,22 @@ const defaultLayouts = {
         align: 'center' as const,
         fontWeight: 'normal' as const,
       },
+      {
+        id: 'course-department',
+        name: '院系',
+        x: 28,
+        y: 91,
+        width: 44,
+        height: 6,
+        binding: 'presentation.department' as const,
+        text: '',
+        backgroundColor: '#ffffff',
+        borderColor: '#b81d2e',
+        color: '#667085',
+        fontSize: 14,
+        align: 'center' as const,
+        fontWeight: 'normal' as const,
+      },
     ],
   },
   toc: {
@@ -288,7 +304,7 @@ const defaultLayouts = {
       },
     ],
   },
-} satisfies Record<string, z.infer<typeof themeLayoutSchema>>
+} satisfies Record<string, z.input<typeof themeLayoutSchema>>
 
 const defaultLayoutDefaults = {
   cover: 'cover',
@@ -297,7 +313,7 @@ const defaultLayoutDefaults = {
   content: 'content',
 }
 
-export const defaultTheme = {
+const defaultThemeInput = {
   schemaVersion: 1 as const,
   name: 'classroom',
   colors: {
@@ -319,21 +335,21 @@ export const defaultTheme = {
 
 export const themeSchema = z.object({
   schemaVersion: z.literal(1),
-  name: z.string().trim().min(1).max(64).default(defaultTheme.name),
+  name: z.string().trim().min(1).max(64).default(defaultThemeInput.name),
   colors: z.object({
-    background: hexColorSchema.default(defaultTheme.colors.background),
-    foreground: hexColorSchema.default(defaultTheme.colors.foreground),
-    accent: hexColorSchema.default(defaultTheme.colors.accent),
-    surface: hexColorSchema.default(defaultTheme.colors.surface),
-    muted: hexColorSchema.default(defaultTheme.colors.muted),
-    border: hexColorSchema.default(defaultTheme.colors.border),
-    codeBackground: hexColorSchema.default(defaultTheme.colors.codeBackground),
-  }).default(defaultTheme.colors),
+    background: hexColorSchema.default(defaultThemeInput.colors.background),
+    foreground: hexColorSchema.default(defaultThemeInput.colors.foreground),
+    accent: hexColorSchema.default(defaultThemeInput.colors.accent),
+    surface: hexColorSchema.default(defaultThemeInput.colors.surface),
+    muted: hexColorSchema.default(defaultThemeInput.colors.muted),
+    border: hexColorSchema.default(defaultThemeInput.colors.border),
+    codeBackground: hexColorSchema.default(defaultThemeInput.colors.codeBackground),
+  }).default(defaultThemeInput.colors),
   typography: z.object({
-    headingFont: fontFamilySchema.default(defaultTheme.typography.headingFont),
-    bodyFont: fontFamilySchema.default(defaultTheme.typography.bodyFont),
-  }).default(defaultTheme.typography),
-  layouts: z.record(z.string(), themeLayoutSchema).default(defaultLayouts),
+    headingFont: fontFamilySchema.default(defaultThemeInput.typography.headingFont),
+    bodyFont: fontFamilySchema.default(defaultThemeInput.typography.bodyFont),
+  }).default(defaultThemeInput.typography),
+  layouts: z.record(z.string(), themeLayoutSchema).prefault(defaultThemeInput.layouts),
   layoutDefaults: z.object({
     cover: z.string().default(defaultLayoutDefaults.cover),
     toc: z.string().default(defaultLayoutDefaults.toc),
@@ -371,6 +387,8 @@ export const themeSchema = z.object({
     }
   }
 })
+
+export const defaultTheme = themeSchema.parse(defaultThemeInput)
 
 export type PresentationTheme = z.infer<typeof themeSchema>
 export type ThemeElement = z.infer<typeof themeElementSchema>

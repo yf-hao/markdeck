@@ -1,9 +1,13 @@
 import { readFile } from 'node:fs/promises'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import JSZip from 'jszip'
 import { buildExportHtml, buildPresentationArchive } from './exportHtml'
 import type { Presentation } from '../core/model'
 import { defaultTheme } from '../project/domain/theme'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('buildExportHtml', () => {
   it('creates a standalone player with embedded KaTeX fonts and browser fullscreen', async () => {
@@ -40,6 +44,7 @@ describe('buildExportHtml', () => {
     expect(customizedHtml).toContain('--slide-background:#112233')
     expect(customizedHtml).toContain('style="--slide-background:#112233')
 
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))))
     const archive = await buildPresentationArchive(presentation, assets)
     const zip = await JSZip.loadAsync(archive)
     const exportedHtml = await zip.file('index.html')?.async('string')

@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Presentation, Slide } from '../core/model'
 import {
   defaultTheme,
@@ -253,7 +253,7 @@ export function SlideView({
     y: Math.max(0, Math.min(100, ((clientY - bounds.top) / bounds.height) * 100)),
   })
 
-  const updateMarquee = (event: ReactPointerEvent<HTMLArticleElement>) => {
+  const updateMarquee = (event: ReactPointerEvent<HTMLElement>) => {
     const active = marqueeInteraction.current
     if (!active || active.pointerId !== event.pointerId) return
     if (!active.moved && Math.hypot(event.clientX - active.startClientX, event.clientY - active.startClientY) < 3) return
@@ -268,7 +268,7 @@ export function SlideView({
     })
   }
 
-  const finishMarquee = (event: ReactPointerEvent<HTMLArticleElement>, canceled = false) => {
+  const finishMarquee = (event: ReactPointerEvent<HTMLElement>, canceled = false) => {
     const active = marqueeInteraction.current
     if (!active || active.pointerId !== event.pointerId) return
 
@@ -294,7 +294,7 @@ export function SlideView({
     setMarquee(null)
   }
 
-  const handleMarqueePointerDownCapture = (event: ReactPointerEvent<HTMLArticleElement>) => {
+  const handleMarqueePointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {
     const target = event.target instanceof Element ? event.target : null
     const canvasBackground = target?.closest<HTMLElement>('.layout-element-canvas-background') ?? null
     const targetElementNode = target?.closest<HTMLElement>('[data-element-id]') ?? null
@@ -369,7 +369,9 @@ export function SlideView({
       
       // 处理Shift多选（添加或切换选择）
       if (event.shiftKey && onSelectElements) {
-        const newSelection = new Set(selectedElementIds || (selectedElementId ? new Set([selectedElementId]) : new Set()))
+        const newSelection = new Set<string>(
+          selectedElementIds ?? (selectedElementId ? [selectedElementId] : []),
+        )
         if (newSelection.has(element.id)) {
           newSelection.delete(element.id)
         } else {
@@ -631,7 +633,14 @@ export function SlideView({
           return
         }
         if (layout.pageType === 'toc') {
-          handleTocClick(event as unknown as MouseEvent<HTMLElement>)
+          const target = event.target
+          if (!(target instanceof Element)) return
+          const tocButton = target.closest<HTMLButtonElement>('[data-slide]')
+          const targetSlideId = tocButton?.dataset.slide
+          if (targetSlideId) {
+            event.preventDefault()
+            onNavigate?.(targetSlideId)
+          }
         } else if (interactive && event.target === event.currentTarget) {
           // 点击空白区域时取消选择
           if (onSelectElements) {

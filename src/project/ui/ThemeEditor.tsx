@@ -43,7 +43,10 @@ const LazySketch = lazy(async () => {
   return { default: Sketch }
 })
 
-const backgroundFitOptions: { value: NonNullable<ThemeElement['backgroundFit']>; label: string }[] = [
+const backgroundFitOptions: {
+  value: NonNullable<Extract<ThemeElement, { type: 'shape' }>['backgroundFit']>
+  label: string
+}[] = [
   { value: 'cover', label: '填满并裁切' },
   { value: 'contain', label: '完整显示' },
   { value: 'horizontal', label: '水平填充（保持比例）' },
@@ -52,6 +55,14 @@ const backgroundFitOptions: { value: NonNullable<ThemeElement['backgroundFit']>;
   { value: 'original', label: '原始尺寸' },
   { value: 'custom', label: '自定义缩放' },
 ]
+
+type ThemeElementPatch =
+  | Partial<Extract<ThemeElement, { type: 'shape' }>>
+  | Partial<Extract<ThemeElement, { type: 'line' }>>
+
+function mergeThemeElement<T extends ThemeElement>(element: T, updates: Partial<T>): T {
+  return { ...element, ...updates }
+}
 
 interface ThemeEditorProps {
   theme: PresentationTheme
@@ -242,7 +253,7 @@ export function ThemeEditor({
   const [selectedLayoutId, setSelectedLayoutId] = useState(theme.layoutDefaults.cover)
   const [editingElementType, setEditingElementType] = useState<'shape' | 'line'>('shape')
   const [selectedElementId, setSelectedElementId] = useState<string | null>(
-    theme.layouts.cover.elements.find((element) => element.binding !== 'literal')?.id
+    theme.layouts.cover.elements.find((element) => element.type === 'shape' && element.binding !== 'literal')?.id
       ?? theme.layouts.cover.elements[0]?.id
       ?? null,
   )
@@ -269,7 +280,9 @@ export function ThemeEditor({
   const selectedElement = layout.elements.find((element) => element.id === selectedElementId)
   const lockedElements = layout.elements.filter((element) => element.locked)
   const currentThemeSwatch = theme.layouts[theme.layoutDefaults.cover]?.elements
-    .find((element) => element.binding === 'presentation.title')?.backgroundColor
+    .find((element): element is Extract<ThemeElement, { type: 'shape' }> => (
+      element.type === 'shape' && element.binding === 'presentation.title'
+    ))?.backgroundColor
     ?? theme.colors.accent
   const canDeleteLayout = layout.pageType === 'custom'
     || Object.values(theme.layouts).some((item) => item.pageType === layout.pageType && item.id !== layout.id)
@@ -496,17 +509,19 @@ export function ThemeEditor({
     setShowAlignmentToolbar(false)
     setLayoutAsDefault(item)
     setSelectedElementId(
-      item.elements.find((element) => element.binding !== 'literal')?.id
+      item.elements.find((element) => element.type === 'shape' && element.binding !== 'literal')?.id
         ?? item.elements[0]?.id
         ?? null,
     )
   }
 
-  const updateElement = (id: string, updates: Partial<ThemeElement>) => {
+  const updateElement = (id: string, updates: ThemeElementPatch) => {
     console.log(`updateElement called for ${id}:`, updates)
     updateLayout({
       ...layout,
-      elements: layout.elements.map((element) => element.id === id ? { ...element, ...updates } : element),
+      elements: layout.elements.map((element) => element.id === id
+        ? mergeThemeElement(element, updates)
+        : element),
     })
   }
 
@@ -785,17 +800,15 @@ export function ThemeEditor({
   }
 
   const uploadBackground = async (file?: File) => {
-    if (!selectedElement || !file) return
+    if (selectedElement?.type !== 'shape' || !file) return
     setUploading(true)
     setOperationError('')
     try {
       const asset = await onUpload(file)
       updateElement(selectedElement.id, {
         backgroundImage: asset.path,
-        backgroundColor: 'transparent',
-        textColor: 'transparent',
-        borderColor: 'transparent',
-        textOpacity: 0,
+        backgroundOpacity: 0,
+        colorOpacity: 0,
         borderOpacity: 0,
       })
     } catch (error) {

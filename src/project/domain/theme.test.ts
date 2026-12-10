@@ -162,7 +162,8 @@ describe('presentation theme', () => {
       },
     }
 
-    expect(parseTheme(serializeTheme(theme)).layouts.cover.elements[0]?.backgroundFit).toBe(backgroundFit)
+    expect(parseTheme(serializeTheme(theme)).layouts.cover.elements[0])
+      .toMatchObject({ backgroundFit })
   })
 
   it('accepts justified text alignment in layout elements', () => {
@@ -180,7 +181,7 @@ describe('presentation theme', () => {
       },
     }
 
-    expect(themeSchema.parse(theme).layouts.cover.elements[1]?.align).toBe('justify')
+    expect(themeSchema.parse(theme).layouts.cover.elements[1]).toMatchObject({ align: 'justify' })
   })
 
   it('stores multiple page layouts with typed content bindings', () => {
@@ -208,7 +209,8 @@ describe('presentation theme', () => {
       },
     }
 
-    expect(parseTheme(serializeTheme(theme)).layouts['content-2']?.elements[0]?.binding).toBe('slide.title')
+    expect(parseTheme(serializeTheme(theme)).layouts['content-2']?.elements[0])
+      .toMatchObject({ binding: 'slide.title' })
   })
 
   it('rejects rectangle coordinates outside the slide and mismatched default layouts', () => {
