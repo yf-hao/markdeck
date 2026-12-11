@@ -57,7 +57,7 @@ describe('component use cases', () => {
     const { repository } = makeRepository([source])
 
     await expect(deleteReusableComponent(repository, source.id, async () => true))
-      .rejects.toThrow('仍被 Markdown 内容引用')
+      .rejects.toThrow('仍被 Markdown 内容或主题布局引用')
     expect(await repository.get(source.id)).toEqual(source)
   })
 })

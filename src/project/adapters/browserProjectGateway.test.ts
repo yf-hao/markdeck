@@ -152,6 +152,7 @@ describe('browser project gateway', () => {
     expect(snapshot.manifest.defaultTheme).toMatch(/^themes\/深色课堂-/)
     expect(snapshot.theme).toBe(darkTheme)
     expect(snapshot.themes.map((theme) => theme.name)).toEqual(['深色课堂', 'classroom'])
+    expect(snapshot.themes.find((theme) => theme.name === '深色课堂')?.content).toBe(darkTheme)
 
     const switchedBack = await gateway.activateTheme('themes/classroom.yaml')
     expect(switchedBack.theme).toContain('name: classroom')

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { ReusableComponent } from '../domain/reusableComponent'
 import { getBuiltInListMarkerSvgDataUrl } from '../domain/listMarkerSvg'
+import { getListContentIndent } from '../../renderer/components/listComponentRenderer'
 
 function getFontWeight(value: string): number | 'normal' | 'bold' {
   if (value === 'medium') return 500
@@ -29,7 +30,7 @@ export function ComponentEditorCanvas({ component }: { component: ReusableCompon
         {component.type === 'list' ? (
           <ul
             className="component-preview-list"
-            style={{ paddingLeft: component.itemStyle.indent }}
+            style={{ paddingLeft: getListContentIndent(component) }}
           >
             {['第一条示例内容', '第二条示例内容', '第三条示例内容'].map((text, index) => {
               const style = index % 2 === 1 && component.alternateItemStyles[0]

@@ -158,6 +158,9 @@ fn validate_style(style: &serde_json::Value, is_list: bool) -> Result<(), String
             .get(key)
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| format!("组件样式“{key}”无效。"))?;
+        if key == "backgroundColor" && color == "transparent" {
+            continue;
+        }
         if color.len() != 7
             || !color.starts_with('#')
             || !color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
@@ -747,6 +750,45 @@ mod tests {
             "alternateItemStyles": []
         });
         assert!(validate_component(&invalid_style).is_err());
+    }
+
+    #[test]
+    fn accepts_transparent_component_backgrounds_but_not_transparent_text_colors() {
+        let mut list = valid_list_component();
+        list["itemStyle"]["backgroundColor"] = json!("transparent");
+        assert!(validate_component(&list).is_ok());
+
+        list["itemStyle"]["textColor"] = json!("transparent");
+        assert!(validate_component(&list).is_err());
+
+        let mut table = json!({
+            "schemaVersion": 1,
+            "id": "table-template",
+            "name": "表格",
+            "type": "table",
+            "headerStyle": {
+                "backgroundColor": "transparent",
+                "textColor": "#1a2437",
+                "borderColor": "#ccd4df",
+                "fontSize": 16,
+                "fontWeight": "bold",
+                "paddingX": 10,
+                "paddingY": 8
+            },
+            "bodyRowStyles": [{
+                "backgroundColor": "transparent",
+                "textColor": "#1a2437",
+                "borderColor": "#ccd4df",
+                "fontSize": 16,
+                "fontWeight": "normal",
+                "paddingX": 10,
+                "paddingY": 8
+            }]
+        });
+        assert!(validate_component(&table).is_ok());
+
+        table["bodyRowStyles"][0]["borderColor"] = json!("transparent");
+        assert!(validate_component(&table).is_err());
     }
 
     #[test]

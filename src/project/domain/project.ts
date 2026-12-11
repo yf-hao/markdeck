@@ -48,6 +48,7 @@ export const projectAssetSchema = z.object({
 export const projectThemeEntrySchema = z.object({
   path: projectRelativePathSchema,
   name: z.string().min(1).max(64),
+  content: z.string().optional(),
 })
 
 export const projectSnapshotSchema = z.object({

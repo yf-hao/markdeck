@@ -1,9 +1,25 @@
 import type { ListItemStyle, ListComponent } from '../../project/domain/reusableComponent'
 import { getBuiltInListMarkerSvgDataUrl } from '../../project/domain/listMarkerSvg'
 
+function getMarkerFootprint(style: ListItemStyle): number {
+  const isTextMarker = style.marker === 'decimal'
+    || style.marker === 'lower-alpha'
+  const markerWidth = isTextMarker ? style.markerSize * 3 : style.markerSize
+  return markerWidth + style.markerSpacing + Math.max(0, -style.markerOffsetX)
+}
+
+export function getListContentIndent(component: ListComponent): number {
+  const minimumIndent = [
+    component.itemStyle,
+    ...component.alternateItemStyles,
+  ].reduce((indent, style) => Math.max(indent, getMarkerFootprint(style)), 0)
+  return Math.max(component.itemStyle.indent, minimumIndent)
+}
+
 function getItemRules(
   selector: string,
   customMarkerSelector: string,
+  textLinkSelector: string,
   style: ListItemStyle,
 ): string {
   const fontWeight = style.fontWeight === 'medium' ? 500 : style.fontWeight
@@ -41,6 +57,7 @@ function getItemRules(
       : ''
 
   return `${selector}{position:relative;color:${style.textColor};background-color:${style.backgroundColor};border:${style.borderWidth}px solid ${style.borderColor};font-size:${style.fontSize}px;font-weight:${fontWeight};margin-bottom:${style.itemSpacing}px;list-style-type:none}
+${textLinkSelector}{color:${style.textColor}}
 ${markerRules}`
 }
 
@@ -48,13 +65,15 @@ export function renderListComponent(component: ListComponent, selector: string):
   const listSelector = `${selector}>ul,${selector}>ol`
   const itemSelector = `${selector}>ul>li,${selector}>ol>li`
   const customMarkerSelector = `${selector}>ul>li::before,${selector}>ol>li::before`
-  let styles = `${listSelector}{padding-left:${component.itemStyle.indent}px}
-${getItemRules(itemSelector, customMarkerSelector, component.itemStyle)}`
+  const textLinkSelector = `${selector}>ul>li a,${selector}>ol>li a`
+  let styles = `${listSelector}{padding-left:${getListContentIndent(component)}px}
+${getItemRules(itemSelector, customMarkerSelector, textLinkSelector, component.itemStyle)}`
   const alternateStyle = component.alternateItemStyles[0]
   if (alternateStyle) {
     styles += `\n${getItemRules(
       `${selector}>ul>li:nth-child(even),${selector}>ol>li:nth-child(even)`,
       `${selector}>ul>li:nth-child(even)::before,${selector}>ol>li:nth-child(even)::before`,
+      `${selector}>ul>li:nth-child(even) a,${selector}>ol>li:nth-child(even) a`,
       alternateStyle,
     )}`
   }

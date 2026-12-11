@@ -12,6 +12,7 @@ import {
   Copy,
   Edit2,
   Lock,
+  Layers,
   Minus,
   MoreHorizontal,
   Plus,
@@ -26,6 +27,7 @@ import {
 import { hexToHsva, hsvaToRgbaString } from '@uiw/color-convert'
 import type { Presentation, Slide } from '../../core/model'
 import type { ProjectAsset, ProjectThemeEntry } from '../domain/project'
+import type { ReusableComponent } from '../domain/reusableComponent'
 import {
   defaultTheme,
   themeBindingValues,
@@ -70,6 +72,7 @@ interface ThemeEditorProps {
   isDirty: boolean
   canSave: boolean
   assets: Record<string, string>
+  components: ReusableComponent[]
   themes: ProjectThemeEntry[]
   activeThemePath?: string
   presentation: Presentation | null
@@ -239,6 +242,7 @@ export function ThemeEditor({
   isDirty,
   canSave,
   assets,
+  components,
   themes,
   activeThemePath,
   presentation,
@@ -251,7 +255,7 @@ export function ThemeEditor({
   onRenameTheme,
 }: ThemeEditorProps) {
   const [selectedLayoutId, setSelectedLayoutId] = useState(theme.layoutDefaults.cover)
-  const [editingElementType, setEditingElementType] = useState<'shape' | 'line'>('shape')
+  const [editingElementType, setEditingElementType] = useState<'shape' | 'line' | 'component'>('shape')
   const [selectedElementId, setSelectedElementId] = useState<string | null>(
     theme.layouts.cover.elements.find((element) => element.type === 'shape' && element.binding !== 'literal')?.id
       ?? theme.layouts.cover.elements[0]?.id
@@ -746,6 +750,7 @@ export function ThemeEditor({
       fontSize: 28,
       align: 'left',
       fontWeight: 'normal',
+      componentIds: [],
       zIndex: 0,
     }
     updateLayout({ ...layout, elements: [...layout.elements, element] })
@@ -770,6 +775,59 @@ export function ThemeEditor({
     } as ThemeElement
     updateLayout({ ...layout, elements: [...layout.elements, element] })
     setSelectedElementId(id)
+  }
+
+  const addComponent = (component: ReusableComponent) => {
+    const bodyElement = layout.elements.find(
+      (element): element is Extract<ThemeElement, { type: 'shape' }> => (
+        element.type === 'shape' && element.binding === 'slide.body'
+      ),
+    )
+    if (!bodyElement && layout.elements.length >= 50) {
+      setOperationError('每个布局最多包含 50 个组件，无法再添加正文区域。')
+      return
+    }
+    if (bodyElement) {
+      const componentIds = (bodyElement.componentIds ?? [])
+        .filter((id) => components.find((item) => item.id === id)?.type !== component.type)
+      if (!componentIds.includes(component.id) && componentIds.length >= 20) {
+        setOperationError('正文区域最多引用 20 个可复用组件。')
+        return
+      }
+      setOperationError('')
+      updateElement(bodyElement.id, { componentIds: [...componentIds, component.id] })
+      setSelectedElementId(bodyElement.id)
+      setSelectedElementIds(new Set([bodyElement.id]))
+      setShowAlignmentToolbar(false)
+    } else {
+      setOperationError('')
+      const id = `${layout.id}-element-${crypto.randomUUID().slice(0, 8)}`
+      const element: ThemeElement = {
+        id,
+        name: '正文内容',
+        x: 7,
+        y: 25,
+        width: 86,
+        height: 68,
+        type: 'shape',
+        locked: false,
+        binding: 'slide.body',
+        text: '',
+        backgroundColor: '#ffffff',
+        borderColor: '#ffffff',
+        color: theme.colors.foreground,
+        fontSize: 21,
+        align: 'left',
+        fontWeight: 'normal',
+        componentIds: [component.id],
+        zIndex: 0,
+      }
+      updateLayout({ ...layout, elements: [...layout.elements, element] })
+      setSelectedElementId(id)
+      setSelectedElementIds(new Set([id]))
+      setShowAlignmentToolbar(false)
+    }
+    setEditingElementType('component')
   }
 
   const createTheme = async () => {
@@ -1095,25 +1153,55 @@ export function ThemeEditor({
         <div className="layout-canvas-toolbar">
           <div className="layout-toolbar-actions">
             <div style={{ position: 'relative' }}>
-              <button type="button" className="button button-secondary add-rectangle-button" onClick={() => setShowAddElementMenu((shown) => !shown)}>
-                {editingElementType === 'line' ? <Minus size={14} /> : <Square size={14} />} <ChevronDown size={13} />
+              <button
+                type="button"
+                className="button button-secondary add-rectangle-button"
+                aria-label="添加主题元素"
+                aria-haspopup="menu"
+                aria-expanded={showAddElementMenu}
+                onClick={() => setShowAddElementMenu((shown) => !shown)}
+              >
+                {editingElementType === 'line'
+                  ? <Minus size={14} />
+                  : editingElementType === 'component'
+                    ? <Layers size={14} />
+                    : <Square size={14} />}
+                <ChevronDown size={13} />
               </button>
               {showAddElementMenu && (
-                <div className="layout-more-menu layout-add-element-menu">
-                  <button type="button" onClick={() => {
+                <div className="layout-more-menu layout-add-element-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => {
                     setEditingElementType('shape')
                     addRectangle()
                     setShowAddElementMenu(false)
                   }}>
                     <Square size={14} /> 矩形
                   </button>
-                  <button type="button" onClick={() => {
+                  <button type="button" role="menuitem" onClick={() => {
                     setEditingElementType('line')
                     addLine()
                     setShowAddElementMenu(false)
                   }}>
                     <Minus size={14} /> 线段
                   </button>
+                  <div className="layout-menu-section-label">组件</div>
+                  {components.length > 0 ? components.map((component) => (
+                    <button
+                      type="button"
+                      key={component.id}
+                      role="menuitem"
+                      title={`将“${component.name}”应用到此布局的正文区域`}
+                      onClick={() => {
+                        addComponent(component)
+                        setShowAddElementMenu(false)
+                      }}
+                    >
+                      <Layers size={14} />
+                      <span>{component.type === 'list' ? '列表' : '表格'} · {component.name}</span>
+                    </button>
+                  )) : (
+                    <span className="layout-menu-empty">暂无可用组件</span>
+                  )}
                 </div>
               )}
             </div>
@@ -1163,6 +1251,7 @@ export function ThemeEditor({
             presentation={preview.presentation}
             theme={{ ...theme, layouts: { ...theme.layouts, [layout.id]: layout } }}
             assets={assets}
+            components={components}
             interactive
             selectedElementIds={selectedElementIds}
             onSelectElements={handleSelectElements}
@@ -1271,7 +1360,13 @@ export function ThemeEditor({
         {selectedElement ? (
           <>
             <div className="inspector-header">
-              <h3>{selectedElement.type === 'line' ? '线段属性' : '矩形属性'}</h3>
+              <h3>
+                {selectedElement.type === 'line'
+                  ? '线段属性'
+                  : selectedElement.binding === 'slide.body' && selectedElement.componentIds.length > 0
+                    ? '正文组件属性'
+                    : '矩形属性'}
+              </h3>
               <div className="inspector-actions">
                 <button
                   type="button"
@@ -1370,9 +1465,47 @@ export function ThemeEditor({
                     ariaLabel="内容绑定"
                     value={selectedElement.binding}
                     options={bindingOptions}
-                    onValueChange={(binding) => updateElement(selectedElement.id, { binding })}
+                    onValueChange={(binding) => updateElement(selectedElement.id, {
+                      binding,
+                      ...(binding === 'slide.body' ? {} : { componentIds: [] }),
+                    })}
                   />
                 </label>
+                {selectedElement.binding === 'slide.body' && (
+                  <div className="inspector-component-references">
+                    <div className="inspector-section-title">应用的组件</div>
+                    {selectedElement.componentIds.map((id) => {
+                      const component = components.find((item) => item.id === id)
+                      const label = component
+                        ? `${component.type === 'list' ? '列表' : '表格'} · ${component.name}`
+                        : `缺失组件 · ${id}`
+                      return (
+                        <div className="inspector-component-row" key={id}>
+                          <span>{label}</span>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            aria-label={`移除${label}`}
+                            title={`移除${label}`}
+                            onClick={() => updateElement(selectedElement.id, {
+                              componentIds: selectedElement.componentIds.filter((componentId) => componentId !== id),
+                            })}
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                    {selectedElement.componentIds.length === 0 && (
+                      <p className="inspector-component-empty">从画布上方的添加菜单选择列表或表格模板。</p>
+                    )}
+                    {selectedElement.componentIds.length > 0 && (
+                      <p className="inspector-component-empty">
+                        列表/表格的文字颜色由组件模板控制；请在“组件”工作区调整。此处颜色控制其他正文内容。
+                      </p>
+                    )}
+                  </div>
+                )}
                 {selectedElement.binding === 'literal' && (
                   <label className="inspector-field">
                     <span>固定文字</span>

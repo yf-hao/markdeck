@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createDefaultReusableComponent,
   reusableComponentSchema,
+  updateListComponentItemStyle,
 } from './reusableComponent'
 
 describe('reusable component schema', () => {
@@ -13,6 +14,7 @@ describe('reusable component schema', () => {
         marker: 'disc',
         markerOverlay: 'none',
         markerColor: '#2874e8',
+        backgroundColor: 'transparent',
         fontSize: 18,
         markerSize: 8,
         markerSpacing: 8,
@@ -21,6 +23,23 @@ describe('reusable component schema', () => {
         itemSpacing: 12,
       },
       alternateItemStyles: [],
+    })
+  })
+
+  it('updates inherited list text color without replacing the alternate background', () => {
+    const component = createDefaultReusableComponent('list', 'alternating-list', '交替列表')
+    if (component.type !== 'list') throw new Error('Expected a list component.')
+    component.alternateItemStyles = [{
+      ...component.itemStyle,
+      backgroundColor: '#f4f7fb',
+    }]
+
+    const updated = updateListComponentItemStyle(component, { textColor: '#123456' })
+
+    expect(updated.itemStyle.textColor).toBe('#123456')
+    expect(updated.alternateItemStyles[0]).toMatchObject({
+      textColor: '#123456',
+      backgroundColor: '#f4f7fb',
     })
   })
 
@@ -39,6 +58,10 @@ describe('reusable component schema', () => {
 
   it('accepts a table with one or two alternating body row styles', () => {
     const oneRowStyle = createDefaultReusableComponent('table', 'simple-table', '简洁表格')
+    if (oneRowStyle.type !== 'table') throw new Error('Expected a table component.')
+    expect(oneRowStyle.headerStyle.backgroundColor).toBe('transparent')
+    expect(oneRowStyle.bodyRowStyles[0].backgroundColor).toBe('transparent')
+
     const alternating = reusableComponentSchema.parse({
       ...oneRowStyle,
       bodyRowStyles: [{ backgroundColor: '#ffffff' }, { backgroundColor: '#f4f7fb' }],
@@ -46,6 +69,24 @@ describe('reusable component schema', () => {
 
     expect(alternating.type).toBe('table')
     if (alternating.type === 'table') expect(alternating.bodyRowStyles).toHaveLength(2)
+  })
+
+  it('accepts transparent component backgrounds and preserves configured colors', () => {
+    const list = createDefaultReusableComponent('list', 'transparent-list', '透明列表')
+    if (list.type !== 'list') throw new Error('Expected a list component.')
+
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...list.itemStyle, backgroundColor: 'transparent' },
+    }).success).toBe(true)
+    expect(reusableComponentSchema.parse({
+      ...list,
+      itemStyle: { ...list.itemStyle, backgroundColor: '#ffffff' },
+    })).toMatchObject({ itemStyle: { backgroundColor: '#ffffff' } })
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...list.itemStyle, backgroundColor: 'invalid' },
+    }).success).toBe(false)
   })
 
   it('accepts supported custom image data and rejects custom markers without image data', () => {
@@ -143,7 +184,7 @@ describe('reusable component schema', () => {
     expect(reusableComponentSchema.safeParse({ ...table, id: '../outside' }).success).toBe(false)
     expect(reusableComponentSchema.safeParse({
       ...table,
-      headerStyle: { ...table.headerStyle, backgroundColor: 'transparent' },
+      headerStyle: { ...table.headerStyle, backgroundColor: 'invalid' },
     }).success).toBe(false)
     expect(reusableComponentSchema.safeParse({
       ...table,

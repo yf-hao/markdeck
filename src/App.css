@@ -1349,6 +1349,22 @@ button {
 .layout-add-element-menu {
   right: auto;
   left: 0;
+  max-height: min(360px, 70vh);
+  overflow-y: auto;
+}
+
+.layout-menu-section-label {
+  padding: 7px 8px 3px;
+  border-top: 1px solid var(--line);
+  color: var(--text-muted);
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.layout-menu-empty {
+  padding: 7px 8px;
+  color: var(--text-muted);
+  font-size: 10px;
 }
 
 .layout-more-menu button {
@@ -1368,6 +1384,12 @@ button {
 
 .layout-more-menu button:hover {
   background: var(--surface-soft);
+}
+
+.layout-add-element-menu button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .layout-more-menu .danger {
@@ -1798,6 +1820,37 @@ button {
   font-weight: 650;
 }
 
+.inspector-component-references {
+  display: grid;
+  gap: 5px;
+}
+
+.inspector-component-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 4px 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 10px;
+}
+
+.inspector-component-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inspector-component-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .inspector-number-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2031,7 +2084,7 @@ button {
 
 .layout-element-html .toc-list button {
   border: 0;
-  color: var(--slide-accent);
+  color: inherit;
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -2087,8 +2140,7 @@ button {
   background: var(--slide-surface);
 }
 
-.layout-element-html a,
-.layout-element-html .toc-list button {
+.layout-element-html a {
   color: var(--slide-accent);
 }
 
@@ -2737,6 +2789,15 @@ button {
   border-radius: 4px;
 }
 
+.component-color-swatch.is-transparent {
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, #d9dee8 25%, transparent 25%, transparent 75%, #d9dee8 75%),
+    linear-gradient(45deg, #d9dee8 25%, transparent 25%, transparent 75%, #d9dee8 75%);
+  background-position: 0 0, 4px 4px;
+  background-size: 8px 8px;
+}
+
 .component-color-field input[type="color"] {
   position: absolute;
   inset: 0;
@@ -2746,6 +2807,20 @@ button {
   padding: 0;
   border: 0;
   opacity: 0;
+  cursor: pointer;
+}
+
+.component-color-transparent-toggle {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--text-muted);
+  background: var(--surface);
+  font: inherit;
+  font-size: 9px;
   cursor: pointer;
 }
 

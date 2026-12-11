@@ -1,6 +1,8 @@
 import { z } from 'zod'
 
 const hexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, '颜色必须是 6 位十六进制颜色。')
+const componentBackgroundColorSchema = z.union([hexColorSchema, z.literal('transparent')])
+  .default('transparent')
 const markerImageDataUrlSchema = z
   .string()
   .max(7_000_000)
@@ -22,7 +24,7 @@ export const listItemStyleSchema = z.object({
   markerOverlay: z.enum(['none', 'decimal', 'lower-alpha']).default('none'),
   markerColor: hexColorSchema.default('#2874e8'),
   textColor: hexColorSchema.default('#1a2437'),
-  backgroundColor: hexColorSchema.default('#ffffff'),
+  backgroundColor: componentBackgroundColorSchema,
   borderColor: hexColorSchema.default('#ccd4df'),
   borderWidth: z.number().min(0).max(4).default(0),
   fontSize: z.number().min(8).max(96).default(18),
@@ -51,7 +53,7 @@ export const listItemStyleSchema = z.object({
 })
 
 export const tableRowStyleSchema = z.object({
-  backgroundColor: hexColorSchema.default('#ffffff'),
+  backgroundColor: componentBackgroundColorSchema,
   textColor: hexColorSchema.default('#1a2437'),
   borderColor: hexColorSchema.default('#ccd4df'),
   fontSize: z.number().min(8).max(96).default(16),
@@ -76,7 +78,7 @@ const listComponentSchema = z.object({
 const tableComponentSchema = z.object({
   ...componentBaseSchema,
   type: z.literal('table'),
-  headerStyle: tableRowStyleSchema.prefault({ fontWeight: 'bold', backgroundColor: '#f4f7fb' }),
+  headerStyle: tableRowStyleSchema.prefault({ fontWeight: 'bold' }),
   bodyRowStyles: z.union([
     z.tuple([tableRowStyleSchema]),
     z.tuple([tableRowStyleSchema, tableRowStyleSchema]),
@@ -101,4 +103,19 @@ export function createDefaultReusableComponent(
   name: string,
 ): ReusableComponent {
   return reusableComponentSchema.parse({ type, id, name })
+}
+
+export function updateListComponentItemStyle(
+  component: ListComponent,
+  update: Partial<ListItemStyle>,
+): ListComponent {
+  const itemStyle = { ...component.itemStyle, ...update }
+  return {
+    ...component,
+    itemStyle,
+    alternateItemStyles: component.alternateItemStyles.map((style) => ({
+      ...itemStyle,
+      backgroundColor: style.backgroundColor,
+    })),
+  }
 }

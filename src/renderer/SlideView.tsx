@@ -7,15 +7,18 @@ import {
   type ThemeElement,
   type ThemeLayout,
 } from '../project/domain/theme'
+import type { ReusableComponent } from '../project/domain/reusableComponent'
 import { getLineEndpoints, getLineGeometryAfterEndpointDrag } from '../project/domain/lineGeometry'
 import { getBackgroundImageStyle } from './backgroundImageStyle'
 import { getMarqueeSelection, type MarqueeBounds } from './marqueeSelection'
+import { renderComponentStyles } from './components/componentRenderer'
 
 interface SlideViewProps {
   slide: Slide
   presentation: Presentation
   theme?: PresentationTheme
   assets?: Record<string, string>
+  components?: ReusableComponent[]
   onNavigate?: (slideId: string) => void
   selectedElementId?: string
   selectedElementIds?: Set<string>
@@ -190,6 +193,11 @@ function getElementStyle(element: ThemeElement, backgroundImage?: string, theme?
     }
   }
 
+  const componentHostBackgroundOpacity = element.binding === 'slide.body'
+    && element.componentIds.length > 0
+    ? element.backgroundOpacity ?? 0
+    : element.backgroundOpacity
+
   return {
     position: 'absolute',
     left: `${element.x}%`,
@@ -201,7 +209,7 @@ function getElementStyle(element: ThemeElement, backgroundImage?: string, theme?
     alignItems: 'flex-start',
     overflow: 'hidden',
     padding: '0 1.2%',
-    backgroundColor: colorWithOpacity(element.backgroundColor, element.backgroundOpacity),
+    backgroundColor: colorWithOpacity(element.backgroundColor, componentHostBackgroundOpacity),
     border: `1px solid ${colorWithOpacity(element.borderColor, element.borderOpacity)}`,
     backgroundImage: backgroundImage ? `url("${backgroundImage}")` : undefined,
     ...getBackgroundImageStyle(element),
@@ -223,6 +231,7 @@ export function SlideView({
   presentation,
   theme = defaultTheme,
   assets = {},
+  components = [],
   onNavigate,
   selectedElementId,
   selectedElementIds,
@@ -247,6 +256,17 @@ export function SlideView({
     containerType: 'size',
   } as CSSProperties
   const layout = getSlideLayout(slide, theme)
+  const componentMap = new Map(components.map((component) => [component.id, component]))
+  const componentStyles = layout.elements.flatMap((element) => {
+    if (element.type !== 'shape' || element.binding !== 'slide.body' || element.componentIds.length === 0) {
+      return []
+    }
+    const selector = `.layout-element[data-element-id="${element.id}"] .layout-element-content`
+    return element.componentIds.flatMap((id) => {
+      const component = componentMap.get(id)
+      return component ? [renderComponentStyles(component, selector)] : []
+    })
+  }).join('\n')
 
   const getCanvasPoint = (clientX: number, clientY: number, bounds: DOMRect) => ({
     x: Math.max(0, Math.min(100, ((clientX - bounds.left) / bounds.width) * 100)),
@@ -655,6 +675,7 @@ export function SlideView({
       onPointerUpCapture={(event) => finishMarquee(event)}
       onPointerCancelCapture={(event) => finishMarquee(event, true)}
     >
+      {componentStyles && <style>{componentStyles}</style>}
       {layout.elements.map(renderElement)}
       {marquee && (
         <div

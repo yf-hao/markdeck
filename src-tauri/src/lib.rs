@@ -56,6 +56,7 @@ struct ProjectSnapshot {
 struct ProjectThemeEntry {
     path: String,
     name: String,
+    content: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -297,6 +298,7 @@ fn read_project_themes(root: &Path) -> Result<Vec<ProjectThemeEntry>, String> {
         themes.push(ProjectThemeEntry {
             path,
             name: name.to_string(),
+            content: theme_text,
         });
     }
     themes.sort_by(|first, second| first.name.cmp(&second.name));
@@ -862,6 +864,46 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                     "line" => true,
                     _ => return Err("布局组件类型不受支持。".to_string()),
                 };
+                let binding = if is_line {
+                    None
+                } else {
+                    let binding = element_field("binding")
+                        .and_then(serde_yaml::Value::as_str)
+                        .ok_or_else(|| "布局组件内容绑定无效。".to_string())?;
+                    if !bindings.contains(&binding) {
+                        return Err("布局组件内容绑定不受支持。".to_string());
+                    }
+                    Some(binding)
+                };
+                if let Some(value) = element_field("componentIds") {
+                    let component_ids = value
+                        .as_sequence()
+                        .ok_or_else(|| "布局组件引用必须是数组。".to_string())?;
+                    if component_ids.len() > 20 {
+                        return Err("正文区域最多引用 20 个可复用组件。".to_string());
+                    }
+                    let mut unique_component_ids = Vec::new();
+                    for component_id in component_ids {
+                        let component_id = component_id
+                            .as_str()
+                            .ok_or_else(|| "可复用组件 ID 无效。".to_string())?;
+                        if component_id.is_empty()
+                            || component_id.len() > 80
+                            || !component_id.chars().all(|character| {
+                                character.is_ascii_alphanumeric() || matches!(character, '_' | '-')
+                            })
+                        {
+                            return Err("可复用组件 ID 无效。".to_string());
+                        }
+                        if unique_component_ids.contains(&component_id) {
+                            return Err("正文区域不能重复引用同一可复用组件。".to_string());
+                        }
+                        unique_component_ids.push(component_id);
+                    }
+                    if !component_ids.is_empty() && binding != Some("slide.body") {
+                        return Err("可复用组件只能应用于正文内容区域。".to_string());
+                    }
+                }
                 if element_field("locked").is_some_and(|value| value.as_bool().is_none()) {
                     return Err("布局组件锁定状态无效。".to_string());
                 }
@@ -898,14 +940,6 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                             return Err("同一布局中的组件 ID 不能重复。".to_string());
                         }
                         element_ids.push(value);
-                    }
-                }
-                if !is_line {
-                    let binding = element_field("binding")
-                        .and_then(serde_yaml::Value::as_str)
-                        .ok_or_else(|| "布局组件内容绑定无效。".to_string())?;
-                    if !bindings.contains(&binding) {
-                        return Err("布局组件内容绑定不受支持。".to_string());
                     }
                 }
                 for key in ["x", "y", "width", "height"] {
@@ -1336,6 +1370,7 @@ mod tests {
         assert!(snapshot.content.contains("# 新建演示文稿"));
         assert!(parent.path().join("课程演示/exports").is_dir());
         assert!(parent.path().join("课程演示/components").is_dir());
+        assert!(snapshot.themes[0].content.contains("name: classroom"));
     }
 
     #[test]
@@ -1409,6 +1444,53 @@ layoutDefaults:
             .is_err()
         );
         assert!(validate_theme_yaml(&theme.replace("locked: true", "locked: invalid")).is_err());
+    }
+
+    #[test]
+    fn validates_reusable_component_references_on_body_elements() {
+        let theme = r##"schemaVersion: 1
+name: component-test
+colors:
+  background: "#ffffff"
+  foreground: "#1a2437"
+  accent: "#2563c9"
+  surface: "#f4f7fb"
+  muted: "#667085"
+  border: "#ccd4df"
+  codeBackground: "#f3f5f8"
+typography:
+  headingFont: Arial
+  bodyFont: Arial
+layouts:
+  content:
+    id: content
+    name: 正文
+    pageType: content
+    elements:
+      - id: body
+        name: 正文内容
+        x: 7
+        y: 25
+        width: 86
+        height: 68
+        type: shape
+        binding: slide.body
+        componentIds:
+          - list-template
+          - table-template
+        backgroundColor: "#ffffff"
+        color: "#1a2437"
+        fontSize: 21
+        align: left
+        fontWeight: normal
+"##;
+
+        validate_theme_yaml(theme).unwrap_or_else(|error| panic!("{error}"));
+        assert!(validate_theme_yaml(&theme.replace("list-template", "invalid/id")).is_err());
+        assert!(validate_theme_yaml(&theme.replace("table-template", "list-template")).is_err());
+        assert!(
+            validate_theme_yaml(&theme.replace("binding: slide.body", "binding: literal")).is_err()
+        );
     }
 
     #[test]

@@ -17,6 +17,7 @@ export function TableStyleEditor({ component, onChange }: TableStyleEditorProps)
         <ComponentColorField
           label="表头底色"
           value={component.headerStyle.backgroundColor}
+          allowTransparent
           onChange={(backgroundColor) => onChange({
             ...component,
             headerStyle: { ...component.headerStyle, backgroundColor },
@@ -39,6 +40,7 @@ export function TableStyleEditor({ component, onChange }: TableStyleEditorProps)
         <ComponentColorField
           label="正文底色"
           value={firstBodyStyle.backgroundColor}
+          allowTransparent
           onChange={(backgroundColor) => onChange({
             ...component,
             bodyRowStyles: component.bodyRowStyles.length === 2
@@ -79,6 +81,7 @@ export function TableStyleEditor({ component, onChange }: TableStyleEditorProps)
           <ComponentColorField
             label="偶数行底色"
             value={secondBodyStyle.backgroundColor}
+            allowTransparent
             onChange={(backgroundColor) => onChange({
               ...component,
               bodyRowStyles: [

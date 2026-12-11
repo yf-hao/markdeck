@@ -2,6 +2,7 @@ import JSZip from 'jszip'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Presentation } from '../core/model'
 import { defaultTheme, getThemeCss, type PresentationTheme } from '../project/domain/theme'
+import type { ReusableComponent } from '../project/domain/reusableComponent'
 import { SlideView } from '../renderer/SlideView'
 
 export interface ExportAssets {
@@ -31,7 +32,7 @@ body{min-height:100vh;display:flex;flex-direction:column}
 .slide h1,.slide h2,.slide h3{line-height:1.2;font-family:var(--slide-heading-font,var(--slide-body-font))}
 .slide pre{max-height:48%;overflow:auto;padding:1em;background:var(--slide-code-background,#f3f4f6);border-radius:10px;font-size:.72em}
 .slide code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.slide table{border-collapse:collapse}.slide th,.slide td{padding:.35em .6em;border:1px solid var(--slide-border,#ccd4df)}.slide th,.slide blockquote{background:var(--slide-surface,#f4f7fb)}.slide a,.toc-list button{color:var(--slide-accent,#2563c9)}.slide blockquote{margin-left:0;padding:.5em .9em;border-left:4px solid var(--slide-accent,#2563c9);color:var(--slide-muted,#667085)}
+.slide table{border-collapse:collapse}.slide th,.slide td{padding:.35em .6em;border:1px solid var(--slide-border,#ccd4df)}.slide th,.slide blockquote{background:var(--slide-surface,#f4f7fb)}.slide a{color:var(--slide-accent,#2563c9)}.slide blockquote{margin-left:0;padding:.5em .9em;border-left:4px solid var(--slide-accent,#2563c9);color:var(--slide-muted,#667085)}
 .layout-two-column>div{column-count:2;column-gap:5%}
 .layout-two-column h1,.layout-two-column h2,.layout-two-column h3,.layout-two-column pre,.layout-two-column table{break-inside:avoid}
 .layout-focus{align-items:center;justify-items:center;text-align:center;font-size:clamp(18px,2.2vw,30px)}
@@ -39,7 +40,7 @@ body{min-height:100vh;display:flex;flex-direction:column}
 .layout-focus>div{width:82%}
 .toc-list{line-height:1.8}
 .toc-list li{margin-left:calc(var(--depth,1)*18px)}
-.toc-list button{border:0;background:none;color:var(--slide-accent);text-align:left;font:inherit;cursor:pointer}
+.toc-list button{border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}
 .player-controls{height:64px;display:flex;align-items:center;justify-content:center;gap:16px}
 .player-controls button:disabled{opacity:.45;cursor:default}
 .toc-level-1{margin-left:0}.toc-level-2{margin-left:1.4em}.toc-level-3{margin-left:2.8em}.toc-level-4{margin-left:4.2em}
@@ -78,6 +79,7 @@ export function buildExportHtml(
   assets: ExportAssets,
   theme: PresentationTheme = defaultTheme,
   projectAssets: Record<string, string> = {},
+  components: ReusableComponent[] = [],
 ): string {
   const fontFaceCss = `
 @font-face {
@@ -99,7 +101,13 @@ export function buildExportHtml(
   const css = `${fontFaceCss}\n${playerCss}\n${getThemeCss(theme)}\n${embedKatexFonts(assets.katexCss, assets.fonts)}\n${assets.highlightCss}`
   const slides = presentation.slides
     .map((slide) => renderToStaticMarkup(
-      <SlideView slide={slide} presentation={presentation} theme={theme} assets={projectAssets} />,
+      <SlideView
+        slide={slide}
+        presentation={presentation}
+        theme={theme}
+        assets={projectAssets}
+        components={components}
+      />,
     ))
     .join('\n')
   const title = escapeHtml(presentation.metadata.title)
@@ -180,9 +188,10 @@ export async function buildPresentationArchive(
   assets: ExportAssets,
   theme: PresentationTheme = defaultTheme,
   projectAssets: Record<string, string> = {},
+  components: ReusableComponent[] = [],
 ): Promise<Blob> {
   const zip = new JSZip()
-  zip.file('index.html', buildExportHtml(presentation, assets, theme, projectAssets))
+  zip.file('index.html', buildExportHtml(presentation, assets, theme, projectAssets, components))
   
   // 添加字体文件到 fonts 目录
   const fontFiles = ['msyh.ttc', 'noto-sans-regular.ttf', 'noto-sans-bold.ttf']
@@ -201,13 +210,14 @@ export async function downloadPresentation(
   presentation: Presentation,
   theme: PresentationTheme = defaultTheme,
   projectAssets: Record<string, string> = {},
+  components: ReusableComponent[] = [],
 ): Promise<void> {
   const response = await fetch(`${import.meta.env.BASE_URL}generated/export-assets.json`)
   if (!response.ok) {
     throw new Error(`无法加载离线导出资源（${response.status}）。请重新启动开发服务或构建应用。`)
   }
   const assets = (await response.json()) as ExportAssets
-  const archive = await buildPresentationArchive(presentation, assets, theme, projectAssets)
+  const archive = await buildPresentationArchive(presentation, assets, theme, projectAssets, components)
   const url = URL.createObjectURL(archive)
   const anchor = document.createElement('a')
   anchor.href = url

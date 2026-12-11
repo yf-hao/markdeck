@@ -212,7 +212,7 @@ function App() {
             ...current,
             theme: serializedTheme,
             themes: current.themes.map((entry) => entry.path === current.manifest.defaultTheme
-              ? { ...entry, name: savedThemeValue.name }
+              ? { ...entry, name: savedThemeValue.name, content: serializedTheme }
               : entry),
           }
           : current)
@@ -298,10 +298,19 @@ function App() {
 
   const removeComponent = async (id: string): Promise<void> => {
     const referencePattern = new RegExp(`:::component\\{[^}]*\\bid\\s*=\\s*(?:"${id}"|'${id}')[^}]*\\}`)
+    const themeReferencesComponent = (source: string): boolean => (
+      Object.values(parseTheme(source).layouts).some((layout) => layout.elements.some(
+        (element) => element.type === 'shape' && element.componentIds.includes(id),
+      ))
+    )
     await deleteReusableComponent(
       componentRepository,
       id,
-      async () => referencePattern.test(markdownText),
+      async () => referencePattern.test(markdownText)
+        || themeReferencesComponent(serializeTheme(theme))
+        || (project?.themes ?? []).some((entry) => (
+          entry.content ? themeReferencesComponent(entry.content) : false
+        )),
     )
     const remaining = await listReusableComponents(componentRepository)
     setComponents(remaining)
@@ -411,7 +420,7 @@ function App() {
     setDiagnostic('')
     try {
       const { downloadPresentation } = await import('./exporter/exportHtml')
-      await downloadPresentation(presentation, theme, project?.assets ?? {})
+      await downloadPresentation(presentation, theme, project?.assets ?? {}, components)
       setDiagnostic('已导出 MarkDeck 演示包。')
     } catch (error) {
       setDiagnostic(error instanceof Error ? error.message : 'HTML 导出失败。')
@@ -457,6 +466,7 @@ function App() {
           presentation={presentation}
           theme={theme}
           assets={project?.assets}
+          components={components}
           onNavigate={navigateTo}
         />
       </main>
@@ -690,6 +700,7 @@ function App() {
             isDirty={project !== null && isDirty}
             canSave={project !== null}
             assets={project?.assets ?? {}}
+            components={components}
             themes={project?.themes ?? []}
             activeThemePath={project?.manifest.defaultTheme}
             presentation={presentation}
@@ -751,6 +762,7 @@ function App() {
                 presentation={presentation}
                 theme={theme}
                 assets={project?.assets}
+                components={components}
                 onNavigate={navigateTo}
               />
             ) : (

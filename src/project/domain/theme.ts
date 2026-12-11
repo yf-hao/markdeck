@@ -52,6 +52,7 @@ const shapeElementSchema = z.object({
   fontFamily: fontFamilySchema.optional(),
   align: z.enum(['left', 'center', 'right', 'justify']).default('left'),
   fontWeight: z.enum(['normal', 'medium', 'bold']).default('normal'),
+  componentIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,80}$/)).max(20).default([]),
   zIndex: z.number().int().default(0),
 }).superRefine((element, context) => {
   if (element.x + element.width > 100) {
@@ -59,6 +60,20 @@ const shapeElementSchema = z.object({
   }
   if (element.y + element.height > 100) {
     context.addIssue({ code: 'custom', path: ['height'], message: '矩形不能超出画布下边界。' })
+  }
+  if (element.componentIds.length > 0 && element.binding !== 'slide.body') {
+    context.addIssue({
+      code: 'custom',
+      path: ['componentIds'],
+      message: '可复用组件只能应用于正文内容区域。',
+    })
+  }
+  if (new Set(element.componentIds).size !== element.componentIds.length) {
+    context.addIssue({
+      code: 'custom',
+      path: ['componentIds'],
+      message: '同一正文区域不能重复引用组件。',
+    })
   }
 })
 

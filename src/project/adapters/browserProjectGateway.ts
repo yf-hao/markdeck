@@ -184,8 +184,9 @@ async function loadProjectThemes(root: BrowserDirectoryHandle): Promise<ProjectT
   for await (const entry of directory.values()) {
     if (entry.kind !== 'file' || !entry.name.toLowerCase().endsWith('.yaml')) continue
     const path = `themes/${entry.name}`
-    const theme = parseTheme(await readProjectText(root, path))
-    themes.push({ path, name: theme.name })
+    const content = await readProjectText(root, path)
+    const theme = parseTheme(content)
+    themes.push({ path, name: theme.name, content })
   }
   return themes.sort((first, second) => first.name.localeCompare(second.name, 'zh-CN'))
 }

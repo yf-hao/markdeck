@@ -66,4 +66,31 @@ describe('renderListComponent', () => {
 
     expect(renderListComponent(component, '.slide .component')).toContain('font-size:19px;line-height:19px')
   })
+
+  it('keeps link text inside list items in the configured component color', () => {
+    const component = createDefaultReusableComponent('list', 'colored-links', '链接列表')
+    if (component.type !== 'list') throw new Error('Expected a list component.')
+    component.itemStyle.textColor = '#000000'
+    component.alternateItemStyles = [{
+      ...component.itemStyle,
+      textColor: '#123456',
+      backgroundColor: '#f4f7fb',
+    }]
+
+    const styles = renderListComponent(component, '.slide .component')
+
+    expect(styles).toContain('.slide .component>ul>li a,.slide .component>ol>li a{color:#000000}')
+    expect(styles).toContain('.slide .component>ul>li:nth-child(even) a,.slide .component>ol>li:nth-child(even) a{color:#123456}')
+  })
+
+  it('reserves enough list indentation to keep large or shifted markers inside the content area', () => {
+    const component = createDefaultReusableComponent('list', 'wide-marker', '大符号列表')
+    if (component.type !== 'list') throw new Error('Expected a list component.')
+    component.itemStyle.indent = 4
+    component.itemStyle.markerSize = 24
+    component.itemStyle.markerSpacing = 12
+    component.itemStyle.markerOffsetX = -4
+
+    expect(renderListComponent(component, '.slide .component')).toContain('padding-left:40px')
+  })
 })

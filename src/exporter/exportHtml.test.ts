@@ -38,6 +38,7 @@ describe('buildExportHtml', () => {
     expect(html).toContain('html:fullscreen .player-controls{display:none}')
     expect(html).toContain("event.code === 'Space'")
     expect(html).toContain('class="presentation-slide slide layout-canvas layout-content layout-single"')
+    expect(html).toContain('.toc-list button{border:0;background:none;color:inherit')
 
     const customizedHtml = buildExportHtml(presentation, assets, {
       ...defaultTheme,
@@ -113,5 +114,41 @@ describe('buildExportHtml', () => {
 
     expect(html).toContain('Repeated style')
     expect(html).toContain('.reusable-component-instance-0>ul>li')
+  })
+
+  it('exports theme-applied reusable component styles for body regions', async () => {
+    const assetFile = new URL('../../public/generated/export-assets.json', import.meta.url)
+    const assets = JSON.parse(await readFile(assetFile, 'utf8'))
+    const component = createDefaultReusableComponent('table', 'theme-table', '主题表格')
+    const bodyElement = defaultTheme.layouts.content.elements.find(
+      (element) => element.type === 'shape' && element.binding === 'slide.body',
+    )
+    if (!bodyElement || bodyElement.type !== 'shape') throw new Error('Expected a body region.')
+    const theme = {
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        content: {
+          ...defaultTheme.layouts.content,
+          elements: [{ ...bodyElement, componentIds: [component.id] }],
+        },
+      },
+    }
+    const presentation: Presentation = {
+      metadata: { title: '主题组件导出', theme: 'classroom' },
+      outline: [],
+      slides: [{
+        id: 'content-slide',
+        type: 'content',
+        title: '主题组件导出',
+        layout: 'content',
+        html: '<table><thead><tr><th>表头</th></tr></thead><tbody><tr><td>单元格</td></tr></tbody></table>',
+      }],
+    }
+
+    const html = buildExportHtml(presentation, assets, theme, {}, [component])
+
+    expect(html).toContain('.layout-element[data-element-id="content-body"] .layout-element-content>table')
+    expect(html).toContain('单元格')
   })
 })

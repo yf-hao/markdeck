@@ -1,4 +1,8 @@
-import type { ListComponent, ListItemStyle } from '../domain/reusableComponent'
+import {
+  updateListComponentItemStyle,
+  type ListComponent,
+  type ListItemStyle,
+} from '../domain/reusableComponent'
 import { ComponentColorField } from './ComponentColorField'
 import { ComponentNumberField } from './ComponentNumberField'
 import { ComponentRangeField } from './ComponentRangeField'
@@ -21,30 +25,7 @@ function updateItemStyle(
   onChange: (component: ListComponent) => void,
   update: Partial<ListItemStyle>,
 ) {
-  const itemStyle = { ...component.itemStyle, ...update }
-  onChange({
-    ...component,
-    itemStyle,
-    alternateItemStyles: update.marker === undefined &&
-      update.markerOverlay === undefined &&
-      update.markerColor === undefined &&
-      update.markerSpacing === undefined &&
-      update.markerSize === undefined &&
-      update.markerOffsetX === undefined &&
-      update.markerOffsetY === undefined
-      ? component.alternateItemStyles
-      : component.alternateItemStyles.map((style) => ({
-        ...style,
-        marker: itemStyle.marker,
-        markerImageDataUrl: itemStyle.markerImageDataUrl,
-        markerOverlay: itemStyle.markerOverlay,
-        markerColor: itemStyle.markerColor,
-        markerSize: itemStyle.markerSize,
-        markerSpacing: itemStyle.markerSpacing,
-        markerOffsetX: itemStyle.markerOffsetX,
-        markerOffsetY: itemStyle.markerOffsetY,
-      })),
-  })
+  onChange(updateListComponentItemStyle(component, update))
 }
 
 export function ListStyleEditor({ component, onChange }: ListStyleEditorProps) {
@@ -61,6 +42,15 @@ export function ListStyleEditor({ component, onChange }: ListStyleEditorProps) {
           label="文字颜色"
           value={component.itemStyle.textColor}
           onChange={(textColor) => updateItemStyle(component, onChange, { textColor })}
+        />
+      </label>
+      <label className="component-style-row">
+        <span>项目背景</span>
+        <ComponentColorField
+          label="项目背景"
+          value={component.itemStyle.backgroundColor}
+          allowTransparent
+          onChange={(backgroundColor) => updateItemStyle(component, onChange, { backgroundColor })}
         />
       </label>
       <ComponentNumberField
@@ -180,6 +170,7 @@ export function ListStyleEditor({ component, onChange }: ListStyleEditorProps) {
           <ComponentColorField
             label="偶数项底色"
             value={alternateStyle.backgroundColor}
+            allowTransparent
             onChange={(backgroundColor) => onChange({
               ...component,
               alternateItemStyles: [{ ...alternateStyle, backgroundColor }],

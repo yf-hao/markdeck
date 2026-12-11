@@ -80,6 +80,6 @@ export async function deleteReusableComponent(
   isReferenced: (componentId: string) => Promise<boolean> = async () => false,
 ): Promise<void> {
   if (!await repository.get(id)) throw new Error('要删除的组件不存在。')
-  if (await isReferenced(id)) throw new Error('此组件仍被 Markdown 内容引用，请先移除引用后再删除。')
+  if (await isReferenced(id)) throw new Error('此组件仍被 Markdown 内容或主题布局引用，请先移除引用后再删除。')
   await repository.delete(id)
 }

@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Presentation } from '../core/model'
 import { defaultTheme, themeSchema } from '../project/domain/theme'
+import { createDefaultReusableComponent } from '../project/domain/reusableComponent'
 import { getMarqueeSelection } from './marqueeSelection'
 import { SlideView } from './SlideView'
 
@@ -160,6 +161,68 @@ describe('SlideView', () => {
     )
 
     expect(markup).toContain('x1="100" y1="0" x2="0" y2="100"')
+  })
+
+  it('applies referenced reusable styles to the body region', () => {
+    const component = createDefaultReusableComponent('list', 'lesson-list', '课程列表')
+    const bodyElement = defaultTheme.layouts.content.elements.find(
+      (element) => element.type === 'shape' && element.binding === 'slide.body',
+    )
+    if (!bodyElement || bodyElement.type !== 'shape') throw new Error('Expected a body region.')
+    const theme = themeSchema.parse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        content: {
+          ...defaultTheme.layouts.content,
+          elements: [{ ...bodyElement, componentIds: [component.id] }],
+        },
+      },
+    })
+    const presentation: Presentation = {
+      metadata: { title: 'Test', theme: 'classroom' },
+      slides: [{
+        id: 'slide-1',
+        type: 'content',
+        title: 'Test',
+        layout: 'content',
+        html: '<ul><li>列表内容</li></ul>',
+      }],
+      outline: [],
+    }
+
+    const markup = renderToStaticMarkup(
+      <SlideView
+        slide={presentation.slides[0]}
+        presentation={presentation}
+        theme={theme}
+        components={[component]}
+      />,
+    )
+
+    expect(markup).toContain('.layout-element[data-element-id="content-body"] .layout-element-content>ul')
+    expect(markup).toContain('background-color:rgba(255, 255, 255, 0)')
+    expect(markup).toContain('列表内容')
+
+    const customizedTheme = themeSchema.parse({
+      ...theme,
+      layouts: {
+        ...theme.layouts,
+        content: {
+          ...theme.layouts.content,
+          elements: [{ ...bodyElement, componentIds: [component.id], backgroundOpacity: 75 }],
+        },
+      },
+    })
+    const customizedMarkup = renderToStaticMarkup(
+      <SlideView
+        slide={presentation.slides[0]}
+        presentation={presentation}
+        theme={customizedTheme}
+        components={[component]}
+      />,
+    )
+    expect(customizedMarkup).toContain('background-color:rgba(255, 255, 255, 0.75)')
   })
 
   it('does not expose selection handles for a locked line', () => {

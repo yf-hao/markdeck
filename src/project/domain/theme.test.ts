@@ -27,6 +27,59 @@ describe('presentation theme', () => {
     expect(themeSchema.parse(themeWithoutBorderColor).layouts.cover.elements[0]?.borderColor).toBe('#ffffff')
   })
 
+  it('stores reusable component references on body regions and defaults old elements to none', () => {
+    const bodyElement = defaultTheme.layouts.content.elements.find(
+      (element) => element.type === 'shape' && element.binding === 'slide.body',
+    )
+    expect(bodyElement?.type === 'shape' && bodyElement.componentIds).toEqual([])
+    if (!bodyElement || bodyElement.type !== 'shape') throw new Error('Expected a body region.')
+
+    const theme = {
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        content: {
+          ...defaultTheme.layouts.content,
+          elements: [{ ...bodyElement, componentIds: ['list-template', 'table-template'] }],
+        },
+      },
+    }
+
+    expect(parseTheme(serializeTheme(theme)).layouts.content.elements[0]).toMatchObject({
+      componentIds: ['list-template', 'table-template'],
+    })
+    expect(themeSchema.safeParse({
+      ...theme,
+      layouts: {
+        ...theme.layouts,
+        content: {
+          ...theme.layouts.content,
+          elements: [{ ...bodyElement, componentIds: ['bad/id'] }],
+        },
+      },
+    }).success).toBe(false)
+    expect(themeSchema.safeParse({
+      ...theme,
+      layouts: {
+        ...theme.layouts,
+        content: {
+          ...theme.layouts.content,
+          elements: [{ ...bodyElement, componentIds: ['list-template', 'list-template'] }],
+        },
+      },
+    }).success).toBe(false)
+    expect(themeSchema.safeParse({
+      ...theme,
+      layouts: {
+        ...theme.layouts,
+        content: {
+          ...theme.layouts.content,
+          elements: [{ ...bodyElement, binding: 'literal', componentIds: ['list-template'] }],
+        },
+      },
+    }).success).toBe(false)
+  })
+
   it('accepts horizontal and vertical line geometry but rejects zero-length lines', () => {
     const horizontalLine = {
       id: 'horizontal-line',
