@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { defaultTheme, getContrastRatio, parseTheme, serializeTheme, themeSchema } from './theme'
+import {
+  copyThemeLayout,
+  defaultTheme,
+  getContrastRatio,
+  parseTheme,
+  serializeTheme,
+  themeSchema,
+} from './theme'
 
 describe('presentation theme', () => {
   it('fills defaults when loading a legacy theme file', () => {
@@ -19,12 +26,17 @@ describe('presentation theme', () => {
         ...defaultTheme.layouts,
         cover: {
           ...cover,
-          elements: cover.elements.map(({ borderColor: _borderColor, ...element }) => element),
+          elements: cover.elements.map((element) => {
+            if (element.type !== 'shape') return element
+            const { borderColor: _borderColor, ...shape } = element
+            return shape
+          }),
         },
       },
     }
 
-    expect(themeSchema.parse(themeWithoutBorderColor).layouts.cover.elements[0]?.borderColor).toBe('#ffffff')
+    const parsedElement = themeSchema.parse(themeWithoutBorderColor).layouts.cover.elements[0]
+    expect(parsedElement?.type === 'shape' && parsedElement.borderColor).toBe('#ffffff')
   })
 
   it('stores reusable component references on body regions and defaults old elements to none', () => {
@@ -78,6 +90,45 @@ describe('presentation theme', () => {
         },
       },
     }).success).toBe(false)
+  })
+
+  it('keeps body font size empty so list components can provide their own size', () => {
+    const bodyElement = defaultTheme.layouts.content.elements.find(
+      (element) => element.type === 'shape' && element.binding === 'slide.body',
+    )
+    if (!bodyElement || bodyElement.type !== 'shape') throw new Error('Expected a body region.')
+    const inheritingBodyElement = { ...bodyElement, fontSize: null }
+    const theme = {
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        content: {
+          ...defaultTheme.layouts.content,
+          elements: [inheritingBodyElement],
+        },
+      },
+    }
+
+    const parsedTheme = themeSchema.parse(theme)
+    expect(parsedTheme.layouts.content.elements[0]).toMatchObject({
+      binding: 'slide.body',
+      fontSize: null,
+    })
+    expect(parseTheme(serializeTheme(parsedTheme)).layouts.content.elements[0]).toMatchObject({
+      binding: 'slide.body',
+      fontSize: null,
+    })
+
+    const legacyShape = defaultTheme.layouts.cover.elements.find((element) => element.type === 'shape')
+    if (!legacyShape || legacyShape.type !== 'shape') throw new Error('Expected a cover shape.')
+    const { fontSize: _fontSize, ...legacyShapeWithoutFontSize } = legacyShape
+    expect(themeSchema.parse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        cover: { ...defaultTheme.layouts.cover, elements: [legacyShapeWithoutFontSize] },
+      },
+    }).layouts.cover.elements[0]).toMatchObject({ fontSize: 32 })
   })
 
   it('accepts horizontal and vertical line geometry but rejects zero-length lines', () => {
@@ -153,6 +204,56 @@ describe('presentation theme', () => {
           elements: cover.elements.map((element, index) => index === 1
             ? { ...element, backgroundOpacity: 101 }
             : element),
+        },
+      },
+    }).success).toBe(false)
+  })
+
+  it('validates and round-trips chapter progress bar settings', () => {
+    const chapterProgress = {
+      id: 'chapter-progress',
+      name: '章节进度条',
+      x: 7,
+      y: 92,
+      width: 86,
+      height: 2,
+      type: 'chapterProgress' as const,
+      completedColor: '#b81d2e',
+      completedOpacity: 90,
+      remainingColor: '#a0a0a0',
+      remainingOpacity: 80,
+      showSeparators: true,
+      separatorColor: '#ffffff',
+      separatorOpacity: 100,
+      separatorWidth: 4,
+    }
+    const themeWithProgress = themeSchema.parse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        content: { ...defaultTheme.layouts.content, elements: [chapterProgress] },
+      },
+    })
+
+    expect(parseTheme(serializeTheme(themeWithProgress)).layouts.content.elements[0])
+      .toMatchObject(chapterProgress)
+    expect(themeSchema.safeParse({
+      ...themeWithProgress,
+      layouts: {
+        ...themeWithProgress.layouts,
+        content: {
+          ...themeWithProgress.layouts.content,
+          elements: [{ ...chapterProgress, separatorWidth: 25 }],
+        },
+      },
+    }).success).toBe(false)
+    expect(themeSchema.safeParse({
+      ...themeWithProgress,
+      layouts: {
+        ...themeWithProgress.layouts,
+        content: {
+          ...themeWithProgress.layouts.content,
+          elements: [{ ...chapterProgress, completedColor: 'red' }],
         },
       },
     }).success).toBe(false)
@@ -263,7 +364,45 @@ describe('presentation theme', () => {
     }
 
     expect(parseTheme(serializeTheme(theme)).layouts['content-2']?.elements[0])
-      .toMatchObject({ binding: 'slide.title' })
+      .toMatchObject({ binding: 'slide.heading1' })
+  })
+
+  it('migrates legacy current-page title bindings to the level-one heading binding', () => {
+    const legacyYaml = serializeTheme(defaultTheme)
+      .replace('binding: slide.heading1', 'binding: slide.title')
+
+    expect(parseTheme(legacyYaml).layouts.title.elements[0])
+      .toMatchObject({ binding: 'slide.heading1' })
+  })
+
+  it('copies a layout into a different page type with new element IDs', () => {
+    const source = defaultTheme.layouts.title
+    const copied = copyThemeLayout(source, 'content-2', '正文页 2', 'content')
+
+    expect(copied).toMatchObject({
+      id: 'content-2',
+      name: '正文页 2',
+      pageType: 'content',
+    })
+    expect(copied.elements).toHaveLength(source.elements.length)
+    copied.elements.forEach((element, index) => {
+      expect(element.id).toBe(`content-2-element-${index + 1}`)
+      expect(element.id).not.toBe(source.elements[index]?.id)
+    })
+    const sourceShape = source.elements.find((element) => element.type === 'shape')
+    const copiedShape = copied.elements.find((element) => element.type === 'shape')
+    if (!sourceShape || sourceShape.type !== 'shape' || !copiedShape || copiedShape.type !== 'shape') {
+      throw new Error('Expected copied shape elements.')
+    }
+    expect(copiedShape.componentIds).toEqual(sourceShape.componentIds)
+    expect(copiedShape.componentIds).not.toBe(sourceShape.componentIds)
+
+    const parsed = themeSchema.parse({
+      ...defaultTheme,
+      layouts: { ...defaultTheme.layouts, [copied.id]: copied },
+      layoutDefaults: { ...defaultTheme.layoutDefaults, content: copied.id },
+    })
+    expect(parsed.layouts[copied.id]).toEqual(copied)
   })
 
   it('rejects rectangle coordinates outside the slide and mismatched default layouts', () => {

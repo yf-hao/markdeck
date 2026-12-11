@@ -18,10 +18,14 @@ export const themeBindingValues = [
   'presentation.subtitle',
   'presentation.author',
   'presentation.department',
-  'slide.title',
+  'slide.heading1',
+  'slide.heading2',
+  'slide.heading3',
   'slide.body',
   'toc.items',
 ] as const
+
+const legacyThemeBindingValues = ['slide.title'] as const
 
 export const backgroundFitValues = ['cover', 'contain', 'horizontal', 'vertical', 'stretch', 'original', 'custom'] as const
 export const lineDirectionValues = ['horizontal', 'vertical', 'falling', 'rising'] as const
@@ -35,7 +39,7 @@ const shapeElementSchema = z.object({
   width: z.number().min(1).max(100),
   height: z.number().min(1).max(100),
   type: z.literal('shape').default('shape'),
-  binding: z.enum(themeBindingValues),
+  binding: z.enum([...themeBindingValues, ...legacyThemeBindingValues]),
   text: z.string().max(500).default(''),
   backgroundColor: hexColorSchema.default('#000000'),
   backgroundOpacity: z.number().min(0).max(100).optional(),
@@ -48,7 +52,7 @@ const shapeElementSchema = z.object({
   backgroundScale: z.number().min(10).max(500).optional(),
   color: hexColorSchema.default('#ffffff'),
   colorOpacity: z.number().min(0).max(100).optional(),
-  fontSize: z.number().min(8).max(96).default(32),
+  fontSize: z.number().min(8).max(96).nullable().default(32),
   fontFamily: fontFamilySchema.optional(),
   align: z.enum(['left', 'center', 'right', 'justify']).default('left'),
   fontWeight: z.enum(['normal', 'medium', 'bold']).default('normal'),
@@ -73,6 +77,13 @@ const shapeElementSchema = z.object({
       code: 'custom',
       path: ['componentIds'],
       message: '同一正文区域不能重复引用组件。',
+    })
+  }
+  if (element.fontSize === null && element.binding !== 'slide.body') {
+    context.addIssue({
+      code: 'custom',
+      path: ['fontSize'],
+      message: '只有正文区域可以留空字号。',
     })
   }
 })
@@ -104,7 +115,38 @@ const lineElementSchema = z.object({
   }
 })
 
-export const themeElementSchema = z.discriminatedUnion('type', [shapeElementSchema, lineElementSchema])
+const chapterProgressElementSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]+$/),
+  name: z.string().min(1).max(64),
+  locked: z.boolean().default(false),
+  x: z.number().min(0).max(100),
+  y: z.number().min(0).max(100),
+  width: z.number().min(1).max(100),
+  height: z.number().min(0.1).max(100),
+  type: z.literal('chapterProgress'),
+  completedColor: hexColorSchema.default('#b81d2e'),
+  completedOpacity: z.number().min(0).max(100).default(100),
+  remainingColor: hexColorSchema.default('#a0a0a0'),
+  remainingOpacity: z.number().min(0).max(100).default(100),
+  showSeparators: z.boolean().default(true),
+  separatorColor: hexColorSchema.default('#ffffff'),
+  separatorOpacity: z.number().min(0).max(100).default(100),
+  separatorWidth: z.number().min(0).max(24).default(4),
+  zIndex: z.number().int().default(0),
+}).superRefine((element, context) => {
+  if (element.x + element.width > 100) {
+    context.addIssue({ code: 'custom', path: ['width'], message: '章节进度条不能超出画布右边界。' })
+  }
+  if (element.y + element.height > 100) {
+    context.addIssue({ code: 'custom', path: ['height'], message: '章节进度条不能超出画布下边界。' })
+  }
+})
+
+export const themeElementSchema = z.discriminatedUnion('type', [
+  shapeElementSchema,
+  lineElementSchema,
+  chapterProgressElementSchema,
+])
 export type LineDirection = (typeof lineDirectionValues)[number]
 
 export const themeLayoutSchema = z.object({
@@ -269,7 +311,7 @@ const defaultLayouts = {
         y: 36,
         width: 84,
         height: 22,
-        binding: 'slide.title' as const,
+        binding: 'slide.heading1' as const,
         text: '',
         backgroundColor: '#a70d13',
         borderColor: '#a70d13',
@@ -286,28 +328,60 @@ const defaultLayouts = {
     pageType: 'content' as const,
     elements: [
       {
-        id: 'content-heading',
-        name: '正文标题',
+        id: 'content-heading1',
+        name: '一级标题',
         x: 6,
-        y: 6,
+        y: 2,
         width: 88,
-        height: 16,
-        binding: 'slide.title' as const,
+        height: 7,
+        binding: 'slide.heading1' as const,
+        text: '',
+        backgroundColor: '#ffffff',
+        borderColor: '#ffffff',
+        color: '#667085',
+        fontSize: 16,
+        align: 'left' as const,
+        fontWeight: 'medium' as const,
+      },
+      {
+        id: 'content-heading2',
+        name: '二级标题',
+        x: 6,
+        y: 10,
+        width: 88,
+        height: 13,
+        binding: 'slide.heading2' as const,
         text: '',
         backgroundColor: '#ffffff',
         borderColor: '#ffffff',
         color: '#1a2437',
-        fontSize: 34,
+        fontSize: 30,
         align: 'left' as const,
         fontWeight: 'bold' as const,
+      },
+      {
+        id: 'content-heading3',
+        name: '三级标题',
+        x: 7,
+        y: 24,
+        width: 86,
+        height: 9,
+        binding: 'slide.heading3' as const,
+        text: '',
+        backgroundColor: '#ffffff',
+        borderColor: '#ffffff',
+        color: '#1a2437',
+        fontSize: 20,
+        align: 'left' as const,
+        fontWeight: 'medium' as const,
       },
       {
         id: 'content-body',
         name: '正文内容',
         x: 7,
-        y: 25,
+        y: 35,
         width: 86,
-        height: 68,
+        height: 58,
         binding: 'slide.body' as const,
         text: '',
         backgroundColor: '#ffffff',
@@ -409,13 +483,43 @@ export type PresentationTheme = z.infer<typeof themeSchema>
 export type ThemeElement = z.infer<typeof themeElementSchema>
 export type ThemeLayout = z.infer<typeof themeLayoutSchema>
 
+function normalizeLegacyThemeBindings(theme: PresentationTheme): PresentationTheme {
+  for (const layout of Object.values(theme.layouts)) {
+    layout.elements = layout.elements.map((element) => (
+      element.type === 'shape' && element.binding === 'slide.title'
+        ? { ...element, binding: 'slide.heading1' }
+        : element
+    ))
+  }
+  return theme
+}
+
+export function copyThemeLayout(
+  source: ThemeLayout,
+  id: string,
+  name: string,
+  pageType: ThemeLayout['pageType'] = source.pageType,
+): ThemeLayout {
+  return {
+    ...source,
+    id,
+    name,
+    pageType,
+    elements: source.elements.map((element, index) => ({
+      ...element,
+      id: `${id}-element-${index + 1}`,
+      ...(element.type === 'shape' ? { componentIds: [...element.componentIds] } : {}),
+    })),
+  }
+}
+
 export function parseTheme(source: string): PresentationTheme {
   const parsed: unknown = parseYaml(source)
-  return themeSchema.parse(parsed)
+  return normalizeLegacyThemeBindings(themeSchema.parse(parsed))
 }
 
 export function serializeTheme(theme: PresentationTheme): string {
-  return stringifyYaml(themeSchema.parse(theme))
+  return stringifyYaml(normalizeLegacyThemeBindings(themeSchema.parse(theme)))
 }
 
 export function getThemeStyle(theme: PresentationTheme): Record<string, string> {

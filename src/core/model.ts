@@ -1,4 +1,4 @@
-export type SlideType = 'cover' | 'toc' | 'content'
+export type SlideType = 'cover' | 'toc' | 'title' | 'content'
 
 export interface PresentationMetadata {
   title: string
@@ -6,6 +6,7 @@ export interface PresentationMetadata {
   author?: string
   department?: string
   theme: string
+  numberedHeadings: boolean
 }
 
 export interface OutlineEntry {
@@ -13,14 +14,25 @@ export interface OutlineEntry {
   title: string
   depth: number
   slideId: string
+  number?: string
+}
+
+export interface ChapterProgressContext {
+  totalChapters: number
+  currentChapter: number
 }
 
 export interface Slide {
   id: string
   type: SlideType
   title: string
+  navigationTitle?: string
+  heading1?: string
+  heading2?: string
+  heading3?: string
   layout: string
   html: string
+  chapterProgress?: ChapterProgressContext
 }
 
 export interface Presentation {

@@ -9,9 +9,11 @@ export interface ThemedSelectOption<Value extends string> {
 
 interface ThemedSelectProps<Value extends string> {
   ariaLabel: string
-  value: Value
+  value: Value | ''
   options: readonly ThemedSelectOption<Value>[]
   onValueChange: (value: Value) => void
+  placeholder?: string
+  disabled?: boolean
 }
 
 export function ThemedSelect<Value extends string>({
@@ -19,6 +21,8 @@ export function ThemedSelect<Value extends string>({
   value,
   options,
   onValueChange,
+  placeholder,
+  disabled = false,
 }: ThemedSelectProps<Value>) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -27,6 +31,7 @@ export function ThemedSelect<Value extends string>({
   return (
     <Select.Root
       open={open}
+      disabled={disabled}
       onOpenChange={(nextOpen) => {
         if (nextOpen) {
           setPortalContainer(triggerRef.current?.closest<HTMLElement>('.app-shell') ?? undefined)
@@ -39,8 +44,8 @@ export function ThemedSelect<Value extends string>({
         if (option) onValueChange(option.value)
       }}
     >
-      <Select.Trigger ref={triggerRef} className="inspector-select-trigger" aria-label={ariaLabel}>
-        <Select.Value />
+      <Select.Trigger ref={triggerRef} className="inspector-select-trigger" aria-label={ariaLabel} disabled={disabled}>
+        <Select.Value placeholder={placeholder} />
         <Select.Icon className="inspector-select-icon"><ChevronDown size={14} /></Select.Icon>
       </Select.Trigger>
       <Select.Portal container={portalContainer}>

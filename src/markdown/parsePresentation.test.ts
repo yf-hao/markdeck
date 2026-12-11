@@ -36,9 +36,122 @@ Body content
 
     expect(presentation.slides.at(-1)).toMatchObject({
       type: 'content',
-      title: 'Section heading',
+      title: '1.1 Section heading',
       layout: 'content-2',
     })
+  })
+
+  it('uses a concise content summary for untitled slide navigation labels', async () => {
+    const presentation = await parsePresentation(`---
+title: Course
+---
+无标题页面的第一段正文内容摘要，超过最大显示长度。
+
+<!-- slide -->
+---
+`)
+    const contentSlides = presentation.slides.filter((slide) => slide.type === 'content')
+
+    expect(contentSlides[0]?.title).toBe('第 1 页')
+    expect(contentSlides[0]?.navigationTitle).toMatch(/^无标题页面/)
+    expect(Array.from(contentSlides[0]?.navigationTitle ?? '')).toHaveLength(19)
+    expect(contentSlides[0]?.navigationTitle?.endsWith('…')).toBe(true)
+    expect(contentSlides[1]?.navigationTitle).toBe('未命名正文')
+  })
+
+  it('shows only first-level headings in the table-of-contents slide and keeps the full outline', async () => {
+    const presentation = await parsePresentation(`---
+title: Course
+---
+# First chapter
+## First topic
+### First subtopic
+# Second chapter
+## Second topic
+`)
+    const toc = presentation.slides.find((slide) => slide.type === 'toc')
+    const titleSlides = presentation.slides.filter((slide) => slide.type === 'title')
+
+    expect(toc?.html).toContain('First chapter')
+    expect(toc?.html).toContain('Second chapter')
+    expect(toc?.html).not.toContain('1. First chapter')
+    expect(toc?.html).not.toContain('2. Second chapter')
+    expect(toc?.html).not.toContain('First topic')
+    expect(toc?.html).not.toContain('First subtopic')
+    expect(toc?.html).not.toContain('Second topic')
+    expect(presentation.outline.map((entry) => entry.depth)).toEqual([1, 2, 3, 1, 2])
+    expect(presentation.outline.map((entry) => entry.number)).toEqual(['1', '1.1', '1.1.1', '2', '2.1'])
+    expect(titleSlides.map((slide) => slide.title)).toEqual(['1. First chapter', '2. Second chapter'])
+    expect(toc?.html).toContain(`data-slide="${titleSlides[0]?.id}"`)
+    expect(toc?.html).toContain(`data-slide="${titleSlides[1]?.id}"`)
+  })
+
+  it('exposes heading levels as separate bindings and removes them from body HTML', async () => {
+    const presentation = await parsePresentation(`---
+title: Course
+---
+# Chapter
+## First topic
+First body paragraph.
+### Detail
+Detail body paragraph.
+## Second topic
+Second body paragraph.
+#### Fourth-level heading remains in body
+`)
+    const titleSlide = presentation.slides.find((slide) => slide.type === 'title')
+    const contentSlide = presentation.slides.find((slide) => slide.type === 'content')
+
+    expect(titleSlide?.heading1).toBe('1. Chapter')
+    expect(contentSlide).toMatchObject({
+      heading1: '1. Chapter',
+      heading2: '1.1 First topic\n1.2 Second topic',
+      heading3: '1.1.1 Detail',
+    })
+    expect(contentSlide?.html).toContain('First body paragraph.')
+    expect(contentSlide?.html).toContain('Detail body paragraph.')
+    expect(contentSlide?.html).toContain('<h4>')
+    expect(contentSlide?.html).not.toContain('First topic')
+    expect(contentSlide?.html).not.toContain('Detail</')
+    expect(contentSlide?.html).not.toContain('Second topic')
+  })
+
+  it('tracks chapter progress across title and body slides without relying on heading numbering', async () => {
+    const presentation = await parsePresentation(`---
+title: Course
+numberedHeadings: false
+---
+# First chapter
+
+## Topic
+First section body.
+
+<!-- slide -->
+More content in chapter one.
+
+<!-- slide -->
+# Second chapter
+
+Second chapter body.
+`)
+    const titleSlides = presentation.slides.filter((slide) => slide.type === 'title')
+    const bodySlides = presentation.slides.filter((slide) => slide.type === 'content')
+    const openingSlides = presentation.slides.filter((slide) => slide.type === 'cover' || slide.type === 'toc')
+
+    expect(openingSlides.map((slide) => slide.chapterProgress)).toEqual([
+      { totalChapters: 2, currentChapter: 0 },
+      { totalChapters: 2, currentChapter: 0 },
+    ])
+    expect(titleSlides.map((slide) => slide.chapterProgress)).toEqual([
+      { totalChapters: 2, currentChapter: 1 },
+      { totalChapters: 2, currentChapter: 2 },
+    ])
+    expect(bodySlides.map((slide) => slide.chapterProgress)).toEqual([
+      { totalChapters: 2, currentChapter: 1 },
+      { totalChapters: 2, currentChapter: 1 },
+      { totalChapters: 2, currentChapter: 2 },
+    ])
+    expect(titleSlides.map((slide) => slide.title)).toEqual(['First chapter', 'Second chapter'])
   })
 
   it('applies a reusable list component to the Markdown list and repeats its style', async () => {

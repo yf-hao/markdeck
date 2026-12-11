@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
   AlignCenter,
   AlignJustify,
   AlignLeft,
@@ -29,6 +30,7 @@ import type { Presentation, Slide } from '../../core/model'
 import type { ProjectAsset, ProjectThemeEntry } from '../domain/project'
 import type { ReusableComponent } from '../domain/reusableComponent'
 import {
+  copyThemeLayout,
   defaultTheme,
   themeBindingValues,
   type PresentationTheme,
@@ -61,6 +63,7 @@ const backgroundFitOptions: {
 type ThemeElementPatch =
   | Partial<Extract<ThemeElement, { type: 'shape' }>>
   | Partial<Extract<ThemeElement, { type: 'line' }>>
+  | Partial<Extract<ThemeElement, { type: 'chapterProgress' }>>
 
 function mergeThemeElement<T extends ThemeElement>(element: T, updates: Partial<T>): T {
   return { ...element, ...updates }
@@ -162,7 +165,9 @@ const bindingLabels: Record<(typeof themeBindingValues)[number], string> = {
   'presentation.subtitle': '演示文稿 · 副标题',
   'presentation.author': '演示文稿 · 作者',
   'presentation.department': '演示文稿 · 院系',
-  'slide.title': '当前页 · 标题',
+  'slide.heading1': '当前页 · 一级标题',
+  'slide.heading2': '当前页 · 二级标题',
+  'slide.heading3': '当前页 · 三级标题',
   'slide.body': '当前页 · 正文',
   'toc.items': '目录 · 条目',
 }
@@ -207,17 +212,27 @@ function makePreview(
       author: '郝老师',
       department: '计算机科学系',
       theme: 'classroom',
+      numberedHeadings: true,
     },
     slides: [],
     outline: [],
   }
-  const existingSlide = layout.pageType === 'cover'
-    ? presentation?.slides.find((slide) => slide.type === 'cover')
-    : layout.pageType === 'toc'
-      ? presentation?.slides.find((slide) => slide.type === 'toc')
-      : activeSlide?.type === 'content'
-        ? activeSlide
-        : presentation?.slides.find((slide) => slide.type === 'content')
+  const existingSlide = (() => {
+    switch (layout.pageType) {
+      case 'cover':
+        return presentation?.slides.find((slide) => slide.type === 'cover')
+      case 'toc':
+        return presentation?.slides.find((slide) => slide.type === 'toc')
+      case 'title':
+        return activeSlide?.type === 'title'
+          ? activeSlide
+          : presentation?.slides.find((slide) => slide.type === 'title')
+      default:
+        return activeSlide?.type === 'content'
+          ? activeSlide
+          : presentation?.slides.find((slide) => slide.type === 'content')
+    }
+  })()
   if (existingSlide) {
     return {
       slide: { ...existingSlide, layout: layout.id },
@@ -227,7 +242,13 @@ function makePreview(
   return {
     slide: {
       id: 'layout-editor-preview',
-      type: layout.pageType === 'cover' ? 'cover' : layout.pageType === 'toc' ? 'toc' : 'content',
+      type: layout.pageType === 'cover'
+        ? 'cover'
+        : layout.pageType === 'toc'
+          ? 'toc'
+          : layout.pageType === 'title'
+            ? 'title'
+            : 'content',
       title: layout.pageType === 'title' ? '第二章：课程标题示例' : '正文标题示例',
       layout: layout.id,
       html: '<p>这里预览正文内容。演示时会显示当前页面绑定的内容。</p>',
@@ -255,7 +276,7 @@ export function ThemeEditor({
   onRenameTheme,
 }: ThemeEditorProps) {
   const [selectedLayoutId, setSelectedLayoutId] = useState(theme.layoutDefaults.cover)
-  const [editingElementType, setEditingElementType] = useState<'shape' | 'line' | 'component'>('shape')
+  const [editingElementType, setEditingElementType] = useState<'shape' | 'line' | 'chapterProgress' | 'component'>('shape')
   const [selectedElementId, setSelectedElementId] = useState<string | null>(
     theme.layouts.cover.elements.find((element) => element.type === 'shape' && element.binding !== 'literal')?.id
       ?? theme.layouts.cover.elements[0]?.id
@@ -276,6 +297,7 @@ export function ThemeEditor({
   const [showAlignmentToolbar, setShowAlignmentToolbar] = useState(false)
   const [collapsedPageGroups, setCollapsedPageGroups] = useState<Set<ThemeLayout['pageType']>>(() => new Set())
   const [historyStatus, setHistoryStatus] = useState({ canUndo: false, canRedo: false })
+  const [copiedLayout, setCopiedLayout] = useState<ThemeLayout | null>(null)
   const themeForHistory = useRef(theme)
   const history = useRef<{ past: PresentationTheme[]; future: PresentationTheme[] }>({ past: [], future: [] })
   const historyTransaction = useRef<PresentationTheme | null>(null)
@@ -302,6 +324,7 @@ export function ThemeEditor({
     history.current = { past: [], future: [] }
     historyTransaction.current = null
     setHistoryStatus({ canUndo: false, canRedo: false })
+    setCopiedLayout(null)
     setSelectedLayoutId(theme.layoutDefaults.cover)
     setSelectedElementId(null)
   }, [activeThemePath, theme, theme.layoutDefaults.cover])
@@ -529,6 +552,23 @@ export function ThemeEditor({
     })
   }
 
+  const commitFontSizeInput = (value: string) => {
+    if (!selectedElement || selectedElement.type !== 'shape') {
+      setFontSizeInput(null)
+      return
+    }
+    const trimmedValue = value.trim()
+    if (selectedElement.binding === 'slide.body' && trimmedValue === '') {
+      updateElement(selectedElement.id, { fontSize: null })
+    } else if (trimmedValue !== '') {
+      const fontSize = Number(trimmedValue)
+      if (Number.isFinite(fontSize)) {
+        updateElement(selectedElement.id, { fontSize: Math.max(8, Math.min(96, fontSize)) })
+      }
+    }
+    setFontSizeInput(null)
+  }
+
   const toggleElementLock = (elementId: string) => {
     const element = layout.elements.find((item) => item.id === elementId)
     if (!element) return
@@ -693,20 +733,39 @@ export function ThemeEditor({
     let index = Object.values(theme.layouts).filter((item) => item.pageType === layout.pageType).length + 1
     while (theme.layouts[`${layout.pageType}-${index}`]) index += 1
     const id = `${layout.pageType}-${index}`
-    const duplicate: ThemeLayout = {
-      ...layout,
-      id,
-      name: `${layout.name} 副本`,
-      elements: layout.elements.map((element) => ({
-        ...element,
-        id: `${id}-element-${crypto.randomUUID().slice(0, 8)}`,
-      })),
-    }
+    const duplicate = copyThemeLayout(layout, id, `${layout.name} 副本`)
     commitTheme({ ...theme, layouts: { ...theme.layouts, [id]: duplicate } })
     setSelectedLayoutId(id)
     setSelectedElementIds(new Set())
     setShowAlignmentToolbar(false)
     setSelectedElementId(duplicate.elements[0]?.id ?? null)
+  }
+
+  const copyLayoutToClipboard = () => {
+    setCopiedLayout(copyThemeLayout(layout, layout.id, layout.name))
+  }
+
+  const pasteLayoutAsCurrentType = () => {
+    if (!copiedLayout) return
+    const pageType = layout.pageType
+    const siblings = Object.values(theme.layouts).filter((item) => item.pageType === pageType)
+    let index = siblings.length + 1
+    while (theme.layouts[`${pageType}-${index}`]) index += 1
+    const id = `${pageType}-${index}`
+    const name = `${pageGroups.find((group) => group.type === pageType)?.label ?? '布局'} ${index}`
+    const pastedLayout = copyThemeLayout(copiedLayout, id, name, pageType)
+    const layoutDefaults = pageType === 'custom'
+      ? theme.layoutDefaults
+      : { ...theme.layoutDefaults, [pageType]: id }
+    commitTheme({
+      ...theme,
+      layouts: { ...theme.layouts, [id]: pastedLayout },
+      layoutDefaults,
+    })
+    setSelectedLayoutId(id)
+    setSelectedElementIds(new Set())
+    setShowAlignmentToolbar(false)
+    setSelectedElementId(pastedLayout.elements[0]?.id ?? null)
   }
 
   const deleteLayout = () => {
@@ -731,6 +790,12 @@ export function ThemeEditor({
     }
   }
 
+  const selectElement = (id: string) => {
+    setSelectedElementId(id)
+    setSelectedElementIds(new Set([id]))
+    setShowAlignmentToolbar(false)
+  }
+
   const addRectangle = () => {
     const id = `${layout.id}-element-${crypto.randomUUID().slice(0, 8)}`
     const element: ThemeElement = {
@@ -744,9 +809,11 @@ export function ThemeEditor({
       locked: false,
       binding: 'literal',
       text: '双击编辑文字',
-      backgroundColor: '#2563c9',
-      borderColor: '#2563c9',
-      color: '#ffffff',
+      backgroundColor: '#000000',
+      backgroundOpacity: 0,
+      borderColor: '#000000',
+      borderOpacity: 0,
+      color: '#000000',
       fontSize: 28,
       align: 'left',
       fontWeight: 'normal',
@@ -754,7 +821,32 @@ export function ThemeEditor({
       zIndex: 0,
     }
     updateLayout({ ...layout, elements: [...layout.elements, element] })
-    setSelectedElementId(id)
+    selectElement(id)
+  }
+
+  const addChapterProgress = () => {
+    const id = `${layout.id}-element-${crypto.randomUUID().slice(0, 8)}`
+    const element: ThemeElement = {
+      id,
+      name: `章节进度条 ${layout.elements.length + 1}`,
+      x: 7,
+      y: 92,
+      width: 86,
+      height: 2,
+      type: 'chapterProgress',
+      locked: false,
+      completedColor: '#b81d2e',
+      completedOpacity: 100,
+      remainingColor: '#a0a0a0',
+      remainingOpacity: 100,
+      showSeparators: true,
+      separatorColor: '#ffffff',
+      separatorOpacity: 100,
+      separatorWidth: 4,
+      zIndex: 0,
+    }
+    updateLayout({ ...layout, elements: [...layout.elements, element] })
+    selectElement(id)
   }
 
   const addLine = () => {
@@ -774,7 +866,7 @@ export function ThemeEditor({
       zIndex: 0,
     } as ThemeElement
     updateLayout({ ...layout, elements: [...layout.elements, element] })
-    setSelectedElementId(id)
+    selectElement(id)
   }
 
   const addComponent = (component: ReusableComponent) => {
@@ -796,9 +888,7 @@ export function ThemeEditor({
       }
       setOperationError('')
       updateElement(bodyElement.id, { componentIds: [...componentIds, component.id] })
-      setSelectedElementId(bodyElement.id)
-      setSelectedElementIds(new Set([bodyElement.id]))
-      setShowAlignmentToolbar(false)
+      selectElement(bodyElement.id)
     } else {
       setOperationError('')
       const id = `${layout.id}-element-${crypto.randomUUID().slice(0, 8)}`
@@ -823,9 +913,7 @@ export function ThemeEditor({
         zIndex: 0,
       }
       updateLayout({ ...layout, elements: [...layout.elements, element] })
-      setSelectedElementId(id)
-      setSelectedElementIds(new Set([id]))
-      setShowAlignmentToolbar(false)
+      selectElement(id)
     }
     setEditingElementType('component')
   }
@@ -907,7 +995,7 @@ export function ThemeEditor({
             </button>
           </div>
         )}
-        {isDirty && <p className="theme-sidebar-hint">保存当前主题后才能切换或新建。</p>}
+        {isDirty && <p className="theme-sidebar-hint">保存当前项目的未保存更改后才能切换或新建。</p>}
 
         <section className="theme-list-section" aria-label="主题列表">
           <div className="theme-list-heading">
@@ -1061,9 +1149,44 @@ export function ThemeEditor({
 
         <div className="layout-list-heading">
           <strong>页面布局</strong>
-          <button type="button" className="icon-button" title="新建当前类型布局" aria-label="新建当前类型布局" onClick={() => createLayout(layout.pageType)}>
-            <Plus size={16} />
-          </button>
+          <div className="layout-more">
+            <button type="button" className="icon-button" title="布局操作" aria-label="布局操作" aria-expanded={showLayoutActions} onClick={() => setShowLayoutActions((shown) => !shown)}>
+              <MoreHorizontal size={16} />
+            </button>
+            {showLayoutActions && (
+              <div className="layout-more-menu">
+                <button type="button" onClick={() => {
+                  duplicateLayout()
+                  setShowLayoutActions(false)
+                }}>
+                  <Copy size={14} /> 复制为同类型布局
+                </button>
+                <button type="button" onClick={() => {
+                  copyLayoutToClipboard()
+                  setShowLayoutActions(false)
+                }}>
+                  <Copy size={14} /> 复制布局到剪贴板
+                </button>
+                <button
+                  type="button"
+                  disabled={!copiedLayout}
+                  title={copiedLayout ? `粘贴为${pageGroups.find((group) => group.type === layout.pageType)?.label ?? '当前类型'}新布局` : '先复制一个布局'}
+                  onClick={() => {
+                    pasteLayoutAsCurrentType()
+                    setShowLayoutActions(false)
+                  }}
+                >
+                  <Copy size={14} /> 粘贴为当前类型布局
+                </button>
+                <button type="button" className="danger" disabled={!canDeleteLayout} onClick={() => {
+                  deleteLayout()
+                  setShowLayoutActions(false)
+                }}>
+                  <Trash2 size={14} /> 删除布局
+                </button>
+              </div>
+            )}
+          </div>
         </div>
         <nav className="layout-groups" aria-label="页面布局分类">
           {pageGroups.map((group) => {
@@ -1165,7 +1288,9 @@ export function ThemeEditor({
                   ? <Minus size={14} />
                   : editingElementType === 'component'
                     ? <Layers size={14} />
-                    : <Square size={14} />}
+                    : editingElementType === 'chapterProgress'
+                      ? <Activity size={14} />
+                      : <Square size={14} />}
                 <ChevronDown size={13} />
               </button>
               {showAddElementMenu && (
@@ -1183,6 +1308,13 @@ export function ThemeEditor({
                     setShowAddElementMenu(false)
                   }}>
                     <Minus size={14} /> 线段
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => {
+                    setEditingElementType('chapterProgress')
+                    addChapterProgress()
+                    setShowAddElementMenu(false)
+                  }}>
+                    <Activity size={14} /> 章节进度条
                   </button>
                   <div className="layout-menu-section-label">组件</div>
                   {components.length > 0 ? components.map((component) => (
@@ -1213,27 +1345,6 @@ export function ThemeEditor({
             </button>
           </div>
           <div className="layout-toolbar-right">
-            <div className="layout-more">
-              <button type="button" className="icon-button" title="布局操作" aria-label="布局操作" aria-expanded={showLayoutActions} onClick={() => setShowLayoutActions((shown) => !shown)}>
-                <MoreHorizontal size={16} />
-              </button>
-              {showLayoutActions && (
-                <div className="layout-more-menu">
-                  <button type="button" onClick={() => {
-                    duplicateLayout()
-                    setShowLayoutActions(false)
-                  }}>
-                    <Copy size={14} /> 复制布局
-                  </button>
-                  <button type="button" className="danger" disabled={!canDeleteLayout} onClick={() => {
-                    deleteLayout()
-                    setShowLayoutActions(false)
-                  }}>
-                    <Trash2 size={14} /> 删除布局
-                  </button>
-                </div>
-              )}
-            </div>
             <div className="layout-zoom-display"><Search size={13} /><span>100%</span><ChevronDown size={12} /></div>
           </div>
         </div>
@@ -1363,7 +1474,9 @@ export function ThemeEditor({
               <h3>
                 {selectedElement.type === 'line'
                   ? '线段属性'
-                  : selectedElement.binding === 'slide.body' && selectedElement.componentIds.length > 0
+                  : selectedElement.type === 'chapterProgress'
+                    ? '章节进度条属性'
+                    : selectedElement.binding === 'slide.body' && selectedElement.componentIds.length > 0
                     ? '正文组件属性'
                     : '矩形属性'}
               </h3>
@@ -1447,6 +1560,113 @@ export function ThemeEditor({
                     }}
                   />
                 </label>
+              </>
+            ) : selectedElement.type === 'chapterProgress' ? (
+              <>
+                <div className="inspector-element-summary">
+                  <span className="theme-color-swatch" style={{ backgroundColor: selectedElement.completedColor }} />
+                  <input
+                    aria-label="章节进度条名称"
+                    value={selectedElement.name}
+                    onChange={(event) => updateElement(selectedElement.id, { name: event.target.value })}
+                  />
+                  {renderElementLockButton(selectedElement)}
+                </div>
+                <div className="inspector-section-title">位置与尺寸</div>
+                <div className="inspector-number-grid inspector-geometry-grid">
+                  {([
+                    ['x', 'X', 0, 99],
+                    ['y', 'Y', 0, 99],
+                    ['width', '宽', 1, 100],
+                    ['height', '高', 0.1, 100],
+                  ] as const).map(([key, label, min]) => {
+                    const max = key === 'x'
+                      ? 100 - selectedElement.width
+                      : key === 'y'
+                        ? 100 - selectedElement.height
+                        : key === 'width'
+                          ? 100 - selectedElement.x
+                          : 100 - selectedElement.y
+                    return (
+                      <label className="inspector-field inspector-geometry-field" key={key}>
+                        <span>{label}</span>
+                        <span className="geometry-input">
+                          <input
+                            type="number"
+                            min={min}
+                            max={max}
+                            step="0.1"
+                            value={selectedElement[key]}
+                            onChange={(event) => {
+                              const value = Number(event.target.value)
+                              if (Number.isFinite(value)) {
+                                updateElement(selectedElement.id, { [key]: Math.max(min, Math.min(max, value)) })
+                              }
+                            }}
+                          />
+                          <span>%</span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+                <div className="inspector-section-title">进度样式</div>
+                <div className="inspector-field">
+                  <span>已完成颜色</span>
+                  <ThemeColorPicker
+                    label="已完成"
+                    color={selectedElement.completedColor}
+                    opacity={selectedElement.completedOpacity}
+                    onChange={(completedColor, completedOpacity) => updateElement(selectedElement.id, { completedColor, completedOpacity })}
+                  />
+                </div>
+                <div className="inspector-field">
+                  <span>未完成颜色</span>
+                  <ThemeColorPicker
+                    label="未完成"
+                    color={selectedElement.remainingColor}
+                    opacity={selectedElement.remainingOpacity}
+                    onChange={(remainingColor, remainingOpacity) => updateElement(selectedElement.id, { remainingColor, remainingOpacity })}
+                  />
+                </div>
+                <label className="inspector-field" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>显示段间隔断</span>
+                  <input
+                    type="checkbox"
+                    checked={selectedElement.showSeparators}
+                    style={{ width: 'auto', minHeight: 0, accentColor: 'var(--accent)' }}
+                    onChange={(event) => updateElement(selectedElement.id, { showSeparators: event.target.checked })}
+                  />
+                </label>
+                {selectedElement.showSeparators && (
+                  <>
+                    <div className="inspector-field">
+                      <span>隔断颜色</span>
+                      <ThemeColorPicker
+                        label="隔断"
+                        color={selectedElement.separatorColor}
+                        opacity={selectedElement.separatorOpacity}
+                        onChange={(separatorColor, separatorOpacity) => updateElement(selectedElement.id, { separatorColor, separatorOpacity })}
+                      />
+                    </div>
+                    <label className="inspector-field">
+                      <span>隔断宽度（像素）</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="24"
+                        step="1"
+                        value={selectedElement.separatorWidth}
+                        onChange={(event) => {
+                          const value = Number(event.target.value)
+                          if (Number.isFinite(value)) {
+                            updateElement(selectedElement.id, { separatorWidth: Math.max(0, Math.min(24, value)) })
+                          }
+                        }}
+                      />
+                    </label>
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -1551,38 +1771,31 @@ export function ThemeEditor({
                   })}
                 </div>
                 <label className="inspector-field">
-                  <span>字体大小</span>
+                  <span>字体大小{selectedElement.binding === 'slide.body' ? '（留空继承列表字号）' : ''}</span>
                   <input 
                     type="text"
                     inputMode="numeric"
-                    value={fontSizeInput !== null ? fontSizeInput : selectedElement.fontSize}
+                    value={fontSizeInput !== null ? fontSizeInput : selectedElement.fontSize ?? ''}
+                    placeholder={selectedElement.binding === 'slide.body' ? '继承列表字号' : undefined}
                     onFocus={(event) => {
-                      setFontSizeInput(String(selectedElement.fontSize))
+                      setFontSizeInput(selectedElement.fontSize === null ? '' : String(selectedElement.fontSize))
                       event.target.select()
                     }}
                     onChange={(event) => setFontSizeInput(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
-                    const value = Number((event.target as HTMLInputElement).value)
-                    if (!Number.isNaN(value)) {
-                      updateElement(selectedElement.id, { fontSize: Math.max(8, Math.min(96, value)) })
-                    }
-                    setFontSizeInput(null)
-                  } else if (event.key === 'Escape') {
-                    setFontSizeInput(null)
-                  }
-                }}
-                onBlur={() => {
-                  if (fontSizeInput !== null) {
-                    const value = Number(fontSizeInput)
-                    if (!Number.isNaN(value)) {
-                      updateElement(selectedElement.id, { fontSize: Math.max(8, Math.min(96, value)) })
-                    }
-                    setFontSizeInput(null)
-                  }
-                }}
-              />
-            </label>
+                        commitFontSizeInput((event.target as HTMLInputElement).value)
+                      } else if (event.key === 'Escape') {
+                        setFontSizeInput(null)
+                      }
+                    }}
+                    onBlur={(event) => {
+                      if (fontSizeInput !== null) {
+                        commitFontSizeInput(event.currentTarget.value)
+                      }
+                    }}
+                  />
+                </label>
             <div className="inspector-field">
               <span>字体</span>
               <ThemedSelect
@@ -1769,7 +1982,7 @@ export function ThemeEditor({
           {!canSave
             ? '示例模式仅供预览；打开项目后可保存主题和布局。'
             : isDirty
-              ? '主题有未保存的更改，可使用顶部“保存”或 Cmd/Ctrl+S 保存。'
+              ? '项目有未保存的更改，可使用顶部“保存”或 Cmd/Ctrl+S 保存。'
               : '更改会即时预览；保存后写入项目主题 YAML。'}
         </p>
       </aside>

@@ -1,14 +1,82 @@
-import type { CSSProperties } from 'react'
+import type { Presentation } from '../../core/model'
+import { SlideView } from '../../renderer/SlideView'
+import { defaultTheme, type PresentationTheme } from '../domain/theme'
 import type { ReusableComponent } from '../domain/reusableComponent'
-import { getBuiltInListMarkerSvgDataUrl } from '../domain/listMarkerSvg'
-import { getListContentIndent } from '../../renderer/components/listComponentRenderer'
 
-function getFontWeight(value: string): number | 'normal' | 'bold' {
-  if (value === 'medium') return 500
-  return value === 'bold' ? 'bold' : 'normal'
+function getSampleHtml(component: ReusableComponent): string {
+  if (component.type === 'list') {
+    return '<ul><li><p>第一条示例内容</p></li><li><p>第二条示例内容</p></li><li><p>第三条示例内容</p></li></ul>'
+  }
+
+  return '<table><thead><tr><th>标题</th><th>说明</th><th>备注</th></tr></thead><tbody><tr><td>第一行</td><td>自动套用样式</td><td>Markdown 数据</td></tr><tr><td>第二行</td><td>自动套用样式</td><td>Markdown 数据</td></tr><tr><td>第三行</td><td>自动套用样式</td><td>Markdown 数据</td></tr></tbody></table>'
 }
 
-export function ComponentEditorCanvas({ component }: { component: ReusableComponent | null }) {
+function getPreviewTheme(theme: PresentationTheme, component: ReusableComponent): PresentationTheme {
+  const layoutId = theme.layoutDefaults.content
+  const layout = theme.layouts[layoutId] ?? defaultTheme.layouts.content
+  const hasBodyElement = layout.elements.some(
+    (element) => element.type === 'shape' && element.binding === 'slide.body',
+  )
+  const fallbackBodyElement = defaultTheme.layouts.content.elements.find(
+    (element) => element.type === 'shape' && element.binding === 'slide.body',
+  )
+  if (!fallbackBodyElement || fallbackBodyElement.type !== 'shape') {
+    throw new Error('默认主题缺少正文区域。')
+  }
+
+  const elements = hasBodyElement
+    ? layout.elements.map((element) => (
+      element.type === 'shape' && element.binding === 'slide.body'
+        ? { ...element, componentIds: [component.id] }
+        : element
+    ))
+    : [
+      ...layout.elements,
+      {
+        ...fallbackBodyElement,
+        componentIds: [component.id],
+      },
+    ]
+
+  return {
+    ...theme,
+    layouts: {
+      ...theme.layouts,
+      [layout.id]: { ...layout, elements },
+    },
+  }
+}
+
+function createPreviewPresentation(
+  component: ReusableComponent,
+  theme: PresentationTheme,
+): Presentation {
+  const layout = theme.layouts[theme.layoutDefaults.content] ?? defaultTheme.layouts.content
+  const title = component.type === 'list' ? '列表样式预览' : '表格样式预览'
+  return {
+    metadata: {
+      title,
+      theme: theme.name,
+      numberedHeadings: false,
+    },
+    slides: [{
+      id: 'component-preview',
+      type: 'content',
+      title,
+      layout: layout.id,
+      html: getSampleHtml(component),
+    }],
+    outline: [],
+  }
+}
+
+export function ComponentEditorCanvas({
+  component,
+  theme,
+}: {
+  component: ReusableComponent | null
+  theme: PresentationTheme
+}) {
   if (!component) {
     return (
       <section className="component-editor-canvas is-empty" aria-label="组件预览画布">
@@ -20,138 +88,26 @@ export function ComponentEditorCanvas({ component }: { component: ReusableCompon
     )
   }
 
+  const previewTheme = getPreviewTheme(theme, component)
+  const presentation = createPreviewPresentation(component, previewTheme)
+  const slide = presentation.slides[0]
+  if (!slide) throw new Error('组件预览页面无法生成。')
+
   return (
     <section className="component-editor-canvas" aria-label="组件预览画布">
       <div className="component-canvas-heading">
         <span>样式预览</span>
         <small>示例内容仅用于预览</small>
       </div>
-      <article className="component-preview-sheet">
-        {component.type === 'list' ? (
-          <ul
-            className="component-preview-list"
-            style={{ paddingLeft: getListContentIndent(component) }}
-          >
-            {['第一条示例内容', '第二条示例内容', '第三条示例内容'].map((text, index) => {
-              const style = index % 2 === 1 && component.alternateItemStyles[0]
-                ? component.alternateItemStyles[0]
-                : component.itemStyle
-              const markerLabel = style.marker === 'decimal'
-                ? `${index + 1}.`
-                : style.marker === 'lower-alpha'
-                  ? `${String.fromCharCode(97 + index)}.`
-                  : style.marker === 'custom-image' && style.markerOverlay === 'decimal'
-                    ? `${index + 1}`
-                    : style.marker === 'custom-image' && style.markerOverlay === 'lower-alpha'
-                      ? String.fromCharCode(97 + index)
-                      : ''
-              const markerImage = style.marker === 'custom-image'
-                ? style.markerImageDataUrl
-                : style.marker === 'disc' || style.marker === 'circle' || style.marker === 'square'
-                  ? getBuiltInListMarkerSvgDataUrl(style.marker, style.markerColor)
-                  : undefined
-              const hasMarkerOverlay = style.marker === 'custom-image' && style.markerOverlay !== 'none'
-              const markerOverlayFontSize = Math.max(1, Math.round(style.markerSize * 0.6))
-              const markerVerticalOffset = style.fontSize * 0.05 + style.markerOffsetY
-              const markerVerticalAdjustment = markerVerticalOffset >= 0
-                ? `+ ${markerVerticalOffset}px`
-                : `- ${Math.abs(markerVerticalOffset)}px`
-              const listItemStyle: CSSProperties = {
-                position: 'relative',
-                color: style.textColor,
-                backgroundColor: style.backgroundColor,
-                border: `${style.borderWidth}px solid ${style.borderColor}`,
-                fontSize: style.fontSize,
-                fontWeight: getFontWeight(style.fontWeight),
-                marginBottom: style.itemSpacing,
-                listStyleType: 'none',
-              }
-              return (
-                <li
-                  key={text}
-                  style={listItemStyle}
-                >
-                  <span
-                    className="component-preview-marker"
-                    style={{
-                      position: 'absolute',
-                      top: '50%',
-                      transform: `translate(${style.markerOffsetX}px, calc(-50% ${markerVerticalAdjustment}))`,
-                      right: `calc(100% + ${style.markerSpacing}px)`,
-                      color: style.markerColor,
-                      fontSize: hasMarkerOverlay ? markerOverlayFontSize : style.markerSize,
-                      lineHeight: hasMarkerOverlay ? 1 : `${style.markerSize}px`,
-                      textAlign: markerImage ? 'center' : 'right',
-                      whiteSpace: 'nowrap',
-                      ...(markerImage
-                        ? {
-                          display: 'grid',
-                          placeItems: 'center',
-                          width: style.markerSize,
-                          height: style.markerSize,
-                          backgroundImage: `url("${markerImage}")`,
-                          backgroundRepeat: 'no-repeat',
-                          backgroundPosition: 'center',
-                          backgroundSize: '100% 100%',
-                        }
-                        : {}),
-                    }}
-                  >
-                    {markerLabel}
-                  </span>
-                  {text}
-                </li>
-              )
-            })}
-          </ul>
-        ) : (
-          <table className="component-preview-table">
-            <thead>
-              <tr>
-                {['标题', '说明', '备注'].map((text) => (
-                  <th
-                    key={text}
-                    style={{
-                      color: component.headerStyle.textColor,
-                      backgroundColor: component.headerStyle.backgroundColor,
-                      borderColor: component.headerStyle.borderColor,
-                      fontSize: component.headerStyle.fontSize,
-                      fontWeight: getFontWeight(component.headerStyle.fontWeight),
-                      padding: `${component.headerStyle.paddingY}px ${component.headerStyle.paddingX}px`,
-                    }}
-                  >
-                    {text}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {['第一行', '第二行', '第三行'].map((text, index) => {
-                const style = component.bodyRowStyles[index % component.bodyRowStyles.length]
-                return (
-                  <tr key={text}>
-                    {[text, '自动套用样式', 'Markdown 数据'].map((cell) => (
-                      <td
-                        key={cell}
-                        style={{
-                          color: style.textColor,
-                          backgroundColor: style.backgroundColor,
-                          borderColor: style.borderColor,
-                          fontSize: style.fontSize,
-                          fontWeight: getFontWeight(style.fontWeight),
-                          padding: `${style.paddingY}px ${style.paddingX}px`,
-                        }}
-                      >
-                        {cell}
-                      </td>
-                    ))}
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
-      </article>
+      <div className="component-preview-sheet">
+        <SlideView
+          slide={slide}
+          presentation={presentation}
+          theme={previewTheme}
+          components={[component]}
+          listFontSizeMode="component"
+        />
+      </div>
     </section>
   )
 }

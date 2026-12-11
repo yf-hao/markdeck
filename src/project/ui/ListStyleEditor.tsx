@@ -54,7 +54,7 @@ export function ListStyleEditor({ component, onChange }: ListStyleEditorProps) {
         />
       </label>
       <ComponentNumberField
-        label="字号"
+        label="字体大小"
         min={8}
         max={96}
         value={component.itemStyle.fontSize}
@@ -114,7 +114,7 @@ export function ListStyleEditor({ component, onChange }: ListStyleEditorProps) {
               </label>
             )}
             <ComponentNumberField
-              label="符号大小（px）"
+              label="符号大小（设计 px）"
               min={1}
               max={96}
               value={component.itemStyle.markerSize}

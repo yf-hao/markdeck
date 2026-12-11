@@ -7,6 +7,189 @@ import { getMarqueeSelection } from './marqueeSelection'
 import { SlideView } from './SlideView'
 
 describe('SlideView', () => {
+  it('renders each current-page heading level from its own binding', () => {
+    const presentation: Presentation = {
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
+      slides: [{
+        id: 'content-1',
+        type: 'content',
+        title: '正文',
+        heading1: '1. Chapter',
+        heading2: '1.1 Section',
+        heading3: '1.1.1 Detail',
+        layout: 'content',
+        html: '<p>Body</p>',
+      }],
+      outline: [],
+    }
+
+    const markup = renderToStaticMarkup(
+      <SlideView
+        slide={presentation.slides[0]}
+        presentation={presentation}
+        theme={defaultTheme}
+      />,
+    )
+
+    expect(markup).toContain('1. Chapter')
+    expect(markup).toContain('1.1 Section')
+    expect(markup).toContain('1.1.1 Detail')
+    expect(markup).toContain('<p>Body</p>')
+  })
+
+  it('uses the list template font size only when the theme body size is unset', () => {
+    const bodyElement = defaultTheme.layouts.content.elements.find(
+      (element) => element.type === 'shape' && element.binding === 'slide.body',
+    )
+    if (!bodyElement || bodyElement.type !== 'shape') throw new Error('Expected a body region.')
+
+    const listComponent = createDefaultReusableComponent('list', 'list-template', '正文列表')
+    if (listComponent.type !== 'list') throw new Error('Expected a list component.')
+    listComponent.itemStyle.fontSize = 32
+    const presentation: Presentation = {
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
+      slides: [{
+        id: 'content-1',
+        type: 'content',
+        title: '正文',
+        layout: 'content',
+        html: '<ul><li>列表内容</li></ul>',
+      }],
+      outline: [],
+    }
+    const renderBodyFontSize = (fontSize: number | null) => {
+      const theme = themeSchema.parse({
+        ...defaultTheme,
+        layouts: {
+          ...defaultTheme.layouts,
+          content: {
+            ...defaultTheme.layouts.content,
+            elements: [{
+              ...bodyElement,
+              fontSize,
+              componentIds: [listComponent.id],
+            }],
+          },
+        },
+      })
+      return renderToStaticMarkup(
+        <SlideView
+          slide={presentation.slides[0]}
+          presentation={presentation}
+          theme={theme}
+          components={[listComponent]}
+        />,
+      )
+    }
+
+    const inheritedMarkup = renderBodyFontSize(null)
+    expect(inheritedMarkup).toContain('font-size:2.5cqw')
+    const overriddenMarkup = renderBodyFontSize(24)
+    expect(overriddenMarkup).toContain('font-size:inherit')
+    expect(overriddenMarkup).toContain('font-size:1.875cqw')
+    expect(overriddenMarkup).not.toContain('font-size:2.5cqw')
+  })
+
+  it('applies body font-size overrides to Markdown component wrappers', () => {
+    const listComponent = createDefaultReusableComponent('list', 'list-template', '正文列表')
+    const bodyElement = defaultTheme.layouts.content.elements.find(
+      (element) => element.type === 'shape' && element.binding === 'slide.body',
+    )
+    if (!bodyElement || bodyElement.type !== 'shape') throw new Error('Expected a body region.')
+    const theme = themeSchema.parse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        content: {
+          ...defaultTheme.layouts.content,
+          elements: [{
+            ...bodyElement,
+            componentIds: [listComponent.id],
+            fontSize: 24,
+          }],
+        },
+      },
+    })
+    const presentation: Presentation = {
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
+      slides: [{
+        id: 'content-1',
+        type: 'content',
+        title: '正文',
+        layout: 'content',
+        html: '<div class="reusable-component reusable-component-list reusable-component-instance-0"><ul><li>列表内容</li></ul></div>',
+      }],
+      outline: [],
+    }
+
+    const markup = renderToStaticMarkup(
+      <SlideView
+        slide={presentation.slides[0]}
+        presentation={presentation}
+        theme={theme}
+        components={[listComponent]}
+      />,
+    )
+
+    expect(markup).toContain('.layout-element-content .reusable-component-list>ul>li{font-size:inherit}')
+  })
+
+  it('uses the theme default title layout to render section title slides', () => {
+    const theme = themeSchema.parse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        'custom-section-title': {
+          ...defaultTheme.layouts.title,
+          id: 'custom-section-title',
+          elements: [{
+            id: 'section-title-text',
+            name: '章节标题',
+            x: 10,
+            y: 30,
+            width: 80,
+            height: 20,
+            type: 'shape',
+            binding: 'slide.title',
+            text: '',
+            backgroundColor: '#ffffff',
+            borderColor: '#ffffff',
+            color: '#123456',
+            fontSize: 36,
+            align: 'left',
+            fontWeight: 'bold',
+          }],
+        },
+      },
+      layoutDefaults: {
+        ...defaultTheme.layoutDefaults,
+        title: 'custom-section-title',
+      },
+    })
+    const presentation: Presentation = {
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
+      slides: [{
+        id: 'section-title-1',
+        type: 'title',
+        title: '第一章',
+        layout: 'title',
+        html: '',
+      }],
+      outline: [],
+    }
+
+    const markup = renderToStaticMarkup(
+      <SlideView
+        slide={presentation.slides[0]}
+        presentation={presentation}
+        theme={theme}
+      />,
+    )
+
+    expect(markup).toContain('data-layout-id="custom-section-title"')
+    expect(markup).toContain('第一章')
+  })
+
   it('marquee-selects intersecting unlocked elements but excludes the canvas background', () => {
     const theme = themeSchema.parse({
       ...defaultTheme,
@@ -97,7 +280,7 @@ describe('SlideView', () => {
       },
     })
     const presentation: Presentation = {
-      metadata: { title: 'Test', theme: 'classroom' },
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
       slides: [{ id: 'slide-1', type: 'content', title: 'Test', layout: 'content', html: '' }],
       outline: [],
     }
@@ -147,7 +330,7 @@ describe('SlideView', () => {
       },
     })
     const presentation: Presentation = {
-      metadata: { title: 'Test', theme: 'classroom' },
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
       slides: [{ id: 'slide-1', type: 'content', title: 'Test', layout: 'content', html: '' }],
       outline: [],
     }
@@ -161,6 +344,108 @@ describe('SlideView', () => {
     )
 
     expect(markup).toContain('x1="100" y1="0" x2="0" y2="100"')
+  })
+
+  it('renders chapter progress from the active heading and configured separator style', () => {
+    const progressElement = {
+      id: 'chapter-progress',
+      name: '章节进度条',
+      x: 7,
+      y: 92,
+      width: 86,
+      height: 2,
+      type: 'chapterProgress' as const,
+      completedColor: '#b81d2e',
+      completedOpacity: 100,
+      remainingColor: '#a0a0a0',
+      remainingOpacity: 100,
+      showSeparators: true,
+      separatorColor: '#ffffff',
+      separatorOpacity: 100,
+      separatorWidth: 4,
+    }
+    const theme = themeSchema.parse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        content: { ...defaultTheme.layouts.content, elements: [progressElement] },
+      },
+    })
+    const presentation: Presentation = {
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
+      slides: [{
+        id: 'slide-1',
+        type: 'content',
+        title: 'Second chapter',
+        layout: 'content',
+        html: '',
+        chapterProgress: { totalChapters: 4, currentChapter: 2 },
+      }],
+      outline: [],
+    }
+
+    const markup = renderToStaticMarkup(
+      <SlideView
+        slide={presentation.slides[0]}
+        presentation={presentation}
+        theme={theme}
+      />,
+    )
+
+    expect(markup).toContain('role="progressbar"')
+    expect(markup).toContain('aria-valuenow="2"')
+    expect(markup).toContain('aria-valuemax="4"')
+    expect(markup.match(/chapter-progress-segment is-complete/g)).toHaveLength(2)
+    expect(markup.match(/chapter-progress-segment is-remaining/g)).toHaveLength(2)
+    expect(markup.match(/chapter-progress-separator/g)).toHaveLength(3)
+    expect(markup).toContain('rgba(184, 29, 46, 1)')
+    expect(markup).toContain('rgba(160, 160, 160, 1)')
+  })
+
+  it('shows all chapters complete when entering the final heading and omits disabled separators', () => {
+    const theme = themeSchema.parse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        title: {
+          ...defaultTheme.layouts.title,
+          elements: [{
+            id: 'chapter-progress',
+            name: '章节进度条',
+            x: 7,
+            y: 92,
+            width: 86,
+            height: 2,
+            type: 'chapterProgress',
+            showSeparators: false,
+          }],
+        },
+      },
+    })
+    const presentation: Presentation = {
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
+      slides: [{
+        id: 'slide-1',
+        type: 'title',
+        title: '最后一章',
+        layout: 'title',
+        html: '',
+        chapterProgress: { totalChapters: 4, currentChapter: 4 },
+      }],
+      outline: [],
+    }
+
+    const markup = renderToStaticMarkup(
+      <SlideView
+        slide={presentation.slides[0]}
+        presentation={presentation}
+        theme={theme}
+      />,
+    )
+
+    expect(markup).toContain('aria-valuenow="4"')
+    expect(markup.match(/chapter-progress-segment is-complete/g)).toHaveLength(4)
+    expect(markup).not.toContain('chapter-progress-separator')
   })
 
   it('applies referenced reusable styles to the body region', () => {
@@ -180,7 +465,7 @@ describe('SlideView', () => {
       },
     })
     const presentation: Presentation = {
-      metadata: { title: 'Test', theme: 'classroom' },
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
       slides: [{
         id: 'slide-1',
         type: 'content',
@@ -247,7 +532,7 @@ describe('SlideView', () => {
       },
     })
     const presentation: Presentation = {
-      metadata: { title: 'Test', theme: 'classroom' },
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
       slides: [{ id: 'slide-1', type: 'content', title: 'Test', layout: 'content', html: '' }],
       outline: [],
     }

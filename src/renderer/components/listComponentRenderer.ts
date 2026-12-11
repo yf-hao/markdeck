@@ -1,5 +1,6 @@
 import type { ListItemStyle, ListComponent } from '../../project/domain/reusableComponent'
 import { getBuiltInListMarkerSvgDataUrl } from '../../project/domain/listMarkerSvg'
+import { toCanvasLength } from './canvasUnits'
 
 function getMarkerFootprint(style: ListItemStyle): number {
   const isTextMarker = style.marker === 'decimal'
@@ -21,13 +22,15 @@ function getItemRules(
   customMarkerSelector: string,
   textLinkSelector: string,
   style: ListItemStyle,
+  fontSizeOverride?: string,
+  lineHeightOverride?: string,
 ): string {
   const fontWeight = style.fontWeight === 'medium' ? 500 : style.fontWeight
   const markerVerticalOffset = style.fontSize * 0.05 + style.markerOffsetY
   const markerVerticalAdjustment = markerVerticalOffset >= 0
-    ? `+ ${markerVerticalOffset}px`
-    : `- ${Math.abs(markerVerticalOffset)}px`
-  const markerTransform = `translate(${style.markerOffsetX}px, calc(-50% ${markerVerticalAdjustment}))`
+    ? `+ ${toCanvasLength(markerVerticalOffset)}`
+    : `- ${toCanvasLength(Math.abs(markerVerticalOffset))}`
+  const markerTransform = `translate(${toCanvasLength(style.markerOffsetX)}, calc(-50% ${markerVerticalAdjustment}))`
   const markerContents = {
     decimal: 'counter(list-item) "."',
     'lower-alpha': 'counter(list-item, lower-alpha) "."',
@@ -51,23 +54,32 @@ function getItemRules(
           : undefined
   const markerOverlayFontSize = Math.max(1, Math.round(style.markerSize * 0.6))
   const markerRules = markerImage
-    ? `${customMarkerSelector}{content:${markerContent ?? '""'};position:absolute;top:50%;transform:${markerTransform};right:calc(100% + ${style.markerSpacing}px);display:grid;place-items:center;width:${style.markerSize}px;height:${style.markerSize}px;color:${style.markerColor};font-size:${style.markerOverlay === 'none' ? 0 : markerOverlayFontSize}px;line-height:1;background-image:url("${markerImage}");background-size:100% 100%;background-repeat:no-repeat;background-position:center}`
+    ? `${customMarkerSelector}{content:${markerContent ?? '""'};position:absolute;top:50%;transform:${markerTransform};right:calc(100% + ${toCanvasLength(style.markerSpacing)});display:grid;place-items:center;width:${toCanvasLength(style.markerSize)};height:${toCanvasLength(style.markerSize)};color:${style.markerColor};font-size:${toCanvasLength(style.markerOverlay === 'none' ? 0 : markerOverlayFontSize)};line-height:1;background-image:url("${markerImage}");background-size:100% 100%;background-repeat:no-repeat;background-position:center}`
     : markerContent
-      ? `${customMarkerSelector}{content:${markerContent};position:absolute;top:50%;transform:${markerTransform};right:calc(100% + ${style.markerSpacing}px);display:flex;align-items:center;height:${style.markerSize}px;color:${style.markerColor};font-size:${style.markerSize}px;line-height:${style.markerSize}px;text-align:right;white-space:nowrap}`
+      ? `${customMarkerSelector}{content:${markerContent};position:absolute;top:50%;transform:${markerTransform};right:calc(100% + ${toCanvasLength(style.markerSpacing)});display:flex;align-items:center;height:${toCanvasLength(style.markerSize)};color:${style.markerColor};font-size:${toCanvasLength(style.markerSize)};line-height:${toCanvasLength(style.markerSize)};text-align:right;white-space:nowrap}`
       : ''
 
-  return `${selector}{position:relative;color:${style.textColor};background-color:${style.backgroundColor};border:${style.borderWidth}px solid ${style.borderColor};font-size:${style.fontSize}px;font-weight:${fontWeight};margin-bottom:${style.itemSpacing}px;list-style-type:none}
+  const lineHeightRule = lineHeightOverride ? `;line-height:${lineHeightOverride}` : ''
+  return `${selector}{position:relative;color:${style.textColor};background-color:${style.backgroundColor};border:${toCanvasLength(style.borderWidth)} solid ${style.borderColor};font-size:${fontSizeOverride ?? toCanvasLength(style.fontSize)};font-weight:${fontWeight};margin-bottom:${toCanvasLength(style.itemSpacing)};list-style-type:none${lineHeightRule}}
 ${textLinkSelector}{color:${style.textColor}}
 ${markerRules}`
 }
 
-export function renderListComponent(component: ListComponent, selector: string): string {
+export function renderListComponent(
+  component: ListComponent,
+  selector: string,
+  fontSizeOverride?: string,
+  lineHeightOverride?: string,
+): string {
   const listSelector = `${selector}>ul,${selector}>ol`
   const itemSelector = `${selector}>ul>li,${selector}>ol>li`
   const customMarkerSelector = `${selector}>ul>li::before,${selector}>ol>li::before`
   const textLinkSelector = `${selector}>ul>li a,${selector}>ol>li a`
-  let styles = `${listSelector}{padding-left:${getListContentIndent(component)}px}
-${getItemRules(itemSelector, customMarkerSelector, textLinkSelector, component.itemStyle)}`
+  const paragraphSelector = `${selector}>ul>li>p,${selector}>ol>li>p`
+  const paragraphLineHeight = lineHeightOverride ? `;line-height:${lineHeightOverride}` : ''
+  let styles = `${listSelector}{padding-left:${toCanvasLength(getListContentIndent(component))}}
+  ${getItemRules(itemSelector, customMarkerSelector, textLinkSelector, component.itemStyle, fontSizeOverride, lineHeightOverride)}
+${paragraphSelector}{margin:0${paragraphLineHeight}}`
   const alternateStyle = component.alternateItemStyles[0]
   if (alternateStyle) {
     styles += `\n${getItemRules(
@@ -75,6 +87,8 @@ ${getItemRules(itemSelector, customMarkerSelector, textLinkSelector, component.i
       `${selector}>ul>li:nth-child(even)::before,${selector}>ol>li:nth-child(even)::before`,
       `${selector}>ul>li:nth-child(even) a,${selector}>ol>li:nth-child(even) a`,
       alternateStyle,
+      fontSizeOverride,
+      lineHeightOverride,
     )}`
   }
   return styles

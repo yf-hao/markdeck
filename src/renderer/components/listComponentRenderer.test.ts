@@ -13,10 +13,10 @@ describe('renderListComponent', () => {
 
     const styles = renderListComponent(component, '.slide .component')
 
-    expect(styles).toContain('right:calc(100% + 16px)')
+    expect(styles).toContain('right:calc(100% + 1.25cqw)')
     expect(styles).toContain('data:image/svg+xml,%3Csvg')
-    expect(styles).toContain('width:14px;height:14px')
-    expect(styles).toContain('top:50%;transform:translate(3px, calc(-50% - 1.1px))')
+    expect(styles).toContain('width:1.09375cqw;height:1.09375cqw')
+    expect(styles).toContain('top:50%;transform:translate(0.234375cqw, calc(-50% - 0.085938cqw))')
     expect(styles).toContain('list-style-type:none')
   })
 
@@ -32,9 +32,9 @@ describe('renderListComponent', () => {
     const styles = renderListComponent(component, '.slide .component')
 
     expect(styles).toContain('list-style-type:none')
-    expect(styles).toContain('right:calc(100% + 12px)')
+    expect(styles).toContain('right:calc(100% + 0.9375cqw)')
     expect(styles).toContain('background-image:url("data:image/png;base64,iVBORw0KGgo=")')
-    expect(styles).toContain('width:20px;height:20px')
+    expect(styles).toContain('width:1.5625cqw;height:1.5625cqw')
     expect(styles).toContain('.slide .component>ul>li::before')
   })
 
@@ -54,7 +54,7 @@ describe('renderListComponent', () => {
 
     expect(styles).toContain(`content:${markerContent}`)
     expect(styles).toContain('display:grid;place-items:center')
-    expect(styles).toContain('font-size:12px;line-height:1')
+    expect(styles).toContain('font-size:0.9375cqw;line-height:1')
     expect(styles).toContain('background-image:url("data:image/svg+xml;base64,PHN2Zy8+")')
   })
 
@@ -64,7 +64,8 @@ describe('renderListComponent', () => {
     component.itemStyle.marker = 'decimal'
     component.itemStyle.markerSize = 19
 
-    expect(renderListComponent(component, '.slide .component')).toContain('font-size:19px;line-height:19px')
+    expect(renderListComponent(component, '.slide .component'))
+      .toContain('font-size:1.484375cqw;line-height:1.484375cqw')
   })
 
   it('keeps link text inside list items in the configured component color', () => {
@@ -83,6 +84,38 @@ describe('renderListComponent', () => {
     expect(styles).toContain('.slide .component>ul>li:nth-child(even) a,.slide .component>ol>li:nth-child(even) a{color:#123456}')
   })
 
+  it('lets the body region override the list item font size when configured', () => {
+    const component = createDefaultReusableComponent('list', 'inherited-size', '继承字号列表')
+    if (component.type !== 'list') throw new Error('Expected a list component.')
+
+    const styles = renderListComponent(component, '.slide .component', 'inherit')
+
+    expect(styles).toContain('font-size:inherit')
+    expect(styles).not.toContain('font-size:1.40625cqw')
+  })
+
+  it('resets paragraph margins inside list items so item spacing stays consistent', () => {
+    const component = createDefaultReusableComponent('list', 'paragraph-list', '段落列表')
+    if (component.type !== 'list') throw new Error('Expected a list component.')
+    component.itemStyle.itemSpacing = 24
+
+    const styles = renderListComponent(component, '.slide .component')
+
+    expect(styles).toContain('margin-bottom:1.875cqw')
+    expect(styles).toContain('.slide .component>ul>li>p,.slide .component>ol>li>p{margin:0}')
+  })
+
+  it('applies the preview line-height override to paragraphs inside list items', () => {
+    const component = createDefaultReusableComponent('list', 'paragraph-line-height', '段落行高')
+    if (component.type !== 'list') throw new Error('Expected a list component.')
+
+    const styles = renderListComponent(component, '.slide .component', undefined, '1.55')
+
+    expect(styles).toContain(
+      '.slide .component>ul>li>p,.slide .component>ol>li>p{margin:0;line-height:1.55}',
+    )
+  })
+
   it('reserves enough list indentation to keep large or shifted markers inside the content area', () => {
     const component = createDefaultReusableComponent('list', 'wide-marker', '大符号列表')
     if (component.type !== 'list') throw new Error('Expected a list component.')
@@ -91,6 +124,6 @@ describe('renderListComponent', () => {
     component.itemStyle.markerSpacing = 12
     component.itemStyle.markerOffsetX = -4
 
-    expect(renderListComponent(component, '.slide .component')).toContain('padding-left:40px')
+    expect(renderListComponent(component, '.slide .component')).toContain('padding-left:3.125cqw')
   })
 })

@@ -10,8 +10,10 @@ import {
 import type { ReusableComponent } from '../project/domain/reusableComponent'
 import { getLineEndpoints, getLineGeometryAfterEndpointDrag } from '../project/domain/lineGeometry'
 import { getBackgroundImageStyle } from './backgroundImageStyle'
+import { ChapterProgressBar } from './ChapterProgressBar'
 import { getMarqueeSelection, type MarqueeBounds } from './marqueeSelection'
 import { renderComponentStyles } from './components/componentRenderer'
+import { toCanvasLength } from './components/canvasUnits'
 
 interface SlideViewProps {
   slide: Slide
@@ -19,6 +21,7 @@ interface SlideViewProps {
   theme?: PresentationTheme
   assets?: Record<string, string>
   components?: ReusableComponent[]
+  listFontSizeMode?: 'component' | 'theme'
   onNavigate?: (slideId: string) => void
   selectedElementId?: string
   selectedElementIds?: Set<string>
@@ -106,6 +109,9 @@ function getSlideLayout(slide: Slide, theme: PresentationTheme): ThemeLayout {
   if (slide.type === 'toc') {
     return theme.layouts[theme.layoutDefaults.toc] ?? theme.layouts.toc
   }
+  if (slide.type === 'title') {
+    return theme.layouts[theme.layoutDefaults.title] ?? theme.layouts.title
+  }
   const preferred = theme.layouts[slide.layout]
   if (preferred) return preferred
   return theme.layouts[theme.layoutDefaults.content] ?? theme.layouts.content
@@ -129,6 +135,12 @@ function getBindingValue(
       return presentation.metadata.department ?? ''
     case 'slide.title':
       return slide.title
+    case 'slide.heading1':
+      return slide.heading1 ?? ''
+    case 'slide.heading2':
+      return slide.heading2 ?? ''
+    case 'slide.heading3':
+      return slide.heading3 ?? ''
     case 'slide.body':
       return slide.html
     case 'toc.items':
@@ -193,6 +205,20 @@ function getElementStyle(element: ThemeElement, backgroundImage?: string, theme?
     }
   }
 
+  if (element.type === 'chapterProgress') {
+    return {
+      position: 'absolute',
+      left: `${element.x}%`,
+      top: `${element.y}%`,
+      width: `${element.width}%`,
+      height: `${element.height}%`,
+      overflow: 'hidden',
+      padding: 0,
+      background: 'transparent',
+      zIndex: element.zIndex,
+    }
+  }
+
   const componentHostBackgroundOpacity = element.binding === 'slide.body'
     && element.componentIds.length > 0
     ? element.backgroundOpacity ?? 0
@@ -214,7 +240,7 @@ function getElementStyle(element: ThemeElement, backgroundImage?: string, theme?
     backgroundImage: backgroundImage ? `url("${backgroundImage}")` : undefined,
     ...getBackgroundImageStyle(element),
     color: colorWithOpacity(element.color, element.colorOpacity),
-    fontSize: `${element.fontSize / 1280 * 100}cqw`,
+    fontSize: element.fontSize === null ? undefined : toCanvasLength(element.fontSize),
     fontFamily: element.fontFamily || theme?.typography.bodyFont,
     fontWeight: element.fontWeight === 'medium' ? 500 : element.fontWeight,
     textAlign: element.align,
@@ -232,6 +258,7 @@ export function SlideView({
   theme = defaultTheme,
   assets = {},
   components = [],
+  listFontSizeMode = 'theme',
   onNavigate,
   selectedElementId,
   selectedElementIds,
@@ -258,14 +285,27 @@ export function SlideView({
   const layout = getSlideLayout(slide, theme)
   const componentMap = new Map(components.map((component) => [component.id, component]))
   const componentStyles = layout.elements.flatMap((element) => {
-    if (element.type !== 'shape' || element.binding !== 'slide.body' || element.componentIds.length === 0) {
+    if (element.type !== 'shape' || element.binding !== 'slide.body') {
       return []
     }
     const selector = `.layout-element[data-element-id="${element.id}"] .layout-element-content`
-    return element.componentIds.flatMap((id) => {
+    const styles = element.componentIds.flatMap((id) => {
       const component = componentMap.get(id)
-      return component ? [renderComponentStyles(component, selector)] : []
+      return component
+        ? [renderComponentStyles(
+          component,
+          selector,
+          listFontSizeMode === 'theme' && element.fontSize !== null ? 'inherit' : undefined,
+          listFontSizeMode === 'component' && element.fontSize !== null
+            ? '1.55'
+            : undefined,
+        )]
+        : []
     })
+    if (listFontSizeMode === 'theme' && element.fontSize !== null) {
+      styles.push(`${selector} .reusable-component-list>ul>li{font-size:inherit}`)
+    }
+    return styles
   }).join('\n')
 
   const getCanvasPoint = (clientX: number, clientY: number, bounds: DOMRect) => ({
@@ -358,7 +398,7 @@ export function SlideView({
   }
 
   const renderElement = (element: ThemeElement) => {
-    const content = element.type === 'line' ? '' : getBindingValue(element, slide, presentation)
+    const content = element.type === 'shape' ? getBindingValue(element, slide, presentation) : ''
     const isHtml = element.type === 'shape' && (element.binding === 'slide.body' || element.binding === 'toc.items')
     const elementStyle = getElementStyle(
       element,
@@ -570,9 +610,10 @@ export function SlideView({
     return (
       <div
         key={element.id}
-        className={`layout-element${element.type === 'line' ? ' layout-element-line-wrapper' : ''}${selected ? ' is-selected' : ''}${isCanvasBackground ? ' layout-element-canvas-background' : ''}${isHtml ? ' layout-element-html' : ''}`}
+        className={`layout-element${element.type === 'line' ? ' layout-element-line-wrapper' : ''}${element.type === 'chapterProgress' ? ' layout-element-chapter-progress' : ''}${selected ? ' is-selected' : ''}${isCanvasBackground ? ' layout-element-canvas-background' : ''}${isHtml ? ' layout-element-html' : ''}`}
         data-element-id={element.id}
         data-binding={element.type === 'shape' ? element.binding : undefined}
+        data-element-type={element.type}
         style={elementStyle}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -617,6 +658,8 @@ export function SlideView({
               vectorEffect="non-scaling-stroke"
             />
           </svg>
+        ) : element.type === 'chapterProgress' ? (
+          <ChapterProgressBar element={element} progress={slide.chapterProgress} />
         ) : isHtml
           ? <div className="layout-element-content" dangerouslySetInnerHTML={{ __html: content }} />
           : content}

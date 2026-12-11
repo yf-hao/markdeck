@@ -817,6 +817,9 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
             "presentation.author",
             "presentation.department",
             "slide.title",
+            "slide.heading1",
+            "slide.heading2",
+            "slide.heading3",
             "slide.body",
             "toc.items",
         ];
@@ -859,12 +862,14 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                 let element_type = element_field("type")
                     .and_then(serde_yaml::Value::as_str)
                     .unwrap_or("shape");
-                let is_line = match element_type {
-                    "shape" => false,
-                    "line" => true,
+                let (is_line, is_progress) = match element_type {
+                    "shape" => (false, false),
+                    "line" => (true, false),
+                    "chapterProgress" => (false, true),
                     _ => return Err("布局组件类型不受支持。".to_string()),
                 };
-                let binding = if is_line {
+                let is_shape = !is_line && !is_progress;
+                let binding = if !is_shape {
                     None
                 } else {
                     let binding = element_field("binding")
@@ -950,6 +955,8 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                         0.0
                     } else if is_line {
                         0.0
+                    } else if is_progress && key == "height" {
+                        0.1
                     } else {
                         1.0
                     };
@@ -971,19 +978,24 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                 if is_line && position("width")? == 0.0 && position("height")? == 0.0 {
                     return Err("线段长度必须大于 0。".to_string());
                 }
-                if !is_line {
-                    for key in ["backgroundColor", "color"] {
-                        let color = element_field(key)
-                            .and_then(serde_yaml::Value::as_str)
-                            .ok_or_else(|| format!("布局组件“{key}”无效。"))?;
-                        if color.len() != 7
-                            || !color.starts_with('#')
-                            || !color[1..]
-                                .chars()
-                                .all(|character| character.is_ascii_hexdigit())
-                        {
-                            return Err(format!("布局组件“{key}”必须是 6 位十六进制颜色。"));
-                        }
+                let color_fields: &[&str] = if is_progress {
+                    &["completedColor", "remainingColor", "separatorColor"]
+                } else if is_shape {
+                    &["backgroundColor", "color"]
+                } else {
+                    &[]
+                };
+                for key in color_fields {
+                    let color = element_field(key)
+                        .and_then(serde_yaml::Value::as_str)
+                        .ok_or_else(|| format!("布局组件“{key}”无效。"))?;
+                    if color.len() != 7
+                        || !color.starts_with('#')
+                        || !color[1..]
+                            .chars()
+                            .all(|character| character.is_ascii_hexdigit())
+                    {
+                        return Err(format!("布局组件“{key}”必须是 6 位十六进制颜色。"));
                     }
                 }
                 if let Some(color) =
@@ -998,6 +1010,8 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                 }
                 let opacity_fields: &[&str] = if is_line {
                     &["borderOpacity"]
+                } else if is_progress {
+                    &["completedOpacity", "remainingOpacity", "separatorOpacity"]
                 } else {
                     &["backgroundOpacity", "colorOpacity", "borderOpacity"]
                 };
@@ -1018,6 +1032,21 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                             .ok_or_else(|| "线段粗细必须是数字。".to_string())?;
                         if !(0.1..=10.0).contains(&width) {
                             return Err("线段粗细必须在 0.1 到 10 之间。".to_string());
+                        }
+                    }
+                }
+                if is_progress {
+                    if element_field("showSeparators")
+                        .is_some_and(|value| value.as_bool().is_none())
+                    {
+                        return Err("章节进度条隔断状态无效。".to_string());
+                    }
+                    if let Some(value) = element_field("separatorWidth") {
+                        let width = value
+                            .as_f64()
+                            .ok_or_else(|| "章节进度条隔断宽度必须是数字。".to_string())?;
+                        if !(0.0..=24.0).contains(&width) {
+                            return Err("章节进度条隔断宽度必须在 0 到 24 之间。".to_string());
                         }
                     }
                 }
@@ -1053,12 +1082,18 @@ fn validate_theme_yaml(source: &str) -> Result<(), String> {
                         }
                     }
                 }
-                if !is_line {
-                    let font_size = element_field("fontSize")
-                        .and_then(serde_yaml::Value::as_f64)
-                        .ok_or_else(|| "布局组件字号必须是数字。".to_string())?;
-                    if !(8.0..=96.0).contains(&font_size) {
-                        return Err("布局组件字号必须在 8 到 96 之间。".to_string());
+                if is_shape {
+                    if let Some(value) = element_field("fontSize") {
+                        if !(value.is_null() && binding == Some("slide.body")) {
+                            let font_size = value
+                                .as_f64()
+                                .ok_or_else(|| "布局组件字号必须是数字。".to_string())?;
+                            if !(8.0..=96.0).contains(&font_size) {
+                                return Err("布局组件字号必须在 8 到 96 之间。".to_string());
+                            }
+                        }
+                    } else if binding != Some("slide.body") {
+                        return Err("布局组件字号必须是数字。".to_string());
                     }
                     let align = element_field("align")
                         .and_then(serde_yaml::Value::as_str)
@@ -1447,6 +1482,63 @@ layoutDefaults:
     }
 
     #[test]
+    fn validates_chapter_progress_elements_without_shape_only_fields() {
+        let theme = r##"schemaVersion: 1
+name: progress-test
+colors:
+  background: "#ffffff"
+  foreground: "#1a2437"
+  accent: "#2563c9"
+  surface: "#f4f7fb"
+  muted: "#667085"
+  border: "#ccd4df"
+  codeBackground: "#f3f5f8"
+typography:
+  headingFont: Arial
+  bodyFont: Arial
+layouts:
+  cover:
+    id: cover
+    name: 封面
+    pageType: cover
+    elements:
+      - id: chapter-progress
+        name: 章节进度条
+        x: 7
+        y: 92
+        width: 86
+        height: 2
+        type: chapterProgress
+        locked: false
+        completedColor: "#b81d2e"
+        completedOpacity: 100
+        remainingColor: "#a0a0a0"
+        remainingOpacity: 100
+        showSeparators: true
+        separatorColor: "#ffffff"
+        separatorOpacity: 100
+        separatorWidth: 4
+layoutDefaults:
+  cover: cover
+"##;
+
+        validate_theme_yaml(theme).unwrap_or_else(|error| panic!("{error}"));
+        assert!(
+            validate_theme_yaml(&theme.replace("separatorWidth: 4", "separatorWidth: 25")).is_err()
+        );
+        assert!(
+            validate_theme_yaml(
+                &theme.replace("completedColor: \"#b81d2e\"", "completedColor: red")
+            )
+            .is_err()
+        );
+        assert!(
+            validate_theme_yaml(&theme.replace("showSeparators: true", "showSeparators: \"true\""))
+                .is_err()
+        );
+    }
+
+    #[test]
     fn validates_reusable_component_references_on_body_elements() {
         let theme = r##"schemaVersion: 1
 name: component-test
@@ -1486,6 +1578,18 @@ layouts:
 "##;
 
         validate_theme_yaml(theme).unwrap_or_else(|error| panic!("{error}"));
+        let body_inheriting_list_font_size = theme.replace("        fontSize: 21\n", "");
+        assert!(validate_theme_yaml(&body_inheriting_list_font_size).is_ok());
+        let body_with_empty_font_size =
+            theme.replace("        fontSize: 21\n", "        fontSize: null\n");
+        assert!(validate_theme_yaml(&body_with_empty_font_size).is_ok());
+        let non_body_without_font_size = body_inheriting_list_font_size
+            .replace("binding: slide.body", "binding: literal")
+            .replace(
+                "        componentIds:\n          - list-template\n          - table-template\n",
+                "",
+            );
+        assert!(validate_theme_yaml(&non_body_without_font_size).is_err());
         assert!(validate_theme_yaml(&theme.replace("list-template", "invalid/id")).is_err());
         assert!(validate_theme_yaml(&theme.replace("table-template", "list-template")).is_err());
         assert!(

@@ -16,7 +16,7 @@ describe('buildExportHtml', () => {
     const assetFile = new URL('../../public/generated/export-assets.json', import.meta.url)
     const assets = JSON.parse(await readFile(assetFile, 'utf8'))
     const presentation: Presentation = {
-      metadata: { title: '课件 <安全>', theme: 'classroom' },
+      metadata: { title: '课件 <安全>', theme: 'classroom', numberedHeadings: true },
       outline: [],
       slides: [
         {
@@ -64,6 +64,7 @@ describe('buildExportHtml', () => {
         author: '教师',
         department: '院系',
         theme: 'classroom',
+        numberedHeadings: true,
       },
       outline: [],
       slides: [{
@@ -135,7 +136,7 @@ describe('buildExportHtml', () => {
       },
     }
     const presentation: Presentation = {
-      metadata: { title: '主题组件导出', theme: 'classroom' },
+      metadata: { title: '主题组件导出', theme: 'classroom', numberedHeadings: true },
       outline: [],
       slides: [{
         id: 'content-slide',

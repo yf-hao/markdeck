@@ -9,15 +9,21 @@ import {
   ChevronRight,
   FileText,
   Folder,
+  LayoutGrid,
+  LayoutList,
   Maximize,
   Moon,
   Palette,
   Play,
+  Plus,
   Save,
   Sun,
+  Wrench,
 } from 'lucide-react'
-import type { Presentation } from './core/model'
+import type { Presentation, Slide } from './core/model'
+import { createMarkdownPageBreakInsertion } from './markdown/pageBreak'
 import { parsePresentation } from './markdown/parsePresentation'
+import { formatHeadingNumber } from './markdown/headingNumbering'
 import { createProject, openProject, saveProjectDocument, saveProjectTheme } from './project/application/projectUseCases'
 import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
 import { isDesktopApp, tauriProjectGateway } from './project/adapters/tauriProjectGateway'
@@ -35,13 +41,18 @@ import type { ReusableComponent, ReusableComponentType } from './project/domain/
 import { defaultTheme, parseTheme, serializeTheme, type PresentationTheme } from './project/domain/theme'
 import { ComponentWorkbench } from './project/ui/ComponentWorkbench'
 import { ProjectHome } from './project/ui/ProjectHome'
+import { ThemedSelect } from './project/ui/ThemedSelect'
 import { ThemeEditor } from './project/ui/ThemeEditor'
 import { SlideView } from './renderer/SlideView'
+import { SlideThumbnail } from './renderer/SlideThumbnail'
 import defaultMarkdown from '../examples/lesson.md?raw'
 import './App.css'
 
 type Activity = 'project' | 'content' | 'theme' | 'components'
 type Appearance = 'light' | 'dark'
+
+const defaultPageBreakLayoutValue = '__markdeck_default_layout__'
+const pageBreakLayoutValuePrefix = 'layout:'
 
 function readInitialDraft(): { markdown: string; error: string } {
   try {
@@ -64,6 +75,7 @@ function App() {
   const [usingBrowserExample, setUsingBrowserExample] = useState(false)
   const [project, setProject] = useState<ProjectSnapshot | null>(null)
   const [components, setComponents] = useState<ReusableComponent[]>([])
+  const [componentDrafts, setComponentDrafts] = useState<Record<string, ReusableComponent>>({})
   const [savedMarkdown, setSavedMarkdown] = useState(initialDraft.markdown)
   const [markdownText, setMarkdownText] = useState(isDesktop ? '' : initialDraft.markdown)
   const [theme, setTheme] = useState<PresentationTheme>(defaultTheme)
@@ -71,6 +83,7 @@ function App() {
   const [presentation, setPresentation] = useState<Presentation | null>(null)
   const [componentIssues, setComponentIssues] = useState<string[]>([])
   const [activeSlideIndex, setActiveSlideIndex] = useState(0)
+  const [slideViewMode, setSlideViewMode] = useState<'list' | 'thumbnails'>('list')
   const [activity, setActivity] = useState<Activity>('content')
   const [appearance, setAppearance] = useState<Appearance>('light')
   const [diagnostic, setDiagnostic] = useState(isDesktop ? '' : initialDraft.error)
@@ -83,13 +96,19 @@ function App() {
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
   const [pendingProjectAction, setPendingProjectAction] = useState<(() => Promise<void>) | null>(null)
   const editorViewRef = useRef<EditorView | null>(null)
-  const [contentComponentId, setContentComponentId] = useState('')
+  const [pageBreakLayout, setPageBreakLayout] = useState('')
+  const [isEditorToolsExpanded, setIsEditorToolsExpanded] = useState(false)
+  const previewComponents = useMemo(
+    () => components.map((component) => componentDrafts[component.id] ?? component),
+    [componentDrafts, components],
+  )
   const isThemeDirty = JSON.stringify(theme) !== JSON.stringify(savedTheme)
-  const isDirty = project !== null && (markdownText !== savedMarkdown || isThemeDirty)
+  const hasComponentDrafts = Object.keys(componentDrafts).length > 0
+  const isDirty = project !== null && (markdownText !== savedMarkdown || isThemeDirty || hasComponentDrafts)
 
   useEffect(() => {
     let active = true
-    void parsePresentation(markdownText, components)
+    void parsePresentation(markdownText, previewComponents)
       .then((result) => {
         if (!active) return
         setPresentation(result)
@@ -105,7 +124,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [components, markdownText])
+  }, [markdownText, previewComponents])
 
   const saveDraft = (value: string) => {
     setMarkdownText(value)
@@ -158,7 +177,7 @@ function App() {
     setTheme(loadedTheme)
     setSavedTheme(loadedTheme)
     setComponents(loadedComponents)
-    setContentComponentId(loadedComponents[0]?.id ?? '')
+    setComponentDrafts({})
   }
 
   const selectProjectTheme = async (path: string) => {
@@ -194,6 +213,7 @@ function App() {
 
   const saveCurrentProject = useCallback(async () => {
     if (!project || !isDirty) return true
+    const componentDraftsToSave = Object.values(componentDrafts)
     setIsSaving(true)
     setDiagnostic('')
     try {
@@ -217,6 +237,21 @@ function App() {
           }
           : current)
       }
+      if (componentDraftsToSave.length > 0) {
+        for (const component of componentDraftsToSave) {
+          await updateReusableComponent(componentRepository, component)
+        }
+        setComponents(await listReusableComponents(componentRepository))
+        setComponentDrafts((current) => {
+          const next = { ...current }
+          for (const component of componentDraftsToSave) {
+            if (JSON.stringify(next[component.id]) === JSON.stringify(component)) {
+              delete next[component.id]
+            }
+          }
+          return next
+        })
+      }
       return true
     } catch (error) {
       setDiagnostic(error instanceof Error ? error.message : '无法保存项目文档。')
@@ -224,7 +259,17 @@ function App() {
     } finally {
       setIsSaving(false)
     }
-  }, [isDirty, isThemeDirty, markdownText, project, projectGateway, savedMarkdown, theme])
+  }, [
+    componentDrafts,
+    componentRepository,
+    isDirty,
+    isThemeDirty,
+    markdownText,
+    project,
+    projectGateway,
+    savedMarkdown,
+    theme,
+  ])
 
   const runProjectAction = async (action: () => Promise<void>) => {
     setIsProjectBusy(true)
@@ -280,19 +325,36 @@ function App() {
     }
     const component = await createReusableComponent(componentRepository, type, name)
     setComponents(await listReusableComponents(componentRepository))
-    setContentComponentId((current) => current || component.id)
     return component
   }
 
   const updateComponent = async (component: ReusableComponent): Promise<void> => {
     const updated = await updateReusableComponent(componentRepository, component)
     setComponents((current) => current.map((item) => item.id === updated.id ? updated : item))
+    setComponentDrafts((current) => {
+      if (JSON.stringify(current[updated.id]) !== JSON.stringify(updated)) return current
+      const next = { ...current }
+      delete next[updated.id]
+      return next
+    })
+  }
+
+  const updateComponentDraft = (component: ReusableComponent): void => {
+    const savedComponent = components.find((item) => item.id === component.id)
+    setComponentDrafts((current) => {
+      const next = { ...current }
+      if (savedComponent && JSON.stringify(savedComponent) === JSON.stringify(component)) {
+        delete next[component.id]
+      } else {
+        next[component.id] = component
+      }
+      return next
+    })
   }
 
   const duplicateComponent = async (id: string): Promise<ReusableComponent> => {
     const component = await duplicateReusableComponent(componentRepository, id)
     setComponents(await listReusableComponents(componentRepository))
-    setContentComponentId((current) => current || component.id)
     return component
   }
 
@@ -314,14 +376,22 @@ function App() {
     )
     const remaining = await listReusableComponents(componentRepository)
     setComponents(remaining)
-    setContentComponentId((current) => current === id ? remaining[0]?.id ?? '' : current)
+    setComponentDrafts((current) => {
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
   }
 
-  const applyComponentToSelection = () => {
+  const applyComponentToSelection = (componentId: string) => {
     const editor = editorViewRef.current
-    const component = components.find((item) => item.id === contentComponentId)
-    if (!editor || !component) {
-      setDiagnostic('请先选择一个组件。')
+    const component = components.find((item) => item.id === componentId)
+    if (!editor) {
+      setDiagnostic('Markdown 编辑器尚未就绪。')
+      return
+    }
+    if (!component) {
+      setDiagnostic('所选组件不存在，请刷新组件列表后重试。')
       return
     }
     const selection = editor.state.selection.main
@@ -337,6 +407,31 @@ function App() {
         to: selection.to,
         insert: `:::component{type="${component.type}" id="${component.id}"}\n${selectedContent}\n:::`,
       },
+    })
+    editor.focus()
+    setDiagnostic('')
+  }
+
+  const insertPageBreak = () => {
+    const editor = editorViewRef.current
+    if (!editor) {
+      setDiagnostic('Markdown 编辑器尚未就绪。')
+      return
+    }
+
+    const selectedLayout = theme.layouts[pageBreakLayout]
+    const insertion = createMarkdownPageBreakInsertion(
+      editor.state.doc.toString(),
+      editor.state.selection.main.to,
+      selectedLayout?.pageType === 'content' ? pageBreakLayout : undefined,
+    )
+    editor.dispatch({
+      changes: {
+        from: insertion.from,
+        to: insertion.from,
+        insert: insertion.insert,
+      },
+      selection: { anchor: insertion.cursor },
     })
     editor.focus()
     setDiagnostic('')
@@ -381,10 +476,22 @@ function App() {
   const outlineBySlide = useMemo(() => {
     const labels = new Map<string, string>()
     for (const entry of presentation?.outline ?? []) {
-      if (!labels.has(entry.slideId)) labels.set(entry.slideId, entry.title)
+      if (!labels.has(entry.slideId)) {
+        labels.set(
+          entry.slideId,
+          entry.number ? `${formatHeadingNumber(entry.number)}${entry.title}` : entry.title,
+        )
+      }
     }
     return labels
   }, [presentation])
+  const getSlideLabel = (slide: Slide) => (
+    slide.type === 'cover'
+      ? '封面'
+      : slide.type === 'toc'
+        ? '目录'
+        : outlineBySlide.get(slide.id) ?? slide.navigationTitle ?? slide.title
+  )
 
   const navigateTo = (slideId: string) => {
     const index = presentation?.slides.findIndex((slide) => slide.id === slideId) ?? -1
@@ -466,7 +573,7 @@ function App() {
           presentation={presentation}
           theme={theme}
           assets={project?.assets}
-          components={components}
+          components={previewComponents}
           onNavigate={navigateTo}
         />
       </main>
@@ -582,6 +689,28 @@ function App() {
         {activity !== 'theme' && activity !== 'components' && <aside className="navigation-panel">
           <div className="panel-heading">
             <strong>{activity === 'project' ? '项目文件' : '幻灯片页面'}</strong>
+            {activity === 'content' && (
+              <div className="slide-view-toggle" role="group" aria-label="幻灯片视图">
+                <button
+                  type="button"
+                  aria-label="列表视图"
+                  aria-pressed={slideViewMode === 'list'}
+                  title="列表视图"
+                  onClick={() => setSlideViewMode('list')}
+                >
+                  <LayoutList size={15} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="缩略图视图"
+                  aria-pressed={slideViewMode === 'thumbnails'}
+                  title="缩略图视图"
+                  onClick={() => setSlideViewMode('thumbnails')}
+                >
+                  <LayoutGrid size={15} />
+                </button>
+              </div>
+            )}
           </div>
           {activity === 'project' ? (
             canManageProjects && project ? (
@@ -624,17 +753,33 @@ function App() {
               </div>
             )
           ) : (
-            <div className="slide-list">
+            <div className={slideViewMode === 'list' ? 'slide-list' : 'slide-thumbnail-list'}>
               {presentation?.slides.map((slide, index) => (
-                <button
-                  type="button"
-                  key={slide.id}
-                  className={index === activeSlideIndex ? 'selected' : ''}
-                  onClick={() => setActiveSlideIndex(index)}
-                >
-                  <span className="slide-number">{String(index + 1).padStart(2, '0')}</span>
-                  <span>{slide.type === 'cover' ? '封面' : slide.type === 'toc' ? '目录' : outlineBySlide.get(slide.id) ?? slide.title}</span>
-                </button>
+                slideViewMode === 'list' ? (
+                  <button
+                    type="button"
+                    key={slide.id}
+                    className={index === activeSlideIndex ? 'selected' : ''}
+                    aria-pressed={index === activeSlideIndex}
+                    onClick={() => setActiveSlideIndex(index)}
+                  >
+                    <span className="slide-number">{String(index + 1).padStart(2, '0')}</span>
+                    <span>{getSlideLabel(slide)}</span>
+                  </button>
+                ) : (
+                  <SlideThumbnail
+                    key={slide.id}
+                    slide={slide}
+                    index={index}
+                    label={getSlideLabel(slide)}
+                    selected={index === activeSlideIndex}
+                    presentation={presentation}
+                    theme={theme}
+                    assets={project?.assets}
+                    components={previewComponents}
+                    onSelect={() => setActiveSlideIndex(index)}
+                  />
+                )
               ))}
             </div>
           )}
@@ -647,33 +792,79 @@ function App() {
               <span>{project?.manifest.mainDocument ?? 'lesson.md'}</span>
               <span className={`tab-unsaved${isDirty ? ' is-dirty' : ''}`} title={project ? (isDirty ? '尚未保存到项目' : '项目文档已保存') : '自动保存到浏览器草稿'} />
             </div>
-            {project && (
-              <div className="component-content-actions">
-                <select
-                  aria-label="要应用的组件"
-                  value={contentComponentId}
-                  onChange={(event) => setContentComponentId(event.target.value)}
-                  disabled={components.length === 0}
-                >
-                  {components.length === 0
-                    ? <option value="">暂无组件</option>
-                    : components.map((component) => (
-                      <option key={component.id} value={component.id}>
-                        {component.type === 'list' ? '列表' : '表格'} · {component.name}
-                      </option>
-                    ))}
-                </select>
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  disabled={components.length === 0}
-                  onClick={applyComponentToSelection}
-                  title="选择 Markdown 列表或表格后应用组件"
-                >
-                  应用组件
-                </button>
-              </div>
-            )}
+            <div className={`editor-tools${isEditorToolsExpanded ? ' is-expanded' : ''}`}>
+              <button
+                type="button"
+                className="editor-tools-toggle"
+                aria-label={isEditorToolsExpanded ? '收起编辑工具' : '展开编辑工具'}
+                aria-expanded={isEditorToolsExpanded}
+                aria-controls="markdown-editor-tools-content"
+                title={isEditorToolsExpanded ? '收起编辑工具' : '展开编辑工具'}
+                onClick={() => setIsEditorToolsExpanded((expanded) => !expanded)}
+              >
+                {isEditorToolsExpanded
+                  ? <><span className="editor-tools-title"><Wrench size={15} /> 编辑工具</span><ChevronRight size={15} /></>
+                  : <Wrench size={17} />}
+              </button>
+              {isEditorToolsExpanded && (
+                <div className="editor-tools-content" id="markdown-editor-tools-content">
+                  {project && (
+                    <section className="editor-tools-section" aria-label="内容组件">
+                      <div className="editor-tools-section-title"><Boxes size={14} /><span>内容组件</span></div>
+                      <ThemedSelect
+                        ariaLabel="选择组件并应用"
+                        value=""
+                        placeholder={components.length === 0 ? '暂无可用组件' : '选择组件并应用'}
+                        options={components.map((component) => ({
+                          value: component.id,
+                          label: `${component.type === 'list' ? '列表' : '表格'} · ${component.name}`,
+                        }))}
+                        onValueChange={applyComponentToSelection}
+                        disabled={components.length === 0}
+                      />
+                    </section>
+                  )}
+                  <section className="editor-tools-section" aria-label="分页设置">
+                    <div className="editor-tools-section-title"><Plus size={14} /><span>插入分页</span></div>
+                    <label className="editor-tools-field">
+                      <span>新页布局</span>
+                      <ThemedSelect
+                        ariaLabel="分页后的页面布局"
+                        value={
+                          theme.layouts[pageBreakLayout]?.pageType === 'content'
+                            ? `${pageBreakLayoutValuePrefix}${pageBreakLayout}`
+                            : defaultPageBreakLayoutValue
+                        }
+                        options={[
+                          { value: defaultPageBreakLayoutValue, label: '正文默认布局' },
+                          ...Object.values(theme.layouts)
+                            .filter((layout) => layout.pageType === 'content')
+                            .map((layout) => ({
+                              value: `${pageBreakLayoutValuePrefix}${layout.id}`,
+                              label: `${layout.name}${theme.layoutDefaults.content === layout.id ? '（默认）' : ''}`,
+                            })),
+                        ]}
+                        onValueChange={(value) => {
+                          setPageBreakLayout(
+                            value === defaultPageBreakLayoutValue
+                              ? ''
+                              : value.slice(pageBreakLayoutValuePrefix.length),
+                          )
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="button button-secondary editor-tools-page-break"
+                      onClick={insertPageBreak}
+                      title="在光标所在行之后插入新页分页标记"
+                    >
+                      <Plus size={14} /> 插入分页符
+                    </button>
+                  </section>
+                </div>
+              )}
+            </div>
             <CodeMirror
               value={markdownText}
               className="markdown-editor-cm"
@@ -687,8 +878,11 @@ function App() {
         ) : activity === 'components' ? (
           <ComponentWorkbench
             components={components}
+            componentDrafts={componentDrafts}
+            theme={theme}
             isProjectOpen={project !== null}
             onCreate={createComponent}
+            onDraftChange={updateComponentDraft}
             onUpdate={updateComponent}
             onDuplicate={duplicateComponent}
             onDelete={removeComponent}
@@ -700,7 +894,7 @@ function App() {
             isDirty={project !== null && isDirty}
             canSave={project !== null}
             assets={project?.assets ?? {}}
-            components={components}
+            components={previewComponents}
             themes={project?.themes ?? []}
             activeThemePath={project?.manifest.defaultTheme}
             presentation={presentation}
@@ -762,7 +956,7 @@ function App() {
                 presentation={presentation}
                 theme={theme}
                 assets={project?.assets}
-                components={components}
+                components={previewComponents}
                 onNavigate={navigateTo}
               />
             ) : (
@@ -793,7 +987,7 @@ function App() {
         <div className="project-dialog-backdrop">
           <section className="unsaved-dialog" role="dialog" aria-modal="true" aria-labelledby="unsaved-title">
             <h2 id="unsaved-title">当前项目有未保存的更改</h2>
-            <p>切换项目之前，是否保存对 {project?.manifest.mainDocument} 的更改？</p>
+            <p>切换项目之前，是否保存当前文档、主题或组件的更改？</p>
             {diagnostic && <p className="project-home-error" role="alert">{diagnostic}</p>}
             <div className="unsaved-dialog-actions">
               <button className="button button-secondary" type="button" onClick={() => {

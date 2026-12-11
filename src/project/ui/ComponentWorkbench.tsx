@@ -1,13 +1,17 @@
 import { useState } from 'react'
 import type { ReusableComponent, ReusableComponentType } from '../domain/reusableComponent'
+import type { PresentationTheme } from '../domain/theme'
 import { ComponentEditorCanvas } from './ComponentEditorCanvas'
 import { ComponentInspector } from './ComponentInspector'
 import { ComponentLibraryPanel } from './ComponentLibraryPanel'
 
 interface ComponentWorkbenchProps {
   components: ReusableComponent[]
+  componentDrafts: Readonly<Record<string, ReusableComponent>>
+  theme: PresentationTheme
   isProjectOpen: boolean
   onCreate: (type: ReusableComponentType) => Promise<ReusableComponent>
+  onDraftChange: (component: ReusableComponent) => void
   onUpdate: (component: ReusableComponent) => Promise<void>
   onDuplicate: (id: string) => Promise<ReusableComponent>
   onDelete: (id: string) => Promise<void>
@@ -19,8 +23,11 @@ function getErrorMessage(error: unknown): string {
 
 export function ComponentWorkbench({
   components,
+  componentDrafts,
+  theme,
   isProjectOpen,
   onCreate,
+  onDraftChange,
   onUpdate,
   onDuplicate,
   onDelete,
@@ -33,8 +40,15 @@ export function ComponentWorkbench({
   const [error, setError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const selectedComponent = components.find((component) => component.id === selectedId) ?? null
-  const draft = draftState.id === selectedId ? draftState.component : selectedComponent
-  const updateDraft = (component: ReusableComponent) => setDraftState({ id: selectedId, component })
+  const draft = draftState.id === selectedId
+    ? draftState.component
+    : selectedId
+      ? componentDrafts[selectedId] ?? selectedComponent
+      : null
+  const updateDraft = (component: ReusableComponent) => {
+    setDraftState({ id: selectedId, component })
+    onDraftChange(component)
+  }
 
   const create = async (type: ReusableComponentType) => {
     try {
@@ -73,7 +87,6 @@ export function ComponentWorkbench({
     setIsSaving(true)
     try {
       await onUpdate(draft)
-      setDraftState({ id: draft.id, component: draft })
       setError('')
     } catch (cause) {
       setError(getErrorMessage(cause))
@@ -93,7 +106,7 @@ export function ComponentWorkbench({
         onDuplicate={(id) => void duplicate(id)}
         onDelete={(id) => void remove(id)}
       />
-      <ComponentEditorCanvas component={draft} />
+      <ComponentEditorCanvas component={draft} theme={theme} />
       <ComponentInspector
         component={draft}
         onChange={updateDraft}
