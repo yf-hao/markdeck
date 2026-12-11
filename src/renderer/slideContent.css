@@ -1,0 +1,195 @@
+.presentation-slide {
+  font-family: var(--slide-body-font, Inter, "Noto Sans SC", system-ui, sans-serif);
+}
+
+.presentation-slide h1,
+.presentation-slide h2,
+.presentation-slide h3 {
+  font-family: var(--slide-heading-font, var(--slide-body-font));
+  line-height: 1.2;
+}
+
+.presentation-slide code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.layout-canvas {
+  position: relative;
+  overflow: hidden;
+  padding: 0 !important;
+  container-type: size;
+}
+
+.layout-element {
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  user-select: none;
+}
+
+.layout-element-html {
+  display: block !important;
+  padding: 1.2% !important;
+  overflow: auto !important;
+}
+
+.layout-element-html > :first-child {
+  margin-top: 0;
+}
+
+.layout-element-html > :last-child {
+  margin-bottom: 0;
+}
+
+.layout-element-html .layout-element-content {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 1.2%;
+  overflow: auto;
+}
+
+.layout-element-html p,
+.layout-element-html li,
+.layout-element-html table {
+  font-size: inherit;
+}
+
+.layout-element-html h1,
+.layout-element-html h2,
+.layout-element-html h3 {
+  margin-top: 0;
+  line-height: 1.25;
+}
+
+.layout-element-html p,
+.layout-element-html li {
+  line-height: 1.55;
+}
+
+.layout-element-html .toc-list {
+  padding-left: 1.2em;
+  line-height: 1.6;
+}
+
+.layout-element-html .toc-list button {
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.layout-element-html pre {
+  max-height: 45%;
+  overflow: auto;
+  padding: 0.8em;
+  border-radius: 8px;
+  background: var(--slide-code-background);
+  font-size: 0.75em;
+}
+
+.layout-element-html table {
+  border-collapse: collapse;
+}
+
+.layout-element-html th,
+.layout-element-html td {
+  padding: 0.35em 0.6em;
+  border: 1px solid var(--slide-border);
+}
+
+.layout-element-html th,
+.layout-element-html blockquote {
+  background: var(--slide-surface);
+}
+
+.layout-element-html a {
+  color: var(--slide-accent);
+}
+
+.layout-element-html blockquote {
+  margin-left: 0;
+  padding: 0.5em 0.9em;
+  border-left: 4px solid var(--slide-accent);
+  color: var(--slide-muted);
+}
+
+.layout-two-column .layout-element-html {
+  column-count: 2;
+  column-gap: 5%;
+}
+
+.layout-two-column .layout-element-html h1,
+.layout-two-column .layout-element-html h2,
+.layout-two-column .layout-element-html h3,
+.layout-two-column .layout-element-html pre,
+.layout-two-column .layout-element-html table {
+  break-inside: avoid;
+}
+
+.layout-focus {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  text-align: center;
+  font-size: clamp(18px, 2.2vw, 30px);
+}
+
+.presentation-slide.active.layout-focus {
+  display: grid;
+}
+
+.layout-focus > div {
+  width: 82%;
+}
+
+.toc-list {
+  line-height: 1.8;
+}
+
+.toc-list li {
+  margin-left: calc(var(--depth, 1) * 18px);
+}
+
+.toc-list button {
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.toc-level-1 {
+  margin-left: 0;
+}
+
+.toc-level-2 {
+  margin-left: 1.4em;
+}
+
+.toc-level-3 {
+  margin-left: 2.8em;
+}
+
+.toc-level-4 {
+  margin-left: 4.2em;
+}
+
+.presentation-slide .layout-element[data-binding="slide.body"] .layout-element-content > ul,
+.presentation-slide .layout-element[data-binding="slide.body"] .layout-element-content > ol {
+  margin-block: 1em;
+  margin-inline: 0;
+  /* Match the browser's usual 40px list indent at a 1280px slide width. */
+  padding-inline-start: 3.125cqw;
+  list-style-position: outside;
+}
+
+.presentation-slide .layout-element[data-binding="slide.body"] .layout-element-content > ul ul,
+.presentation-slide .layout-element[data-binding="slide.body"] .layout-element-content > ul ol,
+.presentation-slide .layout-element[data-binding="slide.body"] .layout-element-content > ol ul,
+.presentation-slide .layout-element[data-binding="slide.body"] .layout-element-content > ol ol {
+  margin-block: 0;
+  padding-inline-start: 3.125cqw;
+}

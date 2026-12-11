@@ -47,6 +47,7 @@ import { SlideView } from './renderer/SlideView'
 import { SlideThumbnail } from './renderer/SlideThumbnail'
 import defaultMarkdown from '../examples/lesson.md?raw'
 import './App.css'
+import './renderer/slideContent.css'
 
 type Activity = 'project' | 'content' | 'theme' | 'components'
 type Appearance = 'light' | 'dark'

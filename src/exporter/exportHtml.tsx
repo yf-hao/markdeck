@@ -4,6 +4,7 @@ import type { Presentation } from '../core/model'
 import { defaultTheme, getThemeCss, type PresentationTheme } from '../project/domain/theme'
 import type { ReusableComponent } from '../project/domain/reusableComponent'
 import { SlideView } from '../renderer/SlideView'
+import slideContentCss from '../renderer/slideContent.css?inline'
 
 export interface ExportAssets {
   fonts: Record<string, string>
@@ -20,30 +21,10 @@ body{min-height:100vh;display:flex;flex-direction:column}
 .player-toolbar button:hover,.player-controls button:hover{background:#334155}
 .player-status{color:#cbd5e1;font-size:14px}
 .player-main{flex:1;display:grid;place-items:center;padding:24px}
-.slide{display:none;width:min(94vw,calc((100vh - 112px)*16/9));aspect-ratio:16/9;overflow:auto;background:var(--slide-background,#fff);color:var(--slide-foreground,#172033);box-shadow:0 24px 80px #0006;padding:0;font-family:var(--slide-body-font,Inter,"Noto Sans SC",system-ui,sans-serif);font-size:clamp(16px,2vw,28px)}
+.slide{display:none;width:min(94vw,calc((100vh - 112px)*16/9));aspect-ratio:16/9;overflow:auto;background:var(--slide-background,#fff);color:var(--slide-foreground,#172033);box-shadow:0 24px 80px #0006;padding:0;font-size:clamp(16px,2vw,28px)}
 .slide.active{display:flex;flex-direction:column;justify-content:center}
-.layout-canvas{position:relative;overflow:hidden;padding:0!important;container-type:size}
-.layout-element{box-sizing:border-box;border:1px solid transparent;user-select:none}
-.layout-element-html{display:block!important;padding:1.2%!important;overflow:auto!important}
-.layout-element-html>:first-child{margin-top:0}.layout-element-html>:last-child{margin-bottom:0}
-.layout-element-html .toc-list{padding-left:1.2em;line-height:1.6}.layout-element-html .toc-list button{color:inherit;font-size:inherit}
-.layout-two-column .layout-element-html{column-count:2;column-gap:5%}
-.layout-focus{text-align:center}
-.slide h1,.slide h2,.slide h3{line-height:1.2;font-family:var(--slide-heading-font,var(--slide-body-font))}
-.slide pre{max-height:48%;overflow:auto;padding:1em;background:var(--slide-code-background,#f3f4f6);border-radius:10px;font-size:.72em}
-.slide code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.slide table{border-collapse:collapse}.slide th,.slide td{padding:.35em .6em;border:1px solid var(--slide-border,#ccd4df)}.slide th,.slide blockquote{background:var(--slide-surface,#f4f7fb)}.slide a{color:var(--slide-accent,#2563c9)}.slide blockquote{margin-left:0;padding:.5em .9em;border-left:4px solid var(--slide-accent,#2563c9);color:var(--slide-muted,#667085)}
-.layout-two-column>div{column-count:2;column-gap:5%}
-.layout-two-column h1,.layout-two-column h2,.layout-two-column h3,.layout-two-column pre,.layout-two-column table{break-inside:avoid}
-.layout-focus{align-items:center;justify-items:center;text-align:center;font-size:clamp(18px,2.2vw,30px)}
-.slide.active.layout-focus{display:grid}
-.layout-focus>div{width:82%}
-.toc-list{line-height:1.8}
-.toc-list li{margin-left:calc(var(--depth,1)*18px)}
-.toc-list button{border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}
 .player-controls{height:64px;display:flex;align-items:center;justify-content:center;gap:16px}
 .player-controls button:disabled{opacity:.45;cursor:default}
-.toc-level-1{margin-left:0}.toc-level-2{margin-left:1.4em}.toc-level-3{margin-left:2.8em}.toc-level-4{margin-left:4.2em}
 html:fullscreen,html:fullscreen body{width:100%;height:100%;overflow:hidden;margin:0;padding:0}
 html:fullscreen .player-toolbar{display:none}
 html:fullscreen .player-main{padding:0;min-height:100vh;display:flex;align-items:center;justify-content:center}
@@ -98,7 +79,7 @@ export function buildExportHtml(
   font-weight: 700;
 }
 `
-  const css = `${fontFaceCss}\n${playerCss}\n${getThemeCss(theme)}\n${embedKatexFonts(assets.katexCss, assets.fonts)}\n${assets.highlightCss}`
+  const css = `${fontFaceCss}\n${playerCss}\n${slideContentCss}\n${getThemeCss(theme)}\n${embedKatexFonts(assets.katexCss, assets.fonts)}\n${assets.highlightCss}`
   const slides = presentation.slides
     .map((slide) => renderToStaticMarkup(
       <SlideView

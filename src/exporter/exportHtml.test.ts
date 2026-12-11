@@ -38,7 +38,8 @@ describe('buildExportHtml', () => {
     expect(html).toContain('html:fullscreen .player-controls{display:none}')
     expect(html).toContain("event.code === 'Space'")
     expect(html).toContain('class="presentation-slide slide layout-canvas layout-content layout-single"')
-    expect(html).toContain('.toc-list button{border:0;background:none;color:inherit')
+    expect(html).toContain('.toc-list button')
+    expect(html).toContain('3.125cqw')
 
     const customizedHtml = buildExportHtml(presentation, assets, {
       ...defaultTheme,
