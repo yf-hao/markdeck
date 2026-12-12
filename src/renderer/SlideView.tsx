@@ -24,6 +24,7 @@ interface SlideViewProps {
   listFontSizeMode?: 'component' | 'theme'
   onNavigate?: (slideId: string) => void
   selectedContentBlockId?: string | null
+  selectedContentBlockIds?: ReadonlySet<string>
   onSelectContentBlock?: (block: ContentBlock) => void
   onEditContentBlock?: (block: ContentBlock) => void
   selectedElementId?: string
@@ -264,6 +265,7 @@ export function SlideView({
   listFontSizeMode = 'theme',
   onNavigate,
   selectedContentBlockId,
+  selectedContentBlockIds,
   onSelectContentBlock,
   onEditContentBlock,
   selectedElementId,
@@ -290,10 +292,11 @@ export function SlideView({
     root.querySelectorAll<HTMLElement>('[data-markdeck-id]').forEach((element) => {
       element.classList.toggle(
         'is-content-selected',
-        element.dataset.markdeckId === selectedContentBlockId,
+        element.dataset.markdeckId === selectedContentBlockId
+          || selectedContentBlockIds?.has(element.dataset.markdeckId ?? '') === true,
       )
     })
-  }, [selectedContentBlockId, slide.html, slide.id])
+  }, [selectedContentBlockId, selectedContentBlockIds, slide.html, slide.id])
   const style = {
     ...getThemeStyle(theme),
     position: 'relative',

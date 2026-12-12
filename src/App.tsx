@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
 import { EditorView, scrollPastEnd } from '@codemirror/view'
@@ -25,7 +25,7 @@ import { createMarkdownPageBreakInsertion } from './markdown/pageBreak'
 import { parsePresentation } from './markdown/parsePresentation'
 import { formatHeadingNumber } from './markdown/headingNumbering'
 import { createPlainTextContentReplacement, getPlainTextContentEdit } from './markdown/contentEditing'
-import { replaceContentSourceRange } from './markdown/contentBlocks'
+import { insertContentAnchor, isContentAnchorId, replaceContentSourceRange } from './markdown/contentBlocks'
 import { createProject, openProject, saveProjectDocument, saveProjectTheme } from './project/application/projectUseCases'
 import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
 import { isDesktopApp, tauriProjectGateway } from './project/adapters/tauriProjectGateway'
@@ -41,18 +41,40 @@ import type { ComponentRepository } from './project/domain/componentRepository'
 import type { ProjectSnapshot } from './project/domain/project'
 import type { ReusableComponent, ReusableComponentType } from './project/domain/reusableComponent'
 import { defaultTheme, parseTheme, serializeTheme, type PresentationTheme } from './project/domain/theme'
+import {
+  createEmptyMotionDocument,
+  motionDocumentSchema,
+  motionStepSchema,
+  motionEffectIds,
+  type MotionDocument,
+  type MotionEffectId,
+} from './project/domain/motion'
 import { ComponentWorkbench } from './project/ui/ComponentWorkbench'
 import { ProjectHome } from './project/ui/ProjectHome'
 import { ThemedSelect } from './project/ui/ThemedSelect'
 import { ThemeEditor } from './project/ui/ThemeEditor'
 import { SlideView } from './renderer/SlideView'
 import { SlideThumbnail } from './renderer/SlideThumbnail'
+import {
+  prepareSlideMotionPlayback,
+  validateMotionTargets,
+  type SlideMotionPlayback,
+} from './renderer/motion/slideMotionPlayback'
 import defaultMarkdown from '../examples/lesson.md?raw'
 import './App.css'
 import './renderer/slideContent.css'
 
 type Activity = 'project' | 'content' | 'theme' | 'components'
 type Appearance = 'light' | 'dark'
+type ContentMode = 'basic' | 'motion'
+
+const motionEffectLabels: Record<MotionEffectId, string> = {
+  'fade-in': '淡入',
+  'rise-in': '上移进入',
+  'slide-in': '滑入',
+  emphasis: '强调',
+}
+const noMotionTargets: ReadonlySet<string> = new Set()
 
 const defaultPageBreakLayoutValue = '__markdeck_default_layout__'
 const pageBreakLayoutValuePrefix = 'layout:'
@@ -63,6 +85,14 @@ interface ContentEditDraft {
   prefix: string
   value: string
 }
+
+interface PlaybackPosition {
+  slideId: string | null
+  stepIndex: number
+  restoreSteps: boolean
+}
+
+const noMotionSteps: MotionDocument['slides'][string]['steps'] = []
 
 function readInitialDraft(): { markdown: string; error: string } {
   try {
@@ -95,6 +125,13 @@ function App() {
   const [contentIssues, setContentIssues] = useState<string[]>([])
   const [activeSlideIndex, setActiveSlideIndex] = useState(0)
   const [selectedContentBlockId, setSelectedContentBlockId] = useState<string | null>(null)
+  const [motionSelection, setMotionSelection] = useState<{
+    slideId: string | null
+    ids: Set<string>
+  }>({ slideId: null, ids: new Set() })
+  const [contentMode, setContentMode] = useState<ContentMode>('basic')
+  const [motionDocument, setMotionDocument] = useState<MotionDocument>(createEmptyMotionDocument)
+  const [motionEffect, setMotionEffect] = useState<MotionEffectId>('fade-in')
   const [contentEditDraft, setContentEditDraft] = useState<ContentEditDraft | null>(null)
   const [slideViewMode, setSlideViewMode] = useState<'list' | 'thumbnails'>('list')
   const [activity, setActivity] = useState<Activity>('content')
@@ -102,6 +139,11 @@ function App() {
   const [diagnostic, setDiagnostic] = useState(isDesktop ? '' : initialDraft.error)
   const [storageDiagnostic, setStorageDiagnostic] = useState('')
   const [isPlaying, setIsPlaying] = useState(false)
+  const [playbackPosition, setPlaybackPosition] = useState<PlaybackPosition>({
+    slideId: null,
+    stepIndex: -1,
+    restoreSteps: false,
+  })
   const [isExporting, setIsExporting] = useState(false)
   const [isProjectBusy, setIsProjectBusy] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -109,6 +151,19 @@ function App() {
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
   const [pendingProjectAction, setPendingProjectAction] = useState<(() => Promise<void>) | null>(null)
   const editorViewRef = useRef<EditorView | null>(null)
+  const presentationStageRef = useRef<HTMLElement | null>(null)
+  const motionPlaybackRef = useRef<{
+    slideId: string
+    playback: SlideMotionPlayback | null
+    error?: string
+  } | null>(null)
+  const playbackTransitionRef = useRef(false)
+  const playbackEpochRef = useRef(0)
+  const playbackPositionRef = useRef(playbackPosition)
+  const updatePlaybackPosition = useCallback((position: PlaybackPosition) => {
+    playbackPositionRef.current = position
+    setPlaybackPosition(position)
+  }, [])
   const [pageBreakLayout, setPageBreakLayout] = useState('')
   const [isEditorToolsExpanded, setIsEditorToolsExpanded] = useState(false)
   const previewComponents = useMemo(
@@ -193,6 +248,8 @@ function App() {
     setSavedTheme(loadedTheme)
     setComponents(loadedComponents)
     setComponentDrafts({})
+    setMotionDocument(createEmptyMotionDocument())
+    setMotionSelection({ slideId: null, ids: new Set() })
   }
 
   const selectProjectTheme = async (path: string) => {
@@ -488,6 +545,22 @@ function App() {
   }, [])
 
   const activeSlide = presentation?.slides[activeSlideIndex]
+  const selectedMotionTargetIds = motionSelection.slideId === activeSlide?.id
+    ? motionSelection.ids
+    : noMotionTargets
+  const activeMotionSteps = useMemo(
+    () => activeSlide
+      ? motionDocument.slides[activeSlide.id]?.steps ?? noMotionSteps
+      : noMotionSteps,
+    [activeSlide, motionDocument],
+  )
+  const playbackStepIndex = playbackPosition.slideId === activeSlide?.id
+    ? playbackPosition.stepIndex
+    : -1
+  const selectedMotionBlocks = activeSlide?.contentBlocks?.filter(
+    (block) => selectedMotionTargetIds.has(block.id),
+  ) ?? []
+
   const outlineBySlide = useMemo(() => {
     const labels = new Map<string, string>()
     for (const entry of presentation?.outline ?? []) {
@@ -508,9 +581,20 @@ function App() {
         : outlineBySlide.get(slide.id) ?? slide.navigationTitle ?? slide.title
   )
 
+  const navigateToIndex = useCallback((
+    index: number,
+    stepIndex = -1,
+    restoreSteps = false,
+  ) => {
+    const slide = presentation?.slides[index]
+    if (!slide) return
+    setActiveSlideIndex(index)
+    updatePlaybackPosition({ slideId: slide.id, stepIndex, restoreSteps })
+  }, [presentation, updatePlaybackPosition])
+
   const navigateTo = (slideId: string) => {
     const index = presentation?.slides.findIndex((slide) => slide.id === slideId) ?? -1
-    if (index >= 0) setActiveSlideIndex(index)
+    if (index >= 0) navigateToIndex(index)
   }
 
   const selectContentBlock = (block: NonNullable<Slide['contentBlocks']>[number]) => {
@@ -530,6 +614,80 @@ function App() {
     })
     editor.focus()
     setDiagnostic('')
+  }
+
+  const toggleMotionTarget = (block: ContentBlock) => {
+    setMotionSelection((current) => {
+      const next = new Set(current.slideId === activeSlide?.id ? current.ids : [])
+      if (next.has(block.id)) next.delete(block.id)
+      else next.add(block.id)
+      return { slideId: activeSlide?.id ?? null, ids: next }
+    })
+    setDiagnostic('')
+  }
+
+  const addMotionStep = () => {
+    const slide = activeSlide
+    const editor = editorViewRef.current
+    if (!slide || !editor || selectedMotionBlocks.length === 0) {
+      setDiagnostic('请先在当前幻灯片中选择一个或多个内容块。')
+      return
+    }
+
+    try {
+      const source = editor.state.doc.toString()
+      let anchoredSource = source
+      const targets = selectedMotionBlocks
+        .slice()
+        .sort((left, right) => right.sourceRange.start - left.sourceRange.start)
+        .map((block) => {
+          if (isContentAnchorId(block.id)) {
+            return { kind: 'content-block' as const, id: block.id }
+          }
+          const id = crypto.randomUUID()
+          anchoredSource = insertContentAnchor(
+            anchoredSource,
+            block.sourceRange,
+            source.slice(block.sourceRange.start, block.sourceRange.end),
+            id,
+            block.kind,
+          )
+          return { kind: 'content-block' as const, id }
+        })
+      const step = motionStepSchema.parse({
+        id: crypto.randomUUID(),
+        targets,
+        effect: motionEffect,
+      })
+      const currentSlide = motionDocument.slides[slide.id]
+      const nextDocument = motionDocumentSchema.parse({
+        ...motionDocument,
+        slides: {
+          ...motionDocument.slides,
+          [slide.id]: { steps: [...(currentSlide?.steps ?? []), step] },
+        },
+      })
+
+      if (anchoredSource !== source) {
+        editor.dispatch({
+          changes: { from: 0, to: editor.state.doc.length, insert: anchoredSource },
+        })
+      }
+      setMotionDocument(nextDocument)
+      setMotionSelection({ slideId: slide.id, ids: new Set(targets.map((target) => target.id)) })
+      setDiagnostic('')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法创建动效步骤。')
+    }
+  }
+
+  const removeMotionStep = (stepId: string) => {
+    if (!activeSlide) return
+    const steps = activeMotionSteps.filter((step) => step.id !== stepId)
+    const slides = { ...motionDocument.slides }
+    if (steps.length === 0) delete slides[activeSlide.id]
+    else slides[activeSlide.id] = { steps }
+    setMotionDocument(motionDocumentSchema.parse({ ...motionDocument, slides }))
   }
 
   const editContentBlock = (block: ContentBlock) => {
@@ -594,12 +752,34 @@ function App() {
   }
 
   const navigate = useCallback((direction: -1 | 1) => {
-    setActiveSlideIndex((index) =>
-      Math.max(0, Math.min(index + direction, (presentation?.slides.length ?? 1) - 1)),
+    const targetIndex = Math.max(
+      0,
+      Math.min(activeSlideIndex + direction, (presentation?.slides.length ?? 1) - 1),
     )
-  }, [presentation?.slides.length])
+    const targetSlide = presentation?.slides[targetIndex]
+    setActiveSlideIndex(targetIndex)
+    updatePlaybackPosition({
+      slideId: targetSlide?.id ?? null,
+      stepIndex: -1,
+      restoreSteps: false,
+    })
+  }, [activeSlideIndex, presentation, updatePlaybackPosition])
 
   const startPresentation = () => {
+    if (!presentation || !activeSlide) return
+    try {
+      presentation.slides.forEach((slide) => {
+        validateMotionTargets(
+          slide,
+          motionDocument.slides[slide.id]?.steps ?? noMotionSteps,
+        )
+      })
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '动效目标校验失败。')
+      return
+    }
+    setDiagnostic('')
+    updatePlaybackPosition({ slideId: activeSlide.id, stepIndex: -1, restoreSteps: false })
     if (!document.documentElement.requestFullscreen) {
       setDiagnostic('浏览器不支持网页全屏；可使用浏览器自身的全屏功能。')
       setIsPlaying(true)
@@ -616,6 +796,105 @@ function App() {
     })
   }
 
+  const advancePlayback = useCallback(async () => {
+    if (!activeSlide || !presentation || playbackTransitionRef.current) return
+    const nextStepIndex = playbackStepIndex + 1
+    if (nextStepIndex < activeMotionSteps.length) {
+      const prepared = motionPlaybackRef.current
+      if (prepared?.slideId !== activeSlide.id || !prepared.playback) {
+        setDiagnostic(prepared?.error ?? '当前幻灯片的动效尚未准备好。')
+        return
+      }
+
+      const epoch = ++playbackEpochRef.current
+      playbackTransitionRef.current = true
+      try {
+        await prepared.playback.playStep(nextStepIndex)
+        if (playbackEpochRef.current === epoch) {
+          updatePlaybackPosition({
+            slideId: activeSlide.id,
+            stepIndex: nextStepIndex,
+            restoreSteps: false,
+          })
+          setDiagnostic('')
+        }
+      } catch (error) {
+        if (
+          playbackEpochRef.current === epoch
+          && !(error instanceof DOMException && error.name === 'AbortError')
+        ) {
+          setDiagnostic(error instanceof Error ? error.message : '动效播放失败。')
+        }
+      } finally {
+        if (playbackEpochRef.current === epoch) playbackTransitionRef.current = false
+      }
+      return
+    }
+
+    if (activeSlideIndex < presentation.slides.length - 1) navigate(1)
+  }, [
+    activeMotionSteps,
+    activeSlide,
+    activeSlideIndex,
+    navigate,
+    playbackStepIndex,
+    presentation,
+    updatePlaybackPosition,
+  ])
+
+  const reversePlayback = useCallback(async () => {
+    if (!activeSlide || !presentation || playbackTransitionRef.current) return
+    if (playbackStepIndex >= 0) {
+      const prepared = motionPlaybackRef.current
+      if (prepared?.slideId !== activeSlide.id || !prepared.playback) {
+        setDiagnostic(prepared?.error ?? '当前幻灯片的动效尚未准备好。')
+        return
+      }
+
+      const epoch = ++playbackEpochRef.current
+      playbackTransitionRef.current = true
+      try {
+        await prepared.playback.reverseStep(playbackStepIndex)
+        if (playbackEpochRef.current === epoch) {
+          updatePlaybackPosition({
+            slideId: activeSlide.id,
+            stepIndex: playbackStepIndex - 1,
+            restoreSteps: false,
+          })
+          setDiagnostic('')
+        }
+      } catch (error) {
+        if (
+          playbackEpochRef.current === epoch
+          && !(error instanceof DOMException && error.name === 'AbortError')
+        ) {
+          setDiagnostic(error instanceof Error ? error.message : '动效回退失败。')
+        }
+      } finally {
+        if (playbackEpochRef.current === epoch) playbackTransitionRef.current = false
+      }
+      return
+    }
+
+    const previousIndex = activeSlideIndex - 1
+    const previousSlide = presentation.slides[previousIndex]
+    if (!previousSlide) return
+    const previousStepCount = motionDocument.slides[previousSlide.id]?.steps.length ?? 0
+    setActiveSlideIndex(previousIndex)
+    updatePlaybackPosition({
+      slideId: previousSlide.id,
+      stepIndex: previousStepCount - 1,
+      restoreSteps: previousStepCount > 0,
+    })
+  }, [
+    activeSlide,
+    activeSlideIndex,
+    motionDocument,
+    playbackStepIndex,
+    presentation,
+    updatePlaybackPosition,
+  ])
+
   const exportHtml = async () => {
     if (!presentation) return
     setIsExporting(true)
@@ -631,6 +910,73 @@ function App() {
     }
   }
 
+  useLayoutEffect(() => {
+    if (!isPlaying || !activeSlide) {
+      motionPlaybackRef.current?.playback?.cancel()
+      motionPlaybackRef.current = null
+      return
+    }
+
+    const slideNode = presentationStageRef.current?.querySelector<HTMLElement>('.presentation-slide')
+    if (!slideNode) {
+      motionPlaybackRef.current = {
+        slideId: activeSlide.id,
+        playback: null,
+        error: '播放器画布尚未就绪。',
+      }
+      return
+    }
+
+    let playback: SlideMotionPlayback
+    try {
+      playback = prepareSlideMotionPlayback(slideNode, activeMotionSteps)
+      motionPlaybackRef.current = { slideId: activeSlide.id, playback }
+    } catch (error) {
+      motionPlaybackRef.current = {
+        slideId: activeSlide.id,
+        playback: null,
+        error: error instanceof Error ? error.message : '无法准备当前页动效。',
+      }
+      return
+    }
+
+    const position = playbackPositionRef.current
+    if (
+      position.slideId === activeSlide.id
+      && position.restoreSteps
+      && position.stepIndex >= 0
+    ) {
+      const epoch = ++playbackEpochRef.current
+      playbackTransitionRef.current = true
+      void (async () => {
+        try {
+          await playback.playThrough(position.stepIndex)
+          if (playbackEpochRef.current === epoch) {
+            updatePlaybackPosition({ ...position, restoreSteps: false })
+          }
+        } catch (error) {
+          if (
+            playbackEpochRef.current === epoch
+            && !(error instanceof DOMException && error.name === 'AbortError')
+          ) {
+            setDiagnostic(error instanceof Error ? error.message : '无法恢复当前页动效进度。')
+          }
+        } finally {
+          if (playbackEpochRef.current === epoch) playbackTransitionRef.current = false
+        }
+      })()
+    }
+
+    return () => {
+      playbackEpochRef.current += 1
+      playbackTransitionRef.current = false
+      playback.cancel()
+      if (motionPlaybackRef.current?.playback === playback) {
+        motionPlaybackRef.current = null
+      }
+    }
+  }, [activeMotionSteps, activeSlide, isPlaying, updatePlaybackPosition])
+
   useEffect(() => {
     if (!isPlaying) return
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -639,25 +985,41 @@ function App() {
       }
       if (event.key === 'ArrowRight' || event.code === 'Space') {
         event.preventDefault()
-        navigate(1)
+        void advancePlayback()
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault()
-        navigate(-1)
+        void reversePlayback()
       } else if (event.key === 'Home') {
-        setActiveSlideIndex(0)
+        navigateToIndex(0)
       } else if (event.key === 'End') {
-        setActiveSlideIndex((presentation?.slides.length ?? 1) - 1)
+        navigateToIndex((presentation?.slides.length ?? 1) - 1)
       } else if (event.key === 'Escape') {
         setIsPlaying(false)
       }
     }
     document.addEventListener('keydown', handleKeyDown, true)
     return () => document.removeEventListener('keydown', handleKeyDown, true)
-  }, [isPlaying, navigate, presentation?.slides.length])
+  }, [
+    advancePlayback,
+    isPlaying,
+    navigateToIndex,
+    presentation?.slides.length,
+    reversePlayback,
+  ])
 
   if (isPlaying && activeSlide && presentation) {
     return (
-      <main className="presentation-mode">
+      <main
+        ref={presentationStageRef}
+        className="presentation-mode"
+        onClick={(event) => {
+          if (
+            event.target instanceof Element
+            && event.target.closest('button,a,input,textarea,select')
+          ) return
+          void advancePlayback()
+        }}
+      >
         {(diagnostic || presentation?.contentIssues?.[0] || presentation?.componentIssues?.[0]) && (
           <div className="presentation-notice" role="status">
             {diagnostic || presentation?.contentIssues?.[0] || presentation?.componentIssues?.[0]}
@@ -671,6 +1033,32 @@ function App() {
           components={previewComponents}
           onNavigate={navigateTo}
         />
+        <div className="presentation-controls" aria-label="演示步骤控制">
+          <button
+            type="button"
+            aria-label="上一步"
+            disabled={playbackStepIndex < 0 && activeSlideIndex <= 0}
+            onClick={() => { void reversePlayback() }}
+          >
+            <ChevronLeft size={17} /> 上一步
+          </button>
+          <span aria-live="polite">
+            {activeMotionSteps.length > 0
+              ? `动效 ${Math.max(0, playbackStepIndex + 1)} / ${activeMotionSteps.length}`
+              : `第 ${activeSlideIndex + 1} / ${presentation.slides.length} 页`}
+          </span>
+          <button
+            type="button"
+            aria-label="下一步"
+            disabled={
+              playbackStepIndex >= activeMotionSteps.length - 1
+              && activeSlideIndex >= presentation.slides.length - 1
+            }
+            onClick={() => { void advancePlayback() }}
+          >
+            下一步 <ChevronRight size={17} />
+          </button>
+        </div>
       </main>
     )
   }
@@ -881,13 +1269,37 @@ function App() {
         </aside>}
 
         {activity === 'content' ? (
-          <section className="editor-panel" aria-label="Markdown 编辑器">
+          <section
+            className="editor-panel"
+            aria-label={contentMode === 'basic' ? 'Markdown 编辑器' : '动效工作区'}
+          >
             <div className="pane-header">
               <FileText size={16} />
               <span>{project?.manifest.mainDocument ?? 'lesson.md'}</span>
+              <div className="content-mode-toggle" role="group" aria-label="内容模式">
+                <button
+                  type="button"
+                  aria-pressed={contentMode === 'basic'}
+                  className={contentMode === 'basic' ? 'active' : ''}
+                  onClick={() => {
+                    setContentMode('basic')
+                    setMotionSelection({ slideId: activeSlide?.id ?? null, ids: new Set() })
+                  }}
+                >
+                  基础
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={contentMode === 'motion'}
+                  className={contentMode === 'motion' ? 'active' : ''}
+                  onClick={() => setContentMode('motion')}
+                >
+                  动效
+                </button>
+              </div>
               <span className={`tab-unsaved${isDirty ? ' is-dirty' : ''}`} title={project ? (isDirty ? '尚未保存到项目' : '项目文档已保存') : '自动保存到浏览器草稿'} />
             </div>
-            <div className={`editor-tools${isEditorToolsExpanded ? ' is-expanded' : ''}`}>
+            {contentMode === 'basic' && <div className={`editor-tools${isEditorToolsExpanded ? ' is-expanded' : ''}`}>
               <button
                 type="button"
                 className="editor-tools-toggle"
@@ -959,16 +1371,86 @@ function App() {
                   </section>
                 </div>
               )}
-            </div>
+            </div>}
             <CodeMirror
               value={markdownText}
-              className="markdown-editor-cm"
+              className={`markdown-editor-cm${contentMode === 'motion' ? ' is-hidden' : ''}`}
               theme={appearance}
               extensions={[markdown(), scrollPastEnd()]}
               onChange={saveDraft}
               onCreateEditor={(view) => { editorViewRef.current = view }}
               aria-label="Markdown 源码"
             />
+            {contentMode === 'motion' && (
+              <div className="motion-workbench">
+                <p className="motion-workbench-intro">
+                  点击右侧预览中的内容块来多选目标，再创建一个点击触发步骤。首次添加会为内容块写入稳定 UUID 锚点。
+                </p>
+                <section className="motion-workbench-section" aria-label="步骤效果">
+                  <h3>新步骤效果</h3>
+                  <div className="motion-effect-options" role="group" aria-label="新步骤效果">
+                    {motionEffectIds.map((effect) => (
+                      <button
+                        key={effect}
+                        type="button"
+                        aria-pressed={motionEffect === effect}
+                        className={motionEffect === effect ? 'active' : ''}
+                        onClick={() => setMotionEffect(effect)}
+                      >
+                        {motionEffectLabels[effect]}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="motion-target-selection">
+                    <span>已选择 {selectedMotionBlocks.length} / 32 个目标</span>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      disabled={selectedMotionBlocks.length === 0}
+                      onClick={() => setMotionSelection({ slideId: activeSlide?.id ?? null, ids: new Set() })}
+                    >
+                      清除选择
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="button button-primary motion-add-step"
+                    disabled={selectedMotionBlocks.length === 0 || selectedMotionBlocks.length > 32}
+                    onClick={addMotionStep}
+                  >
+                    添加步骤（{selectedMotionBlocks.length} 个目标）
+                  </button>
+                </section>
+                <section className="motion-workbench-section" aria-label="当前页动效步骤">
+                  <h3>当前页步骤（{activeMotionSteps.length}）</h3>
+                  {activeMotionSteps.length > 0 ? (
+                    <ol className="motion-step-list">
+                      {activeMotionSteps.map((step, index) => (
+                        <li key={step.id}>
+                          <span>
+                            <strong>步骤 {index + 1} · {motionEffectLabels[step.effect]}</strong>
+                            <small>{step.targets.length} 个目标 · 点击触发</small>
+                          </span>
+                          <button
+                            type="button"
+                            className="button button-secondary"
+                            aria-label={`删除步骤 ${index + 1}`}
+                            onClick={() => removeMotionStep(step.id)}
+                          >
+                            删除
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="motion-empty-state">当前页还没有动效步骤。</p>
+                  )}
+                </section>
+                <p className="motion-workbench-note" role="status">
+                  动效暂存于当前编辑会话；项目持久化和播放将在后续阶段接入。
+                </p>
+              </div>
+            )}
           </section>
         ) : activity === 'components' ? (
           <ComponentWorkbench
@@ -1032,6 +1514,9 @@ function App() {
                 <ChevronRight size={17} />
               </button>
             </div>
+            {contentMode === 'motion' && (
+              <span className="motion-preview-hint">点击内容块以选择动效目标</span>
+            )}
             <span className="preview-theme">演示主题：{theme.name}</span>
             <button
               type="button"
@@ -1053,9 +1538,10 @@ function App() {
                 assets={project?.assets}
                 components={previewComponents}
                 onNavigate={navigateTo}
-                selectedContentBlockId={selectedContentBlockId}
-                onSelectContentBlock={selectContentBlock}
-                onEditContentBlock={editContentBlock}
+                selectedContentBlockId={contentMode === 'basic' ? selectedContentBlockId : null}
+                selectedContentBlockIds={contentMode === 'motion' ? selectedMotionTargetIds : undefined}
+                onSelectContentBlock={contentMode === 'basic' ? selectContentBlock : toggleMotionTarget}
+                onEditContentBlock={contentMode === 'basic' ? editContentBlock : undefined}
               />
             ) : (
               <div className="parse-error" role="status">正在解析 Markdown…</div>
