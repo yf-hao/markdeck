@@ -32,6 +32,10 @@
   overflow: auto !important;
 }
 
+.layout-element-html:has(.has-motion-background) {
+  overflow: visible !important;
+}
+
 .layout-element-html > :first-child {
   margin-top: 0;
 }
@@ -48,6 +52,10 @@
   overflow: auto;
 }
 
+.layout-element-html .layout-element-content:has(.has-motion-background) {
+  overflow: visible;
+}
+
 .has-content-selection .layout-element-content [data-markdeck-id] {
   cursor: pointer;
 }
@@ -60,6 +68,35 @@
 .has-content-selection .layout-element-content [data-markdeck-id].is-content-selected {
   outline: 2px solid #2874e8;
   outline-offset: 3px;
+}
+
+.layout-element-content [data-markdeck-id].has-motion-background {
+  position: relative;
+  left: var(--markdeck-motion-offset-x, 0%);
+  top: var(--markdeck-motion-offset-y, 0%);
+  box-sizing: border-box;
+  width: var(--markdeck-motion-width, 100%);
+  min-height: var(--markdeck-motion-height, 0%);
+  padding: var(--markdeck-motion-padding, 0.5em);
+  border-radius: 0.2em;
+  background-color: var(--markdeck-motion-background);
+}
+
+.has-content-selection .layout-element-content [data-markdeck-id].has-motion-background.is-content-selected {
+  cursor: move;
+}
+
+.has-content-selection .layout-element-content [data-markdeck-id].has-motion-background.is-content-selected::after {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #2874e8;
+  border-radius: 3px;
+  background: white;
+  content: "";
+  cursor: nwse-resize;
 }
 
 .layout-element-html p,

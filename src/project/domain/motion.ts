@@ -4,9 +4,21 @@ import { z } from 'zod'
 export const motionEffectIds = ['fade-in', 'rise-in', 'slide-in', 'emphasis'] as const
 export const motionEasingValues = ['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out'] as const
 export const motionSlideInDirections = ['left', 'right', 'up', 'down'] as const
+export const motionDecorationColorTokens = ['accent', 'surface', 'codeBackground'] as const
 
 const slideIdSchema = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/)
 const contentBlockIdSchema = z.string().uuid()
+const motionDecorationSchema = z.object({
+  type: z.literal('rectangle-background'),
+  colorToken: z.enum(motionDecorationColorTokens).default('accent'),
+  customColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  opacity: z.number().int().min(0).max(100).default(16),
+  offsetX: z.number().min(-100).max(100).default(0),
+  offsetY: z.number().min(-100).max(100).default(0),
+  widthPercent: z.number().min(10).max(200).default(100),
+  minHeightPercent: z.number().min(0).max(100).default(0),
+  paddingEm: z.number().min(0).max(4).default(0.5),
+}).strict()
 const layoutBindingIdSchema = z.enum([
   'presentation.title',
   'presentation.subtitle',
@@ -78,6 +90,7 @@ export const motionStepSchema = z.discriminatedUnion('effect', [
 
 const motionSlideSchema = z.object({
   steps: z.array(motionStepSchema).max(100).default([]),
+  decorations: z.record(contentBlockIdSchema, motionDecorationSchema).default({}),
 }).strict()
 
 export const motionDocumentSchema = z.object({
@@ -111,6 +124,7 @@ export const motionDocumentSchema = z.object({
 export type MotionEffectId = (typeof motionEffectIds)[number]
 export type MotionEasing = (typeof motionEasingValues)[number]
 export type MotionSlideInDirection = (typeof motionSlideInDirections)[number]
+export type MotionDecoration = z.infer<typeof motionDecorationSchema>
 export type MotionTarget = z.infer<typeof motionTargetSchema>
 export type MotionStep = z.infer<typeof motionStepSchema>
 export type MotionSlide = z.infer<typeof motionSlideSchema>

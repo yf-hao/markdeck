@@ -8,6 +8,7 @@ import {
   type ThemeLayout,
 } from '../project/domain/theme'
 import type { ReusableComponent } from '../project/domain/reusableComponent'
+import type { MotionDecoration } from '../project/domain/motion'
 import { getLineEndpoints, getLineGeometryAfterEndpointDrag } from '../project/domain/lineGeometry'
 import { getBackgroundImageStyle } from './backgroundImageStyle'
 import { ChapterProgressBar } from './ChapterProgressBar'
@@ -25,6 +26,9 @@ interface SlideViewProps {
   onNavigate?: (slideId: string) => void
   selectedContentBlockId?: string | null
   selectedContentBlockIds?: ReadonlySet<string>
+  contentBlockDecorations?: Readonly<Record<string, MotionDecoration>>
+  onUpdateContentDecoration?: (blockId: string, decoration: MotionDecoration) => void
+  onEditContentDecoration?: (blockId: string) => void
   onSelectContentBlock?: (block: ContentBlock) => void
   onEditContentBlock?: (block: ContentBlock) => void
   selectedElementId?: string
@@ -99,6 +103,17 @@ interface MarqueeInteraction {
   initialSelection: Set<string>
 }
 
+interface ContentDecorationInteraction {
+  pointerId: number
+  blockId: string
+  mode: 'move' | 'resize'
+  startX: number
+  startY: number
+  parentBounds: DOMRect
+  original: MotionDecoration
+  moved: boolean
+}
+
 interface SelectionMarquee {
   left: number
   top: number
@@ -159,6 +174,17 @@ function colorWithOpacity(color: string, opacity = 100): string {
   const green = Number.parseInt(color.slice(3, 5), 16)
   const blue = Number.parseInt(color.slice(5, 7), 16)
   return `rgba(${red}, ${green}, ${blue}, ${Math.max(0, Math.min(100, opacity)) / 100})`
+}
+
+function isPointOnContentText(element: HTMLElement, clientX: number, clientY: number): boolean {
+  const range = document.createRange()
+  range.selectNodeContents(element)
+  return Array.from(range.getClientRects()).some((rect) => (
+    clientX >= rect.left
+    && clientX <= rect.right
+    && clientY >= rect.top
+    && clientY <= rect.bottom
+  ))
 }
 
 function getLineSvgEndpoints(line: Extract<ThemeElement, { type: 'line' }>): LineSvgEndpoints {
@@ -266,6 +292,9 @@ export function SlideView({
   onNavigate,
   selectedContentBlockId,
   selectedContentBlockIds,
+  contentBlockDecorations,
+  onUpdateContentDecoration,
+  onEditContentDecoration,
   onSelectContentBlock,
   onEditContentBlock,
   selectedElementId,
@@ -282,21 +311,60 @@ export function SlideView({
 }: SlideViewProps) {
   const interaction = useRef<LayoutInteraction | null>(null)
   const marqueeInteraction = useRef<MarqueeInteraction | null>(null)
+  const contentDecorationInteraction = useRef<ContentDecorationInteraction | null>(null)
   const suppressMarqueeClick = useRef(false)
   const slideElementRef = useRef<HTMLElement | null>(null)
   const [marquee, setMarquee] = useState<SelectionMarquee | null>(null)
+  const [decorationPreview, setDecorationPreview] = useState<{
+    blockId: string
+    decoration: MotionDecoration
+  } | null>(null)
 
   useEffect(() => {
     const root = slideElementRef.current
     if (!root) return
     root.querySelectorAll<HTMLElement>('[data-markdeck-id]').forEach((element) => {
+      const blockId = element.dataset.markdeckId
+      const decoration = decorationPreview && blockId === decorationPreview.blockId
+        ? decorationPreview.decoration
+        : blockId ? contentBlockDecorations?.[blockId] : undefined
       element.classList.toggle(
         'is-content-selected',
-        element.dataset.markdeckId === selectedContentBlockId
-          || selectedContentBlockIds?.has(element.dataset.markdeckId ?? '') === true,
+        blockId === selectedContentBlockId
+          || selectedContentBlockIds?.has(blockId ?? '') === true,
       )
+      element.classList.toggle('has-motion-background', decoration !== undefined)
+      if (decoration) {
+        element.style.setProperty(
+          '--markdeck-motion-background',
+          colorWithOpacity(
+            decoration.customColor ?? theme.colors[decoration.colorToken],
+            decoration.opacity,
+          ),
+        )
+        element.style.setProperty('--markdeck-motion-offset-x', `${decoration.offsetX}%`)
+        element.style.setProperty('--markdeck-motion-offset-y', `${decoration.offsetY}%`)
+        element.style.setProperty('--markdeck-motion-width', `${decoration.widthPercent}%`)
+        element.style.setProperty('--markdeck-motion-height', `${decoration.minHeightPercent}%`)
+        element.style.setProperty('--markdeck-motion-padding', `${decoration.paddingEm}em`)
+      } else {
+        element.style.removeProperty('--markdeck-motion-background')
+        element.style.removeProperty('--markdeck-motion-offset-x')
+        element.style.removeProperty('--markdeck-motion-offset-y')
+        element.style.removeProperty('--markdeck-motion-width')
+        element.style.removeProperty('--markdeck-motion-height')
+        element.style.removeProperty('--markdeck-motion-padding')
+      }
     })
-  }, [selectedContentBlockId, selectedContentBlockIds, slide.html, slide.id])
+  }, [
+    contentBlockDecorations,
+    decorationPreview,
+    selectedContentBlockId,
+    selectedContentBlockIds,
+    slide.html,
+    slide.id,
+    theme.colors,
+  ])
   const style = {
     ...getThemeStyle(theme),
     position: 'relative',
@@ -373,6 +441,111 @@ export function SlideView({
 
     marqueeInteraction.current = null
     setMarquee(null)
+  }
+
+  const handleContentDecorationPointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!onUpdateContentDecoration || event.button !== 0) return false
+    const target = event.target instanceof Element
+      ? event.target.closest<HTMLElement>('[data-markdeck-id]')
+      : null
+    const blockId = target?.dataset.markdeckId
+    if (!target || !blockId || target.closest('a,button,input,textarea,select')) return false
+    const isSelected = blockId === selectedContentBlockId
+      || selectedContentBlockIds?.has(blockId) === true
+    const decoration = contentBlockDecorations?.[blockId]
+    if (!isSelected || !decoration) return false
+
+    const parentBounds = target.parentElement?.getBoundingClientRect()
+    if (!parentBounds || parentBounds.width === 0 || parentBounds.height === 0) return false
+    const bounds = target.getBoundingClientRect()
+    const resizeHandleSize = 18
+    const mode = event.clientX >= bounds.right - resizeHandleSize
+      && event.clientY >= bounds.bottom - resizeHandleSize
+      ? 'resize'
+      : 'move'
+
+    contentDecorationInteraction.current = {
+      pointerId: event.pointerId,
+      blockId,
+      mode,
+      startX: event.clientX,
+      startY: event.clientY,
+      parentBounds,
+      original: decoration,
+      moved: false,
+    }
+    target.setPointerCapture(event.pointerId)
+    return true
+  }
+
+  const getUpdatedContentDecoration = (
+    active: ContentDecorationInteraction,
+    event: ReactPointerEvent<HTMLElement>,
+  ): MotionDecoration => {
+    const deltaX = ((event.clientX - active.startX) / active.parentBounds.width) * 100
+    const deltaY = ((event.clientY - active.startY) / active.parentBounds.height) * 100
+    const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
+    if (active.mode === 'move') {
+      return {
+        ...active.original,
+        offsetX: clamp(active.original.offsetX + deltaX, -100, 100),
+        offsetY: clamp(active.original.offsetY + deltaY, -100, 100),
+      }
+    }
+    return {
+      ...active.original,
+      widthPercent: clamp(active.original.widthPercent + deltaX, 10, 200),
+      minHeightPercent: clamp(active.original.minHeightPercent + deltaY, 0, 100),
+    }
+  }
+
+  const updateContentDecorationInteraction = (event: ReactPointerEvent<HTMLElement>) => {
+    const active = contentDecorationInteraction.current
+    if (!active || active.pointerId !== event.pointerId) return
+    if (!active.moved && Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < 2) return
+    active.moved = true
+    setDecorationPreview({
+      blockId: active.blockId,
+      decoration: getUpdatedContentDecoration(active, event),
+    })
+    event.preventDefault()
+  }
+
+  const finishContentDecorationInteraction = (
+    event: ReactPointerEvent<HTMLElement>,
+    canceled = false,
+  ) => {
+    const active = contentDecorationInteraction.current
+    if (!active || active.pointerId !== event.pointerId) return
+    if (!canceled && active.moved) {
+      onUpdateContentDecoration?.(
+        active.blockId,
+        getUpdatedContentDecoration(active, event),
+      )
+    }
+    contentDecorationInteraction.current = null
+    setDecorationPreview(null)
+  }
+
+  const handlePointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!handleContentDecorationPointerDownCapture(event)) {
+      handleMarqueePointerDownCapture(event)
+    }
+  }
+
+  const handlePointerMoveCapture = (event: ReactPointerEvent<HTMLElement>) => {
+    updateContentDecorationInteraction(event)
+    updateMarquee(event)
+  }
+
+  const handlePointerUpCapture = (event: ReactPointerEvent<HTMLElement>) => {
+    finishContentDecorationInteraction(event)
+    finishMarquee(event)
+  }
+
+  const handlePointerCancelCapture = (event: ReactPointerEvent<HTMLElement>) => {
+    finishContentDecorationInteraction(event, true)
+    finishMarquee(event, true)
   }
 
   const handleMarqueePointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {
@@ -744,20 +917,29 @@ export function SlideView({
         }
       }}
       onDoubleClick={(event) => {
-        if (!onEditContentBlock) return
         const target = event.target
         if (!(target instanceof Element) || target.closest('a,button,input,textarea,select')) return
-        const targetId = target.closest<HTMLElement>('[data-markdeck-id]')?.dataset.markdeckId
+        const contentElement = target.closest<HTMLElement>('[data-markdeck-id]')
+        const targetId = contentElement?.dataset.markdeckId
         const contentBlock = slide.contentBlocks?.find((block) => block.id === targetId)
-        if (!contentBlock) return
+        if (!contentBlock || !contentElement) return
         event.preventDefault()
         event.stopPropagation()
-        onEditContentBlock(contentBlock)
+        if (
+          targetId
+          && contentBlockDecorations?.[targetId]
+          && onEditContentDecoration
+          && !isPointOnContentText(contentElement, event.clientX, event.clientY)
+        ) {
+          onEditContentDecoration(targetId)
+          return
+        }
+        onEditContentBlock?.(contentBlock)
       }}
-      onPointerDownCapture={handleMarqueePointerDownCapture}
-      onPointerMoveCapture={updateMarquee}
-      onPointerUpCapture={(event) => finishMarquee(event)}
-      onPointerCancelCapture={(event) => finishMarquee(event, true)}
+      onPointerDownCapture={handlePointerDownCapture}
+      onPointerMoveCapture={handlePointerMoveCapture}
+      onPointerUpCapture={handlePointerUpCapture}
+      onPointerCancelCapture={handlePointerCancelCapture}
     >
       {componentStyles && <style>{componentStyles}</style>}
       {layout.elements.map(renderElement)}

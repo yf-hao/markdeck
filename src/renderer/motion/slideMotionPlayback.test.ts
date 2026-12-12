@@ -123,6 +123,18 @@ describe('slide motion playback', () => {
       .toThrow(`动效目标“${secondTargetId}”不存在于当前幻灯片。`)
     expect(() => validateMotionTargets(slide, [layoutTarget]))
       .toThrow('暂不支持布局绑定动效目标“slide.body”')
+    expect(() => validateMotionTargets(slide, [], {
+      [secondTargetId]: {
+        type: 'rectangle-background',
+        colorToken: 'accent',
+        opacity: 16,
+        offsetX: 0,
+        offsetY: 0,
+        widthPercent: 100,
+        minHeightPercent: 0,
+        paddingEm: 0.5,
+      },
+    })).toThrow(`矩形背景目标“${secondTargetId}”不存在于当前幻灯片。`)
   })
 
   it('resolves every target before creating any animation', () => {

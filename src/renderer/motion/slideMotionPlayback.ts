@@ -1,5 +1,5 @@
 import type { Slide } from '../../core/model'
-import type { MotionStep } from '../../project/domain/motion'
+import type { MotionDecoration, MotionStep } from '../../project/domain/motion'
 import { createWaapiMotionEngine } from './waapiMotionEngine'
 import type { MotionEngine, MotionPlayback } from './motionEngine'
 
@@ -14,8 +14,17 @@ function isEnteringEffect(step: MotionStep): boolean {
   return step.effect !== 'emphasis'
 }
 
-export function validateMotionTargets(slide: Slide, steps: readonly MotionStep[]): void {
+export function validateMotionTargets(
+  slide: Slide,
+  steps: readonly MotionStep[],
+  decorations: Readonly<Record<string, MotionDecoration>> = {},
+): void {
   const contentBlockIds = new Set(slide.contentBlocks?.map((block) => block.id) ?? [])
+  for (const id of Object.keys(decorations)) {
+    if (!contentBlockIds.has(id)) {
+      throw new Error(`矩形背景目标“${id}”不存在于当前幻灯片。`)
+    }
+  }
   for (const step of steps) {
     for (const target of step.targets) {
       if (target.kind === 'layout-binding') {

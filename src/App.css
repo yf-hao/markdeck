@@ -327,6 +327,51 @@
   margin-left: auto;
 }
 
+.content-mode-menu {
+  position: relative;
+}
+
+.content-mode-trigger {
+  white-space: nowrap;
+}
+
+.content-mode-options {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  min-width: 154px;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: 0 8px 18px rgb(22 34 52 / 14%);
+}
+
+.content-mode-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+}
+
+.content-mode-options button:hover,
+.content-mode-options button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
 button {
   color: inherit;
   font: inherit;
@@ -698,17 +743,6 @@ button {
   display: none;
 }
 
-.content-mode-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface-muted);
-}
-
-.content-mode-toggle button,
 .motion-effect-options button {
   min-height: 26px;
   padding: 0 9px;
@@ -720,15 +754,10 @@ button {
   font: inherit;
 }
 
-.content-mode-toggle button.active,
 .motion-effect-options button.active {
   color: var(--accent);
   background: var(--accent-soft);
   font-weight: 650;
-}
-
-.content-mode-toggle + .tab-unsaved {
-  margin-left: 8px;
 }
 
 .motion-workbench {
@@ -1086,6 +1115,7 @@ button {
 }
 
 .preview-canvas {
+  position: relative;
   display: grid;
   flex: 1;
   min-height: 0;
@@ -3161,75 +3191,158 @@ button {
   font-size: 11px;
 }
 
-.editor-tools {
+.editor-tool-layer {
   position: absolute;
   z-index: 30;
   top: 58px;
   right: 12px;
+  left: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  gap: 8px;
+  align-items: start;
+  pointer-events: none;
+}
+
+.editor-tool-layer > * {
+  pointer-events: auto;
+}
+
+.editor-tool-rail {
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
-  width: 48px;
-  max-height: calc(100% - 72px);
+  gap: 6px;
+}
+
+.editor-tool-rail button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-height: 34px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--text-muted);
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgb(22 37 61 / 10%);
+  cursor: pointer;
+}
+
+.editor-tool-rail button:hover,
+.editor-tool-rail button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.editor-tool-rail button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.editor-tool-panel {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(236px, 100%);
+  max-height: calc(100vh - 130px);
+  padding: 12px;
   overflow: auto;
-  padding: 6px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
   box-shadow: 0 6px 20px rgb(22 37 61 / 14%);
 }
 
-.editor-tools.is-expanded {
-  width: min(236px, calc(100% - 24px));
-}
-
-.editor-tools-toggle {
+.editor-shape-option {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: 34px;
-  padding: 0 4px;
-  border: 0;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
   border-radius: 6px;
-  color: var(--text-muted);
-  background: transparent;
+  color: var(--text);
+  background: var(--surface);
   cursor: pointer;
+  font-size: 11px;
+  text-align: left;
 }
 
-.editor-tools-toggle:hover {
-  color: var(--text);
+.editor-shape-option:hover:not(:disabled) {
+  color: var(--accent);
   background: var(--accent-soft);
 }
 
-.editor-tools-toggle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+.shape-properties-panel {
+  position: absolute;
+  z-index: 20;
+  display: grid;
+  gap: 10px;
+  top: 12px;
+  right: 12px;
+  width: min(270px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(25 35 56 / 18%);
 }
 
-.editor-tools-title {
+.shape-properties-header {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-right: auto;
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 600;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
 }
 
-.editor-tools-content {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-top: 5px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+.shape-properties-header .button {
+  min-height: 25px;
+  padding: 0 8px;
+  font-size: 10px;
+}
+
+.shape-properties-panel > p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.editor-shape-setting {
+  display: grid;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.editor-shape-setting input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 .editor-tools-section {
   display: flex;
   flex-direction: column;
   gap: 7px;
+}
+
+.editor-tools-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.5;
 }
 
 .editor-tools-section-title {
@@ -3249,12 +3362,12 @@ button {
   font-size: 10px;
 }
 
-.editor-tools .inspector-select-trigger {
+.editor-tool-panel .inspector-select-trigger {
   min-height: 34px;
   font-size: 11px;
 }
 
-.editor-tools .inspector-select-item {
+.editor-tool-panel .inspector-select-item {
   min-height: 32px;
   font-size: 11px;
 }
@@ -3266,8 +3379,8 @@ button {
   font-size: 11px;
 }
 
-.editor-tools button:disabled,
-.editor-tools .inspector-select-trigger:disabled {
+.editor-tool-panel button:disabled,
+.editor-tool-panel .inspector-select-trigger:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

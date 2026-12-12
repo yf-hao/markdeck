@@ -5,8 +5,11 @@ import { EditorView, scrollPastEnd } from '@codemirror/view'
 import {
   ArrowDownToLine,
   Boxes,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  FilePlus,
   FileText,
   Folder,
   LayoutGrid,
@@ -17,8 +20,9 @@ import {
   Play,
   Plus,
   Save,
+  Shapes,
+  Square,
   Sun,
-  Wrench,
 } from 'lucide-react'
 import type { ContentBlock, Presentation, Slide } from './core/model'
 import { createMarkdownPageBreakInsertion } from './markdown/pageBreak'
@@ -46,11 +50,13 @@ import {
   motionDocumentSchema,
   motionStepSchema,
   motionEffectIds,
+  type MotionDecoration,
   type MotionDocument,
   type MotionEffectId,
 } from './project/domain/motion'
 import { ComponentWorkbench } from './project/ui/ComponentWorkbench'
 import { ProjectHome } from './project/ui/ProjectHome'
+import { ThemeColorPicker } from './project/ui/ThemeColorPicker'
 import { ThemedSelect } from './project/ui/ThemedSelect'
 import { ThemeEditor } from './project/ui/ThemeEditor'
 import { SlideView } from './renderer/SlideView'
@@ -93,6 +99,7 @@ interface PlaybackPosition {
 }
 
 const noMotionSteps: MotionDocument['slides'][string]['steps'] = []
+const noMotionDecorations: Record<string, MotionDecoration> = {}
 
 function readInitialDraft(): { markdown: string; error: string } {
   try {
@@ -103,6 +110,29 @@ function readInitialDraft(): { markdown: string; error: string } {
       error: error instanceof Error ? `无法读取浏览器草稿：${error.message}` : '无法读取浏览器草稿。',
     }
   }
+}
+
+function ensureContentBlockAnchors(
+  source: string,
+  blocks: readonly ContentBlock[],
+): { source: string; ids: string[] } {
+  let anchoredSource = source
+  const ids = blocks
+    .slice()
+    .sort((left, right) => right.sourceRange.start - left.sourceRange.start)
+    .map((block) => {
+      if (isContentAnchorId(block.id)) return block.id
+      const id = crypto.randomUUID()
+      anchoredSource = insertContentAnchor(
+        anchoredSource,
+        block.sourceRange,
+        source.slice(block.sourceRange.start, block.sourceRange.end),
+        id,
+        block.kind,
+      )
+      return id
+    })
+  return { source: anchoredSource, ids }
 }
 
 function App() {
@@ -130,6 +160,7 @@ function App() {
     ids: Set<string>
   }>({ slideId: null, ids: new Set() })
   const [contentMode, setContentMode] = useState<ContentMode>('basic')
+  const [isContentModeMenuOpen, setIsContentModeMenuOpen] = useState(false)
   const [motionDocument, setMotionDocument] = useState<MotionDocument>(createEmptyMotionDocument)
   const [motionEffect, setMotionEffect] = useState<MotionEffectId>('fade-in')
   const [contentEditDraft, setContentEditDraft] = useState<ContentEditDraft | null>(null)
@@ -151,6 +182,9 @@ function App() {
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
   const [pendingProjectAction, setPendingProjectAction] = useState<(() => Promise<void>) | null>(null)
   const editorViewRef = useRef<EditorView | null>(null)
+  const editorToolsRef = useRef<HTMLDivElement | null>(null)
+  const contentModeMenuRef = useRef<HTMLDivElement | null>(null)
+  const contentModeButtonRef = useRef<HTMLButtonElement | null>(null)
   const presentationStageRef = useRef<HTMLElement | null>(null)
   const motionPlaybackRef = useRef<{
     slideId: string
@@ -165,7 +199,12 @@ function App() {
     setPlaybackPosition(position)
   }, [])
   const [pageBreakLayout, setPageBreakLayout] = useState('')
-  const [isEditorToolsExpanded, setIsEditorToolsExpanded] = useState(false)
+  const [activeEditorTool, setActiveEditorTool] = useState<'content' | 'pagination' | null>(null)
+  const [isShapeMenuOpen, setIsShapeMenuOpen] = useState(false)
+  const [editingDecoration, setEditingDecoration] = useState<{
+    slideId: string
+    blockId: string
+  } | null>(null)
   const previewComponents = useMemo(
     () => components.map((component) => componentDrafts[component.id] ?? component),
     [componentDrafts, components],
@@ -173,6 +212,53 @@ function App() {
   const isThemeDirty = JSON.stringify(theme) !== JSON.stringify(savedTheme)
   const hasComponentDrafts = Object.keys(componentDrafts).length > 0
   const isDirty = project !== null && (markdownText !== savedMarkdown || isThemeDirty || hasComponentDrafts)
+
+  useEffect(() => {
+    if (!isContentModeMenuOpen) return
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !contentModeMenuRef.current?.contains(event.target)) {
+        setIsContentModeMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsContentModeMenuOpen(false)
+        contentModeButtonRef.current?.focus()
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isContentModeMenuOpen])
+
+  useEffect(() => {
+    if (!activeEditorTool && !isShapeMenuOpen) return
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !editorToolsRef.current?.contains(event.target)) {
+        setActiveEditorTool(null)
+        setIsShapeMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActiveEditorTool(null)
+        setIsShapeMenuOpen(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [activeEditorTool, isShapeMenuOpen])
 
   useEffect(() => {
     let active = true
@@ -560,6 +646,18 @@ function App() {
   const selectedMotionBlocks = activeSlide?.contentBlocks?.filter(
     (block) => selectedMotionTargetIds.has(block.id),
   ) ?? []
+  const activeMotionDecorations = activeSlide
+    ? motionDocument.slides[activeSlide.id]?.decorations ?? noMotionDecorations
+    : noMotionDecorations
+  const activeDecorationEditor = editingDecoration && editingDecoration.slideId === activeSlide?.id
+    ? activeMotionDecorations[editingDecoration.blockId]
+    : undefined
+  const selectedBackgroundBlocks = contentMode === 'motion'
+    ? selectedMotionBlocks
+    : activeSlide?.contentBlocks?.filter((block) => block.id === selectedContentBlockId) ?? []
+  const selectedBlocksHaveBackground = selectedBackgroundBlocks.some(
+    (block) => activeMotionDecorations[block.id] !== undefined,
+  )
 
   const outlineBySlide = useMemo(() => {
     const labels = new Map<string, string>()
@@ -589,6 +687,7 @@ function App() {
     const slide = presentation?.slides[index]
     if (!slide) return
     setActiveSlideIndex(index)
+    setEditingDecoration(null)
     updatePlaybackPosition({ slideId: slide.id, stepIndex, restoreSteps })
   }, [presentation, updatePlaybackPosition])
 
@@ -607,6 +706,7 @@ function App() {
       setDiagnostic('内容源码范围已失效，请重新解析文档后再定位。')
       return
     }
+    setEditingDecoration(null)
     setSelectedContentBlockId(block.id)
     editor.dispatch({
       selection: { anchor: block.sourceRange.start, head: block.sourceRange.end },
@@ -616,7 +716,19 @@ function App() {
     setDiagnostic('')
   }
 
+  const selectContentMode = (mode: ContentMode) => {
+    setContentMode(mode)
+    setEditingDecoration(null)
+    setIsContentModeMenuOpen(false)
+    setActiveEditorTool(null)
+    setIsShapeMenuOpen(false)
+    if (mode === 'basic') {
+      setMotionSelection({ slideId: activeSlide?.id ?? null, ids: new Set() })
+    }
+  }
+
   const toggleMotionTarget = (block: ContentBlock) => {
+    setEditingDecoration(null)
     setMotionSelection((current) => {
       const next = new Set(current.slideId === activeSlide?.id ? current.ids : [])
       if (next.has(block.id)) next.delete(block.id)
@@ -636,24 +748,8 @@ function App() {
 
     try {
       const source = editor.state.doc.toString()
-      let anchoredSource = source
-      const targets = selectedMotionBlocks
-        .slice()
-        .sort((left, right) => right.sourceRange.start - left.sourceRange.start)
-        .map((block) => {
-          if (isContentAnchorId(block.id)) {
-            return { kind: 'content-block' as const, id: block.id }
-          }
-          const id = crypto.randomUUID()
-          anchoredSource = insertContentAnchor(
-            anchoredSource,
-            block.sourceRange,
-            source.slice(block.sourceRange.start, block.sourceRange.end),
-            id,
-            block.kind,
-          )
-          return { kind: 'content-block' as const, id }
-        })
+      const { source: anchoredSource, ids } = ensureContentBlockAnchors(source, selectedMotionBlocks)
+      const targets = ids.map((id) => ({ kind: 'content-block' as const, id }))
       const step = motionStepSchema.parse({
         id: crypto.randomUUID(),
         targets,
@@ -664,7 +760,10 @@ function App() {
         ...motionDocument,
         slides: {
           ...motionDocument.slides,
-          [slide.id]: { steps: [...(currentSlide?.steps ?? []), step] },
+          [slide.id]: {
+            steps: [...(currentSlide?.steps ?? []), step],
+            decorations: currentSlide?.decorations ?? noMotionDecorations,
+          },
         },
       })
 
@@ -681,12 +780,116 @@ function App() {
     }
   }
 
+  const addRectangleBackground = () => {
+    const slide = activeSlide
+    const editor = editorViewRef.current
+    if (!slide || !editor || selectedBackgroundBlocks.length === 0) {
+      setDiagnostic('请先在预览中选择一个或多个内容块。')
+      return
+    }
+
+    try {
+      const source = editor.state.doc.toString()
+      const { source: anchoredSource, ids } = ensureContentBlockAnchors(source, selectedBackgroundBlocks)
+      const currentSlide = motionDocument.slides[slide.id]
+      const decorations = { ...(currentSlide?.decorations ?? {}) }
+      for (const id of ids) {
+        decorations[id] = {
+          type: 'rectangle-background',
+          colorToken: 'accent',
+          opacity: 16,
+          offsetX: 0,
+          offsetY: 0,
+          widthPercent: 100,
+          minHeightPercent: 0,
+          paddingEm: 0.5,
+        }
+      }
+      const nextDocument = motionDocumentSchema.parse({
+        ...motionDocument,
+        slides: {
+          ...motionDocument.slides,
+          [slide.id]: {
+            steps: currentSlide?.steps ?? [],
+            decorations,
+          },
+        },
+      })
+
+      if (anchoredSource !== source) {
+        editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: anchoredSource } })
+      }
+      setMotionDocument(nextDocument)
+      setEditingDecoration(null)
+      if (contentMode === 'basic') setSelectedContentBlockId(ids[0] ?? null)
+      else setMotionSelection({ slideId: slide.id, ids: new Set(ids) })
+      setIsShapeMenuOpen(false)
+      setDiagnostic('')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法为所选内容添加矩形背景。')
+    }
+  }
+
+  const removeRectangleBackground = () => {
+    const slide = activeSlide
+    if (!slide || selectedBackgroundBlocks.length === 0) return
+
+    const currentSlide = motionDocument.slides[slide.id]
+    const decorations = { ...(currentSlide?.decorations ?? {}) }
+    selectedBackgroundBlocks.forEach((block) => delete decorations[block.id])
+    const slides = { ...motionDocument.slides }
+    if ((currentSlide?.steps.length ?? 0) === 0 && Object.keys(decorations).length === 0) {
+      delete slides[slide.id]
+    } else {
+      slides[slide.id] = {
+        steps: currentSlide?.steps ?? [],
+        decorations,
+      }
+    }
+    setMotionDocument(motionDocumentSchema.parse({ ...motionDocument, slides }))
+    setEditingDecoration(null)
+    setIsShapeMenuOpen(false)
+    setDiagnostic('')
+  }
+
+  const updateContentDecoration = (blockId: string, decoration: MotionDecoration) => {
+    if (!activeSlide) return
+    const currentSlide = motionDocument.slides[activeSlide.id]
+    if (!currentSlide?.decorations[blockId]) return
+
+    try {
+      setMotionDocument(motionDocumentSchema.parse({
+        ...motionDocument,
+        slides: {
+          ...motionDocument.slides,
+          [activeSlide.id]: {
+            ...currentSlide,
+            decorations: { ...currentSlide.decorations, [blockId]: decoration },
+          },
+        },
+      }))
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法更新矩形背景。')
+    }
+  }
+
+  const editContentDecoration = (blockId: string) => {
+    if (!activeSlide || !motionDocument.slides[activeSlide.id]?.decorations[blockId]) {
+      setDiagnostic('该内容块没有可编辑的矩形。')
+      return
+    }
+    setEditingDecoration({ slideId: activeSlide.id, blockId })
+    setIsShapeMenuOpen(false)
+    setDiagnostic('')
+  }
+
   const removeMotionStep = (stepId: string) => {
     if (!activeSlide) return
     const steps = activeMotionSteps.filter((step) => step.id !== stepId)
     const slides = { ...motionDocument.slides }
-    if (steps.length === 0) delete slides[activeSlide.id]
-    else slides[activeSlide.id] = { steps }
+    const decorations = motionDocument.slides[activeSlide.id]?.decorations ?? noMotionDecorations
+    if (steps.length === 0 && Object.keys(decorations).length === 0) delete slides[activeSlide.id]
+    else slides[activeSlide.id] = { steps, decorations }
     setMotionDocument(motionDocumentSchema.parse({ ...motionDocument, slides }))
   }
 
@@ -772,6 +975,7 @@ function App() {
         validateMotionTargets(
           slide,
           motionDocument.slides[slide.id]?.steps ?? noMotionSteps,
+          motionDocument.slides[slide.id]?.decorations ?? noMotionDecorations,
         )
       })
     } catch (error) {
@@ -1031,6 +1235,7 @@ function App() {
           theme={theme}
           assets={project?.assets}
           components={previewComponents}
+          contentBlockDecorations={activeMotionDecorations}
           onNavigate={navigateTo}
         />
         <div className="presentation-controls" aria-label="演示步骤控制">
@@ -1123,6 +1328,46 @@ function App() {
           >
             {appearance === 'light' ? <Moon size={17} /> : <Sun size={17} />}
           </button>
+          {activity === 'content' && (
+            <div className="content-mode-menu" ref={contentModeMenuRef}>
+              <button
+                ref={contentModeButtonRef}
+                className="button button-secondary content-mode-trigger"
+                type="button"
+                aria-expanded={isContentModeMenuOpen}
+                aria-controls="content-mode-options"
+                aria-label={`切换工作区模式，当前为${contentMode === 'basic' ? '基础' : '动效'}`}
+                title="切换基础/动效工作区"
+                onClick={() => setIsContentModeMenuOpen((open) => !open)}
+              >
+                <LayoutGrid size={15} />
+                <span>{contentMode === 'basic' ? '基础' : '动效'}</span>
+                <ChevronDown size={13} />
+              </button>
+              {isContentModeMenuOpen && (
+                <div className="content-mode-options" id="content-mode-options" role="group" aria-label="选择编辑模式">
+                  <button
+                    type="button"
+                    aria-pressed={contentMode === 'basic'}
+                    className={contentMode === 'basic' ? 'active' : ''}
+                    onClick={() => selectContentMode('basic')}
+                  >
+                    <span>基础</span>
+                    {contentMode === 'basic' && <Check size={14} />}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={contentMode === 'motion'}
+                    className={contentMode === 'motion' ? 'active' : ''}
+                    onClick={() => selectContentMode('motion')}
+                  >
+                    <span>动效</span>
+                    {contentMode === 'motion' && <Check size={14} />}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           <button className="button button-secondary" type="button" onClick={startPresentation}>
             <Play size={16} /> 预览播放
           </button>
@@ -1276,102 +1521,150 @@ function App() {
             <div className="pane-header">
               <FileText size={16} />
               <span>{project?.manifest.mainDocument ?? 'lesson.md'}</span>
-              <div className="content-mode-toggle" role="group" aria-label="内容模式">
-                <button
-                  type="button"
-                  aria-pressed={contentMode === 'basic'}
-                  className={contentMode === 'basic' ? 'active' : ''}
-                  onClick={() => {
-                    setContentMode('basic')
-                    setMotionSelection({ slideId: activeSlide?.id ?? null, ids: new Set() })
-                  }}
-                >
-                  基础
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={contentMode === 'motion'}
-                  className={contentMode === 'motion' ? 'active' : ''}
-                  onClick={() => setContentMode('motion')}
-                >
-                  动效
-                </button>
-              </div>
               <span className={`tab-unsaved${isDirty ? ' is-dirty' : ''}`} title={project ? (isDirty ? '尚未保存到项目' : '项目文档已保存') : '自动保存到浏览器草稿'} />
             </div>
-            {contentMode === 'basic' && <div className={`editor-tools${isEditorToolsExpanded ? ' is-expanded' : ''}`}>
-              <button
-                type="button"
-                className="editor-tools-toggle"
-                aria-label={isEditorToolsExpanded ? '收起编辑工具' : '展开编辑工具'}
-                aria-expanded={isEditorToolsExpanded}
-                aria-controls="markdown-editor-tools-content"
-                title={isEditorToolsExpanded ? '收起编辑工具' : '展开编辑工具'}
-                onClick={() => setIsEditorToolsExpanded((expanded) => !expanded)}
-              >
-                {isEditorToolsExpanded
-                  ? <><span className="editor-tools-title"><Wrench size={15} /> 编辑工具</span><ChevronRight size={15} /></>
-                  : <Wrench size={17} />}
-              </button>
-              {isEditorToolsExpanded && (
-                <div className="editor-tools-content" id="markdown-editor-tools-content">
-                  {project && (
-                    <section className="editor-tools-section" aria-label="内容组件">
-                      <div className="editor-tools-section-title"><Boxes size={14} /><span>内容组件</span></div>
-                      <ThemedSelect
-                        ariaLabel="选择组件并应用"
-                        value=""
-                        placeholder={components.length === 0 ? '暂无可用组件' : '选择组件并应用'}
-                        options={components.map((component) => ({
-                          value: component.id,
-                          label: `${component.type === 'list' ? '列表' : '表格'} · ${component.name}`,
-                        }))}
-                        onValueChange={applyComponentToSelection}
-                        disabled={components.length === 0}
-                      />
-                    </section>
+            {(
+              <div className="editor-tool-layer" ref={editorToolsRef}>
+                <div className="editor-tool-rail" role="group" aria-label="页面工具">
+                  <button
+                    type="button"
+                    className={isShapeMenuOpen ? 'active' : ''}
+                    aria-expanded={isShapeMenuOpen}
+                    aria-controls="editor-shape-menu"
+                    aria-label="形状"
+                    title="添加形状"
+                    onClick={() => {
+                      setActiveEditorTool(null)
+                      setIsShapeMenuOpen((open) => !open)
+                    }}
+                  >
+                    <Shapes size={16} />
+                  </button>
+                  {contentMode === 'basic' && (
+                    <>
+                  <button
+                    type="button"
+                    className={activeEditorTool === 'content' ? 'active' : ''}
+                    aria-expanded={activeEditorTool === 'content'}
+                    aria-controls="editor-tool-panel"
+                    aria-label="内容"
+                    title="内容"
+                    onClick={() => {
+                      setIsShapeMenuOpen(false)
+                      setActiveEditorTool((active) => active === 'content' ? null : 'content')
+                    }}
+                  >
+                    <Boxes size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className={activeEditorTool === 'pagination' ? 'active' : ''}
+                    aria-expanded={activeEditorTool === 'pagination'}
+                    aria-controls="editor-tool-panel"
+                    aria-label="分页"
+                    title="分页"
+                    onClick={() => {
+                      setIsShapeMenuOpen(false)
+                      setActiveEditorTool((active) => active === 'pagination' ? null : 'pagination')
+                    }}
+                  >
+                    <FilePlus size={16} />
+                  </button>
+                    </>
                   )}
-                  <section className="editor-tools-section" aria-label="分页设置">
-                    <div className="editor-tools-section-title"><Plus size={14} /><span>插入分页</span></div>
-                    <label className="editor-tools-field">
-                      <span>新页布局</span>
-                      <ThemedSelect
-                        ariaLabel="分页后的页面布局"
-                        value={
-                          theme.layouts[pageBreakLayout]?.pageType === 'content'
-                            ? `${pageBreakLayoutValuePrefix}${pageBreakLayout}`
-                            : defaultPageBreakLayoutValue
-                        }
-                        options={[
-                          { value: defaultPageBreakLayoutValue, label: '正文默认布局' },
-                          ...Object.values(theme.layouts)
-                            .filter((layout) => layout.pageType === 'content')
-                            .map((layout) => ({
-                              value: `${pageBreakLayoutValuePrefix}${layout.id}`,
-                              label: `${layout.name}${theme.layoutDefaults.content === layout.id ? '（默认）' : ''}`,
-                            })),
-                        ]}
-                        onValueChange={(value) => {
-                          setPageBreakLayout(
-                            value === defaultPageBreakLayoutValue
-                              ? ''
-                              : value.slice(pageBreakLayoutValuePrefix.length),
-                          )
-                        }}
-                      />
-                    </label>
+                </div>
+                {isShapeMenuOpen && (
+                  <div className="editor-tool-panel editor-shape-menu" id="editor-shape-menu">
+                    <div className="editor-tools-section-title"><Shapes size={14} /><span>添加形状</span></div>
                     <button
                       type="button"
-                      className="button button-secondary editor-tools-page-break"
-                      onClick={insertPageBreak}
-                      title="在光标所在行之后插入新页分页标记"
+                      className="editor-shape-option"
+                      disabled={selectedBackgroundBlocks.length === 0}
+                      onClick={addRectangleBackground}
                     >
-                      <Plus size={14} /> 插入分页符
+                      <Square size={14} /> 矩形背景
                     </button>
-                  </section>
-                </div>
-              )}
-            </div>}
+                    {selectedBackgroundBlocks.length === 0 && (
+                      <p className="editor-tools-empty">先在预览中选择一个或多个内容块。</p>
+                    )}
+                    {selectedBlocksHaveBackground && (
+                      <button
+                        type="button"
+                        className="editor-shape-option"
+                        onClick={removeRectangleBackground}
+                      >
+                        移除矩形背景
+                      </button>
+                    )}
+                  </div>
+                )}
+                {activeEditorTool && contentMode === 'basic' && (
+                  <div className="editor-tool-panel" id="editor-tool-panel">
+                    {activeEditorTool === 'content' ? (
+                      <section className="editor-tools-section" aria-label="内容组件">
+                        {project ? (
+                          <>
+                            <div className="editor-tools-section-title"><Boxes size={14} /><span>内容组件</span></div>
+                            <ThemedSelect
+                              ariaLabel="选择组件并应用"
+                              value=""
+                              placeholder={components.length === 0 ? '暂无可用组件' : '选择组件并应用'}
+                              options={components.map((component) => ({
+                                value: component.id,
+                                label: `${component.type === 'list' ? '列表' : '表格'} · ${component.name}`,
+                              }))}
+                              onValueChange={applyComponentToSelection}
+                              disabled={components.length === 0}
+                            />
+                          </>
+                        ) : (
+                          <p className="editor-tools-empty">打开项目后可应用已保存的内容组件。</p>
+                        )}
+                      </section>
+                    ) : (
+                      <section className="editor-tools-section" aria-label="分页设置">
+                        <div className="editor-tools-section-title"><Plus size={14} /><span>插入分页</span></div>
+                        <label className="editor-tools-field">
+                          <span>新页布局</span>
+                          <ThemedSelect
+                            ariaLabel="分页后的页面布局"
+                            value={
+                              theme.layouts[pageBreakLayout]?.pageType === 'content'
+                                ? `${pageBreakLayoutValuePrefix}${pageBreakLayout}`
+                                : defaultPageBreakLayoutValue
+                            }
+                            options={[
+                              { value: defaultPageBreakLayoutValue, label: '正文默认布局' },
+                              ...Object.values(theme.layouts)
+                                .filter((layout) => layout.pageType === 'content')
+                                .map((layout) => ({
+                                  value: `${pageBreakLayoutValuePrefix}${layout.id}`,
+                                  label: `${layout.name}${theme.layoutDefaults.content === layout.id ? '（默认）' : ''}`,
+                                })),
+                            ]}
+                            onValueChange={(value) => {
+                              setPageBreakLayout(
+                                value === defaultPageBreakLayoutValue
+                                  ? ''
+                                  : value.slice(pageBreakLayoutValuePrefix.length),
+                              )
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="button button-secondary editor-tools-page-break"
+                          onClick={insertPageBreak}
+                          title="在光标所在行之后插入新页分页标记"
+                        >
+                          <Plus size={14} /> 插入分页符
+                        </button>
+                      </section>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             <CodeMirror
               value={markdownText}
               className={`markdown-editor-cm${contentMode === 'motion' ? ' is-hidden' : ''}`}
@@ -1447,7 +1740,7 @@ function App() {
                   )}
                 </section>
                 <p className="motion-workbench-note" role="status">
-                  动效暂存于当前编辑会话；项目持久化和播放将在后续阶段接入。
+                  动效暂存于当前编辑会话；应用内预演已接入，项目持久化和 HTML 导出仍待实现。
                 </p>
               </div>
             )}
@@ -1537,15 +1830,106 @@ function App() {
                 theme={theme}
                 assets={project?.assets}
                 components={previewComponents}
+                contentBlockDecorations={activeMotionDecorations}
+                onUpdateContentDecoration={updateContentDecoration}
                 onNavigate={navigateTo}
                 selectedContentBlockId={contentMode === 'basic' ? selectedContentBlockId : null}
                 selectedContentBlockIds={contentMode === 'motion' ? selectedMotionTargetIds : undefined}
                 onSelectContentBlock={contentMode === 'basic' ? selectContentBlock : toggleMotionTarget}
                 onEditContentBlock={contentMode === 'basic' ? editContentBlock : undefined}
+                onEditContentDecoration={editContentDecoration}
               />
             ) : (
               <div className="parse-error" role="status">正在解析 Markdown…</div>
             )}
+            {editingDecoration
+              && activeDecorationEditor
+              && editingDecoration.slideId === activeSlide?.id && (
+                <section
+                  className="shape-properties-panel"
+                  role="dialog"
+                  aria-label="矩形属性"
+                >
+                  <header className="shape-properties-header">
+                    <strong>矩形属性</strong>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      onClick={() => setEditingDecoration(null)}
+                    >
+                      关闭
+                    </button>
+                  </header>
+                  <p>双击文字编辑内容；双击矩形边缘或留白可调整属性。</p>
+                  <label className="editor-shape-setting">
+                    <span>宽度 · {Math.round(activeDecorationEditor.widthPercent)}%</span>
+                    <input
+                      type="range"
+                      min="10"
+                      max="200"
+                      value={activeDecorationEditor.widthPercent}
+                      aria-label="矩形宽度"
+                      onChange={(event) => updateContentDecoration(
+                        editingDecoration.blockId,
+                        {
+                          ...activeDecorationEditor,
+                          widthPercent: Number(event.currentTarget.value),
+                        },
+                      )}
+                    />
+                  </label>
+                  <label className="editor-shape-setting">
+                    <span>高度 · {activeDecorationEditor.minHeightPercent === 0
+                      ? '自动'
+                      : `${Math.round(activeDecorationEditor.minHeightPercent)}%`}</span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={activeDecorationEditor.minHeightPercent}
+                      aria-label="矩形最小高度"
+                      onChange={(event) => updateContentDecoration(
+                        editingDecoration.blockId,
+                        {
+                          ...activeDecorationEditor,
+                          minHeightPercent: Number(event.currentTarget.value),
+                        },
+                      )}
+                    />
+                  </label>
+                  <label className="editor-shape-setting">
+                    <span>文字边距 · {activeDecorationEditor.paddingEm.toFixed(1)}em</span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="4"
+                      step="0.1"
+                      value={activeDecorationEditor.paddingEm}
+                      aria-label="文字内边距"
+                      onChange={(event) => updateContentDecoration(
+                        editingDecoration.blockId,
+                        {
+                          ...activeDecorationEditor,
+                          paddingEm: Number(event.currentTarget.value),
+                        },
+                      )}
+                    />
+                  </label>
+                  <div className="editor-shape-setting">
+                    <span>背景颜色</span>
+                    <ThemeColorPicker
+                      label="矩形背景"
+                      color={activeDecorationEditor.customColor
+                        ?? theme.colors[activeDecorationEditor.colorToken]}
+                      opacity={activeDecorationEditor.opacity}
+                      onChange={(customColor, opacity) => updateContentDecoration(
+                        editingDecoration.blockId,
+                        { ...activeDecorationEditor, customColor, opacity },
+                      )}
+                    />
+                  </div>
+                </section>
+              )}
           </div>
         </section>}
       </div>

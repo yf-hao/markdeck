@@ -28,6 +28,18 @@ describe('motion document', () => {
       slides: {
         'slide-1': {
           steps: [step()],
+          decorations: {
+            [targetId]: {
+              type: 'rectangle-background',
+              colorToken: 'accent',
+              opacity: 16,
+              offsetX: 0,
+              offsetY: 0,
+              widthPercent: 100,
+              minHeightPercent: 0,
+              paddingEm: 0.5,
+            },
+          },
         },
       },
     })
@@ -46,9 +58,83 @@ describe('motion document', () => {
             delayMs: 0,
             easing: 'ease-out',
           }],
+          decorations: {
+            [targetId]: {
+              type: 'rectangle-background',
+              colorToken: 'accent',
+              opacity: 16,
+              offsetX: 0,
+              offsetY: 0,
+              widthPercent: 100,
+              minHeightPercent: 0,
+              paddingEm: 0.5,
+            },
+          },
         },
       },
     })
+  })
+
+  it('validates decoration targets and theme color tokens', () => {
+    const validDecoration = {
+      type: 'rectangle-background',
+      colorToken: 'surface',
+      opacity: 24,
+    }
+    expect(motionDocumentSchema.safeParse({
+      schemaVersion: 1,
+      slides: {
+        'slide-1': {
+          decorations: { [targetId]: validDecoration },
+        },
+      },
+    }).success).toBe(true)
+    expect(motionDocumentSchema.safeParse({
+      schemaVersion: 1,
+      slides: {
+        'slide-1': {
+          decorations: { 'not-a-uuid': validDecoration },
+        },
+      },
+    }).success).toBe(false)
+    expect(motionDocumentSchema.safeParse({
+      schemaVersion: 1,
+      slides: {
+        'slide-1': {
+          decorations: {
+            [targetId]: { ...validDecoration, colorToken: 'custom-selector' },
+          },
+        },
+      },
+    }).success).toBe(false)
+    expect(motionDocumentSchema.safeParse({
+      schemaVersion: 1,
+      slides: {
+        'slide-1': {
+          decorations: {
+            [targetId]: { ...validDecoration, customColor: '#aabbcc', widthPercent: 150 },
+          },
+        },
+      },
+    }).success).toBe(true)
+    expect(motionDocumentSchema.safeParse({
+      schemaVersion: 1,
+      slides: {
+        'slide-1': {
+          decorations: {
+            [targetId]: { ...validDecoration, customColor: 'red' },
+          },
+        },
+      },
+    }).success).toBe(false)
+  })
+
+  it('defaults decorations for existing slides without the new field', () => {
+    const document = motionDocumentSchema.parse({
+      schemaVersion: 1,
+      slides: { 'slide-1': { steps: [] } },
+    })
+    expect(document.slides['slide-1']?.decorations).toEqual({})
   })
 
   it('rejects unknown versions and unrecognized fields instead of silently dropping data', () => {
