@@ -22,6 +22,23 @@ export interface ChapterProgressContext {
   currentChapter: number
 }
 
+export type ContentBlockKind =
+  | 'heading'
+  | 'paragraph'
+  | 'list-item'
+  | 'code'
+  | 'table'
+  | 'image'
+  | 'component'
+
+export interface ContentBlock {
+  id: string
+  kind: ContentBlockKind
+  html: string
+  sourceRange: { start: number; end: number }
+  sourceAnchor?: string
+}
+
 export interface Slide {
   id: string
   type: SlideType
@@ -32,6 +49,7 @@ export interface Slide {
   heading3?: string
   layout: string
   html: string
+  contentBlocks?: ContentBlock[]
   chapterProgress?: ChapterProgressContext
 }
 
@@ -40,4 +58,5 @@ export interface Presentation {
   slides: Slide[]
   outline: OutlineEntry[]
   componentIssues?: string[]
+  contentIssues?: string[]
 }

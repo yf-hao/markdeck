@@ -110,7 +110,7 @@ Second body paragraph.
     })
     expect(contentSlide?.html).toContain('First body paragraph.')
     expect(contentSlide?.html).toContain('Detail body paragraph.')
-    expect(contentSlide?.html).toContain('<h4>')
+    expect(contentSlide?.html).toContain('<h4 data-markdeck-id="')
     expect(contentSlide?.html).not.toContain('First topic')
     expect(contentSlide?.html).not.toContain('Detail</')
     expect(contentSlide?.html).not.toContain('Second topic')
@@ -216,5 +216,76 @@ Second chapter body.
     expect(presentation.slides.at(-1)?.html).toContain('.reusable-component-instance-1>ul>li')
     expect(presentation.slides.at(-2)?.html).toContain('.reusable-component-instance-0>ul>li')
     expect(presentation.componentIssues).toEqual([])
+  })
+
+  it('creates content blocks with original Markdown ranges and separates list items', async () => {
+    const source = `---
+title: Course
+---
+## Topic
+
+Opening paragraph.
+
+- First item
+- Second item
+
+\`\`\`ts
+const answer = 42
+\`\`\`
+`
+    const presentation = await parsePresentation(source)
+    const slide = presentation.slides.find((item) => item.type === 'content')
+    const blocks = slide?.contentBlocks ?? []
+
+    expect(blocks.map((block) => block.kind)).toEqual([
+      'paragraph',
+      'list-item',
+      'list-item',
+      'code',
+    ])
+    for (const block of blocks) {
+      expect(source.slice(block.sourceRange.start, block.sourceRange.end)).not.toBe('')
+      expect(block.html).not.toBe('')
+      expect(slide?.html).toContain(`data-markdeck-id="${block.id}"`)
+    }
+    expect(blocks.some((block) => source.slice(block.sourceRange.start, block.sourceRange.end).includes('## Topic')))
+      .toBe(false)
+  })
+
+  it('binds persistent anchors to content blocks and removes comments from rendered HTML', async () => {
+    const paragraphId = 'a4d3e825-2af0-42bc-bec1-a76295a550d1'
+    const listItemId = 'c0c3d522-6e65-47c3-9004-21ba8f03a65a'
+    const presentation = await parsePresentation(`---
+title: Course
+---
+<!-- markdeck:element id="${paragraphId}" -->
+Paragraph target.
+
+- <!-- markdeck:element id="${listItemId}" --> List target
+`)
+    const slide = presentation.slides.find((item) => item.type === 'content')
+
+    expect(slide?.contentBlocks?.map(({ id, sourceAnchor }) => ({ id, sourceAnchor }))).toEqual([
+      { id: paragraphId, sourceAnchor: paragraphId },
+      { id: listItemId, sourceAnchor: listItemId },
+    ])
+    expect(slide?.html).toContain(`data-markdeck-id="${paragraphId}"`)
+    expect(slide?.html).toContain(`data-markdeck-id="${listItemId}"`)
+    expect(slide?.html).not.toContain('markdeck:element')
+    expect(presentation.contentIssues).toEqual([])
+  })
+
+  it('reports repeated content anchor IDs without binding either occurrence', async () => {
+    const id = 'a4d3e825-2af0-42bc-bec1-a76295a550d1'
+    const presentation = await parsePresentation(`<!-- markdeck:element id="${id}" -->
+First paragraph.
+
+<!-- markdeck:element id="${id}" -->
+Second paragraph.
+`)
+    const blocks = presentation.slides.find((item) => item.type === 'content')?.contentBlocks ?? []
+
+    expect(blocks.every((block) => block.sourceAnchor === undefined)).toBe(true)
+    expect(presentation.contentIssues).toContain(`内容锚点“${id}”重复，相关动效目标未绑定。`)
   })
 })

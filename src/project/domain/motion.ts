@@ -1,0 +1,130 @@
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { z } from 'zod'
+
+export const motionEffectIds = ['fade-in', 'rise-in', 'slide-in', 'emphasis'] as const
+export const motionEasingValues = ['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out'] as const
+export const motionSlideInDirections = ['left', 'right', 'up', 'down'] as const
+
+const slideIdSchema = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/)
+const contentBlockIdSchema = z.string().uuid()
+const layoutBindingIdSchema = z.enum([
+  'presentation.title',
+  'presentation.subtitle',
+  'presentation.author',
+  'presentation.department',
+  'slide.title',
+  'slide.heading1',
+  'slide.heading2',
+  'slide.heading3',
+  'slide.body',
+  'toc.items',
+])
+
+export const motionTargetSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('content-block'),
+    id: contentBlockIdSchema,
+  }).strict(),
+  z.object({
+    kind: z.literal('layout-binding'),
+    id: layoutBindingIdSchema,
+  }).strict(),
+])
+
+const motionTargetsSchema = z.array(motionTargetSchema).min(1).max(32)
+  .superRefine((targets, context) => {
+    const seen = new Set<string>()
+    for (const [index, target] of targets.entries()) {
+      const key = `${target.kind}:${target.id}`
+      if (seen.has(key)) {
+        context.addIssue({
+          code: 'custom',
+          path: [index],
+          message: '同一步中不能重复添加同一目标。',
+        })
+      }
+      seen.add(key)
+    }
+  })
+
+const motionStepCommonSchema = {
+  id: z.string().uuid(),
+  targets: motionTargetsSchema,
+  trigger: z.literal('click').default('click'),
+  durationMs: z.number().int().min(0).max(10_000).default(450),
+  delayMs: z.number().int().min(0).max(10_000).default(0),
+  easing: z.enum(motionEasingValues).default('ease-out'),
+}
+
+export const motionStepSchema = z.discriminatedUnion('effect', [
+  z.object({
+    ...motionStepCommonSchema,
+    effect: z.literal('fade-in'),
+  }).strict(),
+  z.object({
+    ...motionStepCommonSchema,
+    effect: z.literal('rise-in'),
+  }).strict(),
+  z.object({
+    ...motionStepCommonSchema,
+    effect: z.literal('slide-in'),
+    direction: z.enum(motionSlideInDirections).default('up'),
+  }).strict(),
+  z.object({
+    ...motionStepCommonSchema,
+    effect: z.literal('emphasis'),
+  }).strict(),
+])
+
+const motionSlideSchema = z.object({
+  steps: z.array(motionStepSchema).max(100).default([]),
+}).strict()
+
+export const motionDocumentSchema = z.object({
+  schemaVersion: z.literal(1),
+  slides: z.record(slideIdSchema, motionSlideSchema).default({}),
+}).strict().superRefine((document, context) => {
+  const slideIds = Object.keys(document.slides)
+  if (slideIds.length > 500) {
+    context.addIssue({
+      code: 'custom',
+      path: ['slides'],
+      message: '动效文档不能包含超过 500 张幻灯片。',
+    })
+  }
+
+  const stepIds = new Set<string>()
+  for (const [slideId, slide] of Object.entries(document.slides)) {
+    for (const [index, step] of slide.steps.entries()) {
+      if (stepIds.has(step.id)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['slides', slideId, 'steps', index, 'id'],
+          message: '动效步骤 ID 必须在文档中唯一。',
+        })
+      }
+      stepIds.add(step.id)
+    }
+  }
+})
+
+export type MotionEffectId = (typeof motionEffectIds)[number]
+export type MotionEasing = (typeof motionEasingValues)[number]
+export type MotionSlideInDirection = (typeof motionSlideInDirections)[number]
+export type MotionTarget = z.infer<typeof motionTargetSchema>
+export type MotionStep = z.infer<typeof motionStepSchema>
+export type MotionSlide = z.infer<typeof motionSlideSchema>
+export type MotionDocument = z.infer<typeof motionDocumentSchema>
+
+export function createEmptyMotionDocument(): MotionDocument {
+  return { schemaVersion: 1, slides: {} }
+}
+
+export function parseMotionDocument(source: string): MotionDocument {
+  const parsed: unknown = parseYaml(source)
+  return motionDocumentSchema.parse(parsed)
+}
+
+export function serializeMotionDocument(document: MotionDocument): string {
+  return stringifyYaml(motionDocumentSchema.parse(document))
+}

@@ -1,5 +1,5 @@
-import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import type { Presentation, Slide } from '../core/model'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import type { ContentBlock, Presentation, Slide } from '../core/model'
 import {
   defaultTheme,
   getThemeStyle,
@@ -23,6 +23,9 @@ interface SlideViewProps {
   components?: ReusableComponent[]
   listFontSizeMode?: 'component' | 'theme'
   onNavigate?: (slideId: string) => void
+  selectedContentBlockId?: string | null
+  onSelectContentBlock?: (block: ContentBlock) => void
+  onEditContentBlock?: (block: ContentBlock) => void
   selectedElementId?: string
   selectedElementIds?: Set<string>
   onSelectElement?: (elementId: string | null) => void
@@ -260,6 +263,9 @@ export function SlideView({
   components = [],
   listFontSizeMode = 'theme',
   onNavigate,
+  selectedContentBlockId,
+  onSelectContentBlock,
+  onEditContentBlock,
   selectedElementId,
   selectedElementIds,
   onSelectElement,
@@ -275,7 +281,19 @@ export function SlideView({
   const interaction = useRef<LayoutInteraction | null>(null)
   const marqueeInteraction = useRef<MarqueeInteraction | null>(null)
   const suppressMarqueeClick = useRef(false)
+  const slideElementRef = useRef<HTMLElement | null>(null)
   const [marquee, setMarquee] = useState<SelectionMarquee | null>(null)
+
+  useEffect(() => {
+    const root = slideElementRef.current
+    if (!root) return
+    root.querySelectorAll<HTMLElement>('[data-markdeck-id]').forEach((element) => {
+      element.classList.toggle(
+        'is-content-selected',
+        element.dataset.markdeckId === selectedContentBlockId,
+      )
+    })
+  }, [selectedContentBlockId, slide.html, slide.id])
   const style = {
     ...getThemeStyle(theme),
     position: 'relative',
@@ -630,7 +648,9 @@ export function SlideView({
           event.stopPropagation()
           onSelectElement?.(element.id)
         }}
-        onDoubleClick={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => {
+          if (interactive) event.stopPropagation()
+        }}
       >
         {element.type === 'line' ? (
           <svg
@@ -684,7 +704,8 @@ export function SlideView({
 
   return (
     <article
-      className={`presentation-slide slide layout-canvas layout-${layout.pageType} layout-${slide.layout}`}
+      ref={slideElementRef}
+      className={`presentation-slide slide layout-canvas layout-${layout.pageType} layout-${slide.layout}${onSelectContentBlock ? ' has-content-selection' : ''}`}
       data-id={slide.id}
       data-layout-id={layout.id}
       style={style}
@@ -704,6 +725,12 @@ export function SlideView({
             event.preventDefault()
             onNavigate?.(targetSlideId)
           }
+        } else if (onSelectContentBlock) {
+          const target = event.target
+          if (!(target instanceof Element) || target.closest('a,button,input,textarea,select')) return
+          const targetId = target.closest<HTMLElement>('[data-markdeck-id]')?.dataset.markdeckId
+          const contentBlock = slide.contentBlocks?.find((block) => block.id === targetId)
+          if (contentBlock) onSelectContentBlock(contentBlock)
         } else if (interactive && event.target === event.currentTarget) {
           // 点击空白区域时取消选择
           if (onSelectElements) {
@@ -712,6 +739,17 @@ export function SlideView({
             onSelectElement?.(null)
           }
         }
+      }}
+      onDoubleClick={(event) => {
+        if (!onEditContentBlock) return
+        const target = event.target
+        if (!(target instanceof Element) || target.closest('a,button,input,textarea,select')) return
+        const targetId = target.closest<HTMLElement>('[data-markdeck-id]')?.dataset.markdeckId
+        const contentBlock = slide.contentBlocks?.find((block) => block.id === targetId)
+        if (!contentBlock) return
+        event.preventDefault()
+        event.stopPropagation()
+        onEditContentBlock(contentBlock)
       }}
       onPointerDownCapture={handleMarqueePointerDownCapture}
       onPointerMoveCapture={updateMarquee}

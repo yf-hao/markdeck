@@ -48,6 +48,20 @@
   overflow: auto;
 }
 
+.has-content-selection .layout-element-content [data-markdeck-id] {
+  cursor: pointer;
+}
+
+.has-content-selection .layout-element-content [data-markdeck-id]:hover {
+  outline: 1px dashed rgb(40 116 232 / 70%);
+  outline-offset: 2px;
+}
+
+.has-content-selection .layout-element-content [data-markdeck-id].is-content-selected {
+  outline: 2px solid #2874e8;
+  outline-offset: 3px;
+}
+
 .layout-element-html p,
 .layout-element-html li,
 .layout-element-html table {

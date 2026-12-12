@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
-import { scrollPastEnd, type EditorView } from '@codemirror/view'
+import { EditorView, scrollPastEnd } from '@codemirror/view'
 import {
   ArrowDownToLine,
   Boxes,
@@ -20,10 +20,12 @@ import {
   Sun,
   Wrench,
 } from 'lucide-react'
-import type { Presentation, Slide } from './core/model'
+import type { ContentBlock, Presentation, Slide } from './core/model'
 import { createMarkdownPageBreakInsertion } from './markdown/pageBreak'
 import { parsePresentation } from './markdown/parsePresentation'
 import { formatHeadingNumber } from './markdown/headingNumbering'
+import { createPlainTextContentReplacement, getPlainTextContentEdit } from './markdown/contentEditing'
+import { replaceContentSourceRange } from './markdown/contentBlocks'
 import { createProject, openProject, saveProjectDocument, saveProjectTheme } from './project/application/projectUseCases'
 import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
 import { isDesktopApp, tauriProjectGateway } from './project/adapters/tauriProjectGateway'
@@ -55,6 +57,13 @@ type Appearance = 'light' | 'dark'
 const defaultPageBreakLayoutValue = '__markdeck_default_layout__'
 const pageBreakLayoutValuePrefix = 'layout:'
 
+interface ContentEditDraft {
+  range: ContentBlock['sourceRange']
+  expectedText: string
+  prefix: string
+  value: string
+}
+
 function readInitialDraft(): { markdown: string; error: string } {
   try {
     return { markdown: localStorage.getItem('markdeck.lesson') ?? defaultMarkdown, error: '' }
@@ -83,7 +92,10 @@ function App() {
   const [savedTheme, setSavedTheme] = useState<PresentationTheme>(defaultTheme)
   const [presentation, setPresentation] = useState<Presentation | null>(null)
   const [componentIssues, setComponentIssues] = useState<string[]>([])
+  const [contentIssues, setContentIssues] = useState<string[]>([])
   const [activeSlideIndex, setActiveSlideIndex] = useState(0)
+  const [selectedContentBlockId, setSelectedContentBlockId] = useState<string | null>(null)
+  const [contentEditDraft, setContentEditDraft] = useState<ContentEditDraft | null>(null)
   const [slideViewMode, setSlideViewMode] = useState<'list' | 'thumbnails'>('list')
   const [activity, setActivity] = useState<Activity>('content')
   const [appearance, setAppearance] = useState<Appearance>('light')
@@ -114,12 +126,14 @@ function App() {
         if (!active) return
         setPresentation(result)
         setComponentIssues(result.componentIssues ?? [])
+        setContentIssues(result.contentIssues ?? [])
         setActiveSlideIndex((index) => Math.max(0, Math.min(index, result.slides.length - 1)))
         setDiagnostic('')
       })
       .catch((error: unknown) => {
         if (!active) return
         setComponentIssues([])
+        setContentIssues([])
         setDiagnostic(error instanceof Error ? error.message : 'Markdown 解析失败。')
       })
     return () => {
@@ -499,6 +513,86 @@ function App() {
     if (index >= 0) setActiveSlideIndex(index)
   }
 
+  const selectContentBlock = (block: NonNullable<Slide['contentBlocks']>[number]) => {
+    const editor = editorViewRef.current
+    if (!editor) {
+      setDiagnostic('Markdown 编辑器尚未就绪，无法定位源码。')
+      return
+    }
+    if (block.sourceRange.end > editor.state.doc.length) {
+      setDiagnostic('内容源码范围已失效，请重新解析文档后再定位。')
+      return
+    }
+    setSelectedContentBlockId(block.id)
+    editor.dispatch({
+      selection: { anchor: block.sourceRange.start, head: block.sourceRange.end },
+      effects: EditorView.scrollIntoView(block.sourceRange.start, { y: 'center' }),
+    })
+    editor.focus()
+    setDiagnostic('')
+  }
+
+  const editContentBlock = (block: ContentBlock) => {
+    const editor = editorViewRef.current
+    if (!editor) {
+      setDiagnostic('Markdown 编辑器尚未就绪，无法编辑内容。')
+      return
+    }
+    const source = editor.state.doc.toString()
+    if (block.sourceRange.end > source.length) {
+      setDiagnostic('内容源码范围已失效，请重新解析文档后再编辑。')
+      return
+    }
+    const editable = getPlainTextContentEdit(source, block)
+    if (!editable) {
+      selectContentBlock(block)
+      setDiagnostic('该内容包含 Markdown 格式或复杂结构，已定位到源码编辑器，请在那里修改。')
+      return
+    }
+    setSelectedContentBlockId(block.id)
+    setDiagnostic('')
+    setContentEditDraft({
+      range: block.sourceRange,
+      expectedText: source.slice(block.sourceRange.start, block.sourceRange.end),
+      prefix: editable.prefix,
+      value: editable.value,
+    })
+  }
+
+  const applyContentEdit = () => {
+    if (!contentEditDraft) return
+    const editor = editorViewRef.current
+    if (!editor) {
+      setDiagnostic('Markdown 编辑器尚未就绪，无法写回内容。')
+      return
+    }
+    try {
+      const replacement = createPlainTextContentReplacement(contentEditDraft.prefix, contentEditDraft.value)
+      replaceContentSourceRange(
+        editor.state.doc.toString(),
+        contentEditDraft.range,
+        contentEditDraft.expectedText,
+        replacement,
+      )
+      const cursor = contentEditDraft.range.start + replacement.length
+      editor.dispatch({
+        changes: {
+          from: contentEditDraft.range.start,
+          to: contentEditDraft.range.end,
+          insert: replacement,
+        },
+        selection: { anchor: cursor },
+        effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
+      })
+      editor.focus()
+      setContentEditDraft(null)
+      setSelectedContentBlockId(null)
+      setDiagnostic('')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法写回预览编辑内容。')
+    }
+  }
+
   const navigate = useCallback((direction: -1 | 1) => {
     setActiveSlideIndex((index) =>
       Math.max(0, Math.min(index + direction, (presentation?.slides.length ?? 1) - 1)),
@@ -564,9 +658,9 @@ function App() {
   if (isPlaying && activeSlide && presentation) {
     return (
       <main className="presentation-mode">
-        {(diagnostic || presentation?.componentIssues?.[0]) && (
+        {(diagnostic || presentation?.contentIssues?.[0] || presentation?.componentIssues?.[0]) && (
           <div className="presentation-notice" role="status">
-            {diagnostic || presentation?.componentIssues?.[0]}
+            {diagnostic || presentation?.contentIssues?.[0] || presentation?.componentIssues?.[0]}
           </div>
         )}
         <SlideView
@@ -959,6 +1053,9 @@ function App() {
                 assets={project?.assets}
                 components={previewComponents}
                 onNavigate={navigateTo}
+                selectedContentBlockId={selectedContentBlockId}
+                onSelectContentBlock={selectContentBlock}
+                onEditContentBlock={editContentBlock}
               />
             ) : (
               <div className="parse-error" role="status">正在解析 Markdown…</div>
@@ -967,9 +1064,9 @@ function App() {
         </section>}
       </div>
 
-      <footer className={`statusbar${diagnostic || componentIssues.length ? ' has-diagnostic' : ''}${activity === 'theme' || activity === 'components' ? ' statusbar-theme-editor' : ''}`}>
+      <footer className={`statusbar${diagnostic || componentIssues.length || contentIssues.length ? ' has-diagnostic' : ''}${activity === 'theme' || activity === 'components' ? ' statusbar-theme-editor' : ''}`}>
         <span className="status-indicator" />
-        <span>{diagnostic || componentIssues[0] || storageDiagnostic || (isDirty ? '有未保存的更改' : '解析正常')}</span>
+        <span>{diagnostic || contentIssues[0] || componentIssues[0] || storageDiagnostic || (isDirty ? '有未保存的更改' : '解析正常')}</span>
         <span className="status-spacer" />
         <span>{activeSlide ? `布局：${activeSlide.layout}` : '等待内容'}</span>
       </footer>
@@ -998,6 +1095,51 @@ function App() {
               <button className="button button-secondary" type="button" onClick={confirmUnsavedDiscard}>不保存</button>
               <button className="button button-primary" type="button" disabled={isSaving} onClick={() => void confirmUnsavedSave()}>
                 {isSaving ? '正在保存…' : '保存并继续'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {contentEditDraft && (
+        <div className="project-dialog-backdrop">
+          <section
+            className="content-edit-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="content-edit-title"
+          >
+            <h2 id="content-edit-title">编辑预览文本</h2>
+            <label>
+              <span>纯文本内容</span>
+              <textarea
+                autoFocus
+                value={contentEditDraft.value}
+                onChange={(event) => setContentEditDraft((current) => current
+                  ? { ...current, value: event.target.value }
+                  : current)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.preventDefault()
+                    setContentEditDraft(null)
+                  } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                    event.preventDefault()
+                    applyContentEdit()
+                  }
+                }}
+              />
+            </label>
+            {diagnostic && <p className="project-home-error" role="alert">{diagnostic}</p>}
+            <p className="content-edit-hint">仅支持纯文本。Markdown 格式和复杂内容请在源码编辑器中修改。</p>
+            <div className="unsaved-dialog-actions">
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => setContentEditDraft(null)}
+              >
+                取消
+              </button>
+              <button className="button button-primary" type="button" onClick={applyContentEdit}>
+                应用修改
               </button>
             </div>
           </section>
