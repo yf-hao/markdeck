@@ -265,11 +265,11 @@ Paragraph content.
 :::`, [component])
     const html = presentation.slides.at(-1)?.html ?? ''
 
-    expect(html).toContain(
-      '<div class="reusable-component-text"><p>Paragraph content.</p></div>',
+    expect(html).toMatch(
+      /<div class="reusable-component-text"><p(?: [^>]*)?>Paragraph content\.<\/p><\/div>/,
     )
     expect(html).toContain(
-      '.reusable-component-instance-0>.reusable-component-text{position:absolute;left:20%;top:30%;width:40%;height:20%',
+      '.reusable-component-instance-0>.reusable-component-text{position:absolute;left:20%;top:30%;width:max-content;height:auto',
     )
     expect(presentation.componentIssues).toEqual([])
   })
@@ -284,21 +284,34 @@ Paragraph content.
 :::`, [component])
     const html = presentation.slides.at(-1)?.html ?? ''
 
-    expect(html).toContain('<div class="reusable-component-text"><p>Paragraph content.</p></div>')
+    expect(html).toMatch(
+      /<div class="reusable-component-text"><p(?: [^>]*)?>Paragraph content\.<\/p><\/div>/,
+    )
     expect(html).toContain('.reusable-component-instance-0>.reusable-component-text{display:none}')
     expect(presentation.componentIssues).toEqual([])
   })
 
   it('applies a reusable shape group to inline selected text', async () => {
     const component = createDefaultReusableComponent('shape', 'inline-shape', '行内形状')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const textShape = component.shapes[0]
+    if (!textShape || textShape.type !== 'rectangle') throw new Error('Expected a rectangle.')
+    component.shapes[0] = { ...textShape, x: 20, y: 30 }
     const presentation = await parsePresentation(
       ':component[selected text]{type="shape" id="inline-shape"}',
       [component],
     )
     const html = presentation.slides.at(-1)?.html ?? ''
 
-    expect(html).toContain('<span class="reusable-component reusable-component-shape reusable-component-instance-0 reusable-component-inline">selected text</span>')
-    expect(html).toContain('.reusable-component-instance-0{position:relative')
+    expect(html).toContain(
+      '<span class="reusable-component reusable-component-shape reusable-component-instance-0 reusable-component-inline"><span class="reusable-component-text">selected text</span></span>',
+    )
+    expect(html).toContain(
+      '.reusable-component-instance-0>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;margin-left:20cqw;margin-top:30cqh;width:max-content;height:auto;',
+    )
+    expect(html).toContain(
+      '.reusable-component-instance-0::before{content:"";position:absolute;left:0;top:0;width:200cqw;height:200cqh;',
+    )
     expect(html).toContain('data:image/svg+xml')
     expect(presentation.componentIssues).toEqual([])
   })

@@ -45,6 +45,8 @@ interface PointerDrag {
 
 interface MeasuredTextShapeSize {
   shapeId: string
+  previewText: string
+  paddingEm: number
   width: number
   height: number
 }
@@ -83,10 +85,15 @@ export function ShapeComponentInteractionLayer({
   const selectedShape = component.shapes.find(({ id }) => id === selectedShapeId)
   const textShapeId = getShapeComponentTextShapeId(component)
   const textShape = component.shapes.find(
-    (shape) => shape.id === textShapeId && shape.type === 'rectangle',
+    (shape): shape is Extract<ShapeElement, { type: 'rectangle' }> => (
+      shape.id === textShapeId && shape.type === 'rectangle'
+    ),
   )
   const getRenderedShapeSize = (shape: Extract<ShapeElement, { type: 'rectangle' }>) => (
     measuredTextShapeSize?.shapeId === shape.id
+    && textShape?.id === shape.id
+    && measuredTextShapeSize.previewText === previewText
+    && measuredTextShapeSize.paddingEm === component.layout.paddingEm
       ? measuredTextShapeSize
       : { width: shape.width, height: shape.height }
   )
@@ -97,10 +104,7 @@ export function ShapeComponentInteractionLayer({
     && selectedShape.id === textShape?.id
 
   useEffect(() => {
-    if (!textShape) {
-      setMeasuredTextShapeSize(null)
-      return
-    }
+    if (!textShape) return
 
     const textPreview = textPreviewRef.current
     const layer = layerRef.current
@@ -113,11 +117,15 @@ export function ShapeComponentInteractionLayer({
 
       const nextSize = {
         shapeId: textShape.id,
+        previewText,
+        paddingEm: component.layout.paddingEm,
         width: (textBounds.width / layerBounds.width) * 100,
         height: (textBounds.height / layerBounds.height) * 100,
       }
       setMeasuredTextShapeSize((current) => (
         current?.shapeId === nextSize.shapeId
+        && current.previewText === nextSize.previewText
+        && current.paddingEm === nextSize.paddingEm
         && Math.abs(current.width - nextSize.width) < 0.01
         && Math.abs(current.height - nextSize.height) < 0.01
           ? current
@@ -131,7 +139,7 @@ export function ShapeComponentInteractionLayer({
     observer.observe(textPreview)
     observer.observe(layer)
     return () => observer.disconnect()
-  }, [textShape?.id, textShape?.x, previewText, component.layout.paddingEm])
+  }, [textShape, previewText, component.layout.paddingEm])
 
   const startDrag = (
     shape: ShapeElement,

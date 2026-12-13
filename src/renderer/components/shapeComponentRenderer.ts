@@ -36,7 +36,9 @@ export function renderShapeComponent(
 ): string {
   const textShapeId = getShapeComponentTextShapeId(component)
   const textShape = component.shapes.find(
-    (shape) => shape.id === textShapeId && shape.type === 'rectangle',
+    (shape): shape is Extract<ShapeElement, { type: 'rectangle' }> => (
+      shape.id === textShapeId && shape.type === 'rectangle'
+    ),
   )
   const image = renderShapeImage(component, textShape?.id)
   const extent = shapeComponentRenderMax - shapeComponentCoordinateMin
@@ -64,11 +66,25 @@ export function renderShapeComponentInline(
   component: ShapeComponent,
   selector: string,
 ): string {
-  const image = renderShapeImage(component)
-  const textColorStyle = getShapeComponentTextShapeId(component) === null
+  const textShapeId = getShapeComponentTextShapeId(component)
+  const textShape = component.shapes.find(
+    (shape): shape is Extract<ShapeElement, { type: 'rectangle' }> => (
+      shape.id === textShapeId && shape.type === 'rectangle'
+    ),
+  )
+  const image = renderShapeImage(component, textShape?.id)
+  const extent = shapeComponentRenderMax - shapeComponentCoordinateMin
+  const textColorStyle = !textShape
     ? 'color:transparent;'
     : component.textColor ? `color:${component.textColor};` : ''
-  return `${selector}{position:relative;isolation:isolate;display:inline-block;box-sizing:border-box;${textColorStyle}vertical-align:baseline;padding:0.1em 0.2em;background-image:url("${image}");background-repeat:no-repeat;background-position:left top;background-size:200% 200%}`
+  const textContentStyle = textShape
+    ? `${selector}>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;margin-left:${textShape.x}cqw;margin-top:${textShape.y}cqh;width:max-content;height:auto;box-sizing:border-box;overflow-wrap:anywhere;padding:${component.layout.paddingEm}em;background-color:${getFillColor(textShape)};border-radius:${textShape.radius}%}`
+    : ''
+  const fallbackPadding = textShape ? '' : 'padding:0.1em 0.2em;'
+
+  return `${selector}{position:relative;isolation:isolate;display:inline-block;box-sizing:border-box;${textColorStyle}vertical-align:baseline;overflow:visible;${fallbackPadding}}
+${selector}::before{content:"";position:absolute;left:0;top:0;width:${extent}cqw;height:${extent}cqh;z-index:0;pointer-events:none;background-image:url("${image}");background-repeat:no-repeat;background-size:100% 100%}
+${textContentStyle}`
 }
 
 export function renderShapeComponentDecoration(

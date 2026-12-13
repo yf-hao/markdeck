@@ -1,6 +1,7 @@
 import { defaultSchema, type Options } from 'rehype-sanitize'
 import type { Plugin } from 'unified'
 import {
+  getShapeComponentTextShapeId,
   shapeComponentHasOverflow,
   type ReusableComponent,
 } from '../project/domain/reusableComponent'
@@ -38,12 +39,12 @@ function setComponentProperties(
   }
 }
 
-function wrapShapeComponentContent(node: NodeRecord): void {
+function wrapShapeComponentContent(node: NodeRecord, elementName = 'div'): void {
   const children = Array.isArray(node.children) ? node.children.filter(isNodeRecord) : []
   node.children = [{
     type: 'paragraph',
     data: {
-      hName: 'div',
+      hName: elementName,
       hProperties: { className: ['reusable-component-text'] },
     },
     children,
@@ -98,8 +99,11 @@ function visitComponentNodes(value: unknown, context: ComponentDirectiveContext)
     } else {
       const instanceClass = `reusable-component-instance-${context.instanceCounter.value++}`
       const selector = `.${instanceClass}`
-      if (component.type === 'shape' && !isInlineShapeComponent) {
-        wrapShapeComponentContent(value)
+      if (component.type === 'shape') {
+        const hasTextShape = getShapeComponentTextShapeId(component) !== null
+        if (!isInlineShapeComponent || hasTextShape) {
+          wrapShapeComponentContent(value, isInlineShapeComponent ? 'span' : 'div')
+        }
       }
       context.styles.push(isInlineShapeComponent
         ? renderComponentStyles(component, selector, undefined, undefined, true)
@@ -132,7 +136,7 @@ export function createComponentSanitizeSchema(): Options {
       ],
       span: [
         ...(defaultSchema.attributes?.span ?? []),
-        ['className', /^reusable-component(?:-(?:list|table|shape|overflow|inline|instance-\d+))?$/],
+        ['className', /^reusable-component(?:-(?:list|table|shape|overflow|inline|text|instance-\d+))?$/],
       ],
     },
   }

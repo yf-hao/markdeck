@@ -11,8 +11,8 @@ describe('shape component renderer', () => {
     const component = createDefaultReusableComponent('shape', 'inherited-color', '继承文字颜色')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
 
-    expect(renderShapeComponent(component, '.inherited-color')).not.toContain('color:')
-    expect(renderShapeComponentInline(component, '.inherited-color')).not.toContain('color:')
+    expect(renderShapeComponent(component, '.inherited-color')).not.toMatch(/(?:^|[;{])color:/m)
+    expect(renderShapeComponentInline(component, '.inherited-color')).not.toMatch(/(?:^|[;{])color:/m)
   })
 
   it('renders grouped rectangles and lines as a scoped SVG background without content offsets', () => {
@@ -34,6 +34,7 @@ describe('shape component renderer', () => {
       strokeWidth: 3,
       opacity: 60,
     })
+    component.textShapeId = null
 
     const styles = renderShapeComponent(component, '.shape-instance')
     const image = styles.match(/background-image:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1]
@@ -87,7 +88,7 @@ describe('shape component renderer', () => {
 
     expect(styles).toContain('min-height:100%;padding:0')
     expect(styles).toContain(
-      '.text-region>.reusable-component-text{position:absolute;left:20%;top:30%;width:40%;height:20%;box-sizing:border-box;overflow:hidden;padding:0.5em;z-index:1}',
+      '.text-region>.reusable-component-text{position:absolute;left:20%;top:30%;width:max-content;height:auto;box-sizing:border-box;overflow-wrap:anywhere;padding:0.5em;',
     )
     expect(styles).not.toContain('.text-region>.reusable-component-text{display:none}')
   })
@@ -103,17 +104,31 @@ describe('shape component renderer', () => {
     expect(styles).toContain('.hidden-text>.reusable-component-text{display:none}')
   })
 
-  it('renders shape combinations as inline text backgrounds', () => {
+  it('fits inline text to its rectangle and keeps other shapes on a fixed artboard', () => {
     const component = createDefaultReusableComponent('shape', 'inline-shape', '行内形状')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const textShape = component.shapes[0]
+    if (!textShape || textShape.type !== 'rectangle') throw new Error('Expected a rectangle.')
+    component.shapes = [
+      { ...textShape, id: 'text-box', x: 20, y: 30 },
+      { ...textShape, id: 'decoration', x: 0, y: 0, width: 40, height: 20 },
+    ]
+    component.textShapeId = 'text-box'
     component.textColor = '#123456'
 
     const styles = renderShapeComponentInline(component, '.inline-shape')
+    const image = styles.match(/background-image:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1]
+    const svg = decodeURIComponent((image ?? '').replace('data:image/svg+xml,', ''))
 
     expect(styles).toContain('.inline-shape{position:relative;isolation:isolate;display:inline-block')
     expect(styles).toContain('color:#123456;')
-    expect(styles).toContain('background-image:url("data:image/svg+xml,')
-    expect(styles).toContain('background-position:left top;background-size:200% 200%')
+    expect(styles).toContain('vertical-align:baseline;overflow:visible')
+    expect(styles).toContain('.inline-shape::before{content:"";position:absolute;left:0;top:0;width:200cqw;height:200cqh')
+    expect(styles).toContain(
+      '.inline-shape>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;margin-left:20cqw;margin-top:30cqh;width:max-content;height:auto;',
+    )
+    expect(svg).toContain('<rect x="0" y="0" width="40" height="20"')
+    expect(svg).not.toContain('<rect x="20" y="30"')
   })
 
   it('keeps the inline shape background while hiding text when no rectangle is selected', () => {
@@ -124,6 +139,7 @@ describe('shape component renderer', () => {
     const styles = renderShapeComponentInline(component, '.inline-hidden-text')
 
     expect(styles).toContain('color:transparent;')
+    expect(styles).toContain('.inline-hidden-text::before{content:"";position:absolute;')
     expect(styles).toContain('background-image:url("data:image/svg+xml,')
   })
 
