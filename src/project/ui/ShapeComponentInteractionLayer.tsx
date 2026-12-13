@@ -22,7 +22,7 @@ import {
 } from './shapeComponentGeometry'
 
 type DragMode =
-  | { type: 'move' }
+  | { type: 'move'; movesShape: boolean }
   | { type: 'preview-move' }
   | { type: 'resize'; handle: RectangleResizeHandle }
   | { type: 'line-endpoint'; endpoint: LineEndpoint }
@@ -68,8 +68,7 @@ export function ShapeComponentInteractionLayer({
     event.preventDefault()
     event.stopPropagation()
     const layer = layerRef.current
-    const canvas = layer?.closest<HTMLElement>('.shape-component-preview-offset')
-    const bounds = canvas?.getBoundingClientRect() ?? layer?.getBoundingClientRect()
+    const bounds = layer?.getBoundingClientRect()
     if (!layer || !bounds || bounds.width === 0 || bounds.height === 0) return
 
     onSelectShape(shape.id)
@@ -97,7 +96,7 @@ export function ShapeComponentInteractionLayer({
 
     if (
       activeDrag.mode.type === 'preview-move'
-      || (activeDrag.mode.type === 'move' && !event.altKey)
+      || (activeDrag.mode.type === 'move' && !activeDrag.mode.movesShape)
     ) {
       onMovePreview(deltaX, deltaY)
     } else {
@@ -127,8 +126,7 @@ export function ShapeComponentInteractionLayer({
     event.stopPropagation()
     if (clearSelection) onSelectShape(null)
     const layer = layerRef.current
-    const canvas = layer?.closest<HTMLElement>('.shape-component-preview-offset')
-    const bounds = canvas?.getBoundingClientRect() ?? layer?.getBoundingClientRect()
+    const bounds = layer?.getBoundingClientRect()
     if (!layer || !bounds || bounds.width === 0 || bounds.height === 0) return
     drag.current = {
       pointerId: event.pointerId,
@@ -218,7 +216,10 @@ export function ShapeComponentInteractionLayer({
             fill="transparent"
             pointerEvents="all"
             className="shape-component-canvas-hit-target"
-            onPointerDown={(event) => startDrag(shape, { type: 'move' }, event)}
+            onPointerDown={(event) => startDrag(shape, {
+              type: 'move',
+              movesShape: event.altKey,
+            }, event)}
           />
         ) : (
           <line
@@ -231,7 +232,10 @@ export function ShapeComponentInteractionLayer({
             strokeWidth="8"
             pointerEvents="stroke"
             className="shape-component-canvas-hit-target"
-            onPointerDown={(event) => startDrag(shape, { type: 'move' }, event)}
+            onPointerDown={(event) => startDrag(shape, {
+              type: 'move',
+              movesShape: event.altKey,
+            }, event)}
           />
         ))}
       </svg>
@@ -260,7 +264,10 @@ export function ShapeComponentInteractionLayer({
           }}
           handles={rectangleOperationBoxHandles}
           getHandleAriaLabel={(label) => `调整矩形大小：${label}`}
-          onMovePointerDown={(event) => startDrag(selectedShape, { type: 'move' }, event)}
+          onMovePointerDown={(event) => startDrag(selectedShape, {
+            type: 'move',
+            movesShape: event.altKey,
+          }, event)}
           onHandlePointerDown={handleRectangleOperation}
         />
       )}
