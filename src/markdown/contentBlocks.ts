@@ -20,6 +20,19 @@ export function isContentAnchorId(value: string): boolean {
   return uuidPattern.test(value)
 }
 
+export function removeContentAnchor(source: string, id: string): string {
+  if (!isContentAnchorId(id)) throw new Error('内容锚点 ID 必须是 UUID。')
+  const anchor = `<!--\\s*markdeck:element\\s+id="${id}"\\s*-->`
+  const quotePrefix = '(?:>[ \\t]*)*'
+  const standaloneLine = new RegExp(`^[ \\t]*${quotePrefix}${anchor}[ \\t]*(?:\\r?\\n)?`, 'm')
+  if (standaloneLine.test(source)) return source.replace(standaloneLine, '')
+
+  const listItem = new RegExp(`^([ \\t]*${quotePrefix}(?:[-+*]|\\d+[.)])[ \\t]+)${anchor}[ \\t]+`, 'm')
+  if (listItem.test(source)) return source.replace(listItem, '$1')
+
+  throw new Error('找不到要移除的内容锚点。')
+}
+
 function assertValidSourceRange(source: string, range: SourceRange): void {
   if (
     !Number.isInteger(range.start)

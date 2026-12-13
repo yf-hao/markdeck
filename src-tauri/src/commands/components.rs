@@ -3,6 +3,7 @@ use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use quick_xml::{Reader, events::Event};
 use serde_yaml::Value as YamlValue;
 use std::{
+    collections::HashSet,
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -103,7 +104,7 @@ fn validate_component(value: &serde_json::Value) -> Result<&str, String> {
     }
     if !matches!(
         object.get("type").and_then(serde_json::Value::as_str),
-        Some("list" | "table")
+        Some("list" | "table" | "shape")
     ) {
         return Err("组件类型无效。".to_string());
     }
@@ -144,9 +145,115 @@ fn validate_component(value: &serde_json::Value) -> Result<&str, String> {
                 validate_style(style, false)?;
             }
         }
+        Some("shape") => validate_shape_component(object)?,
         _ => return Err("组件类型无效。".to_string()),
     }
     Ok(id)
+}
+
+fn validate_shape_component(
+    component: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(), String> {
+    let layout = component
+        .get("layout")
+        .and_then(serde_json::Value::as_object)
+        .ok_or_else(|| "形状组件布局无效。".to_string())?;
+    validate_number(layout, "offsetX", -100.0, 100.0, false)?;
+    validate_number(layout, "offsetY", -100.0, 100.0, false)?;
+    validate_number(layout, "widthPercent", 10.0, 200.0, false)?;
+    validate_number(layout, "minHeightPercent", 0.0, 100.0, false)?;
+    validate_number(layout, "paddingEm", 0.0, 4.0, false)?;
+
+    let shapes = component
+        .get("shapes")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| "形状组件必须包含形状列表。".to_string())?;
+    if !(1..=24).contains(&shapes.len()) {
+        return Err("形状组件必须包含 1 到 24 个形状。".to_string());
+    }
+
+    let mut ids = HashSet::with_capacity(shapes.len());
+    for shape in shapes {
+        let shape = shape
+            .as_object()
+            .ok_or_else(|| "形状必须是对象。".to_string())?;
+        let id = shape
+            .get("id")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| "形状 ID 无效。".to_string())?;
+        validate_component_id(id)?;
+        if !ids.insert(id) {
+            return Err("形状 ID 不能重复。".to_string());
+        }
+        validate_number(shape, "opacity", 0.0, 100.0, true)?;
+
+        match shape.get("type").and_then(serde_json::Value::as_str) {
+            Some("rectangle") => {
+                for (key, minimum, maximum) in [
+                    ("x", -100.0, 200.0),
+                    ("y", -100.0, 200.0),
+                    ("width", 1.0, 300.0),
+                    ("height", 1.0, 300.0),
+                    ("strokeWidth", 0.0, 10.0),
+                    ("radius", 0.0, 50.0),
+                ] {
+                    validate_number(shape, key, minimum, maximum, false)?;
+                }
+                validate_rectangle_extent(shape, "x", "width")?;
+                validate_rectangle_extent(shape, "y", "height")?;
+                for key in ["fillOpacity", "strokeOpacity"] {
+                    validate_number(shape, key, 0.0, 100.0, true)?;
+                }
+                validate_shape_color(shape, "fillColor")?;
+                validate_shape_color(shape, "strokeColor")?;
+            }
+            Some("line") => {
+                for key in ["x1", "y1", "x2", "y2"] {
+                    validate_number(shape, key, -100.0, 200.0, false)?;
+                }
+                validate_number(shape, "strokeWidth", 0.0, 10.0, false)?;
+                validate_shape_color(shape, "strokeColor")?;
+            }
+            _ => return Err("形状类型无效。".to_string()),
+        }
+    }
+    Ok(())
+}
+
+fn validate_rectangle_extent(
+    shape: &serde_json::Map<String, serde_json::Value>,
+    position_key: &str,
+    size_key: &str,
+) -> Result<(), String> {
+    let position = shape
+        .get(position_key)
+        .and_then(serde_json::Value::as_f64)
+        .ok_or_else(|| format!("矩形坐标“{position_key}”无效。"))?;
+    let size = shape
+        .get(size_key)
+        .and_then(serde_json::Value::as_f64)
+        .ok_or_else(|| format!("矩形尺寸“{size_key}”无效。"))?;
+    if position + size > 200.0 {
+        return Err("矩形不能超出形状组合的最大范围。".to_string());
+    }
+    Ok(())
+}
+
+fn validate_shape_color(
+    shape: &serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> Result<(), String> {
+    let color = shape
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| format!("形状颜色“{key}”无效。"))?;
+    if color.len() != 7
+        || !color.starts_with('#')
+        || !color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err(format!("形状颜色“{key}”必须是 6 位十六进制颜色。"));
+    }
+    Ok(())
 }
 
 fn validate_style(style: &serde_json::Value, is_list: bool) -> Result<(), String> {
@@ -710,6 +817,50 @@ mod tests {
         })
     }
 
+    fn valid_shape_component() -> serde_json::Value {
+        json!({
+            "schemaVersion": 1,
+            "id": "shape-group",
+            "name": "形状组合",
+            "type": "shape",
+            "layout": {
+                "offsetX": 0,
+                "offsetY": 0,
+                "widthPercent": 100,
+                "minHeightPercent": 0,
+                "paddingEm": 0.5
+            },
+            "shapes": [
+                {
+                    "id": "rectangle-1",
+                    "type": "rectangle",
+                    "x": 0,
+                    "y": 0,
+                    "width": 100,
+                    "height": 100,
+                    "fillColor": "#2563c9",
+                    "fillOpacity": 16,
+                    "strokeColor": "#2563c9",
+                    "strokeOpacity": 0,
+                    "strokeWidth": 0,
+                    "radius": 2,
+                    "opacity": 100
+                },
+                {
+                    "id": "line-1",
+                    "type": "line",
+                    "x1": 0,
+                    "y1": 0,
+                    "x2": 100,
+                    "y2": 100,
+                    "strokeColor": "#123456",
+                    "strokeWidth": 2,
+                    "opacity": 100
+                }
+            ]
+        })
+    }
+
     #[test]
     fn validates_stable_component_ids() {
         assert!(validate_component_id("list-template_1").is_ok());
@@ -750,6 +901,48 @@ mod tests {
             "alternateItemStyles": []
         });
         assert!(validate_component(&invalid_style).is_err());
+    }
+
+    #[test]
+    fn validates_and_persists_shape_components() {
+        let shape = valid_shape_component();
+        assert_eq!(validate_component(&shape), Ok("shape-group"));
+
+        let project = tempfile::tempdir().expect("temporary project directory");
+        save_component(project.path(), &shape).expect("save shape component");
+        assert_eq!(
+            get_component(project.path(), "shape-group").expect("read shape component"),
+            Some(shape.clone())
+        );
+        assert_eq!(
+            list_components(project.path()).expect("list shape component"),
+            vec![shape.clone()]
+        );
+
+        let mut overflow_decoration = shape.clone();
+        overflow_decoration["shapes"][0]["x"] = json!(120);
+        overflow_decoration["shapes"][0]["y"] = json!(-20);
+        overflow_decoration["shapes"][0]["width"] = json!(60);
+        overflow_decoration["shapes"][1]["x1"] = json!(-50);
+        overflow_decoration["shapes"][1]["y2"] = json!(150);
+        assert!(validate_component(&overflow_decoration).is_ok());
+
+        let mut out_of_range_rectangle = shape.clone();
+        out_of_range_rectangle["shapes"][0]["x"] = json!(180);
+        out_of_range_rectangle["shapes"][0]["width"] = json!(30);
+        assert!(validate_component(&out_of_range_rectangle).is_err());
+
+        let mut invalid_color = shape.clone();
+        invalid_color["shapes"][0]["fillColor"] = json!("red");
+        assert!(validate_component(&invalid_color).is_err());
+
+        let mut duplicate_ids = shape.clone();
+        duplicate_ids["shapes"][1]["id"] = json!("rectangle-1");
+        assert!(validate_component(&duplicate_ids).is_err());
+
+        let mut invalid_layout = shape;
+        invalid_layout["layout"]["widthPercent"] = json!(201);
+        assert!(validate_component(&invalid_layout).is_err());
     }
 
     #[test]

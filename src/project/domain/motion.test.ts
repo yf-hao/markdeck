@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createEmptyMotionDocument,
+  hasContentBlockMotionTarget,
   motionDocumentSchema,
   parseMotionDocument,
   serializeMotionDocument,
@@ -19,6 +20,17 @@ function step(overrides: Record<string, unknown> = {}) {
 }
 
 describe('motion document', () => {
+  it('detects whether any step still depends on a content block anchor', () => {
+    const document = motionDocumentSchema.parse({
+      schemaVersion: 1,
+      slides: { 'slide-1': { steps: [step()] } },
+    })
+
+    expect(hasContentBlockMotionTarget(document, targetId)).toBe(true)
+    expect(hasContentBlockMotionTarget(document, 'e3857d5e-a71d-4c12-96ba-1db9172ad989')).toBe(false)
+    expect(hasContentBlockMotionTarget(createEmptyMotionDocument(), targetId)).toBe(false)
+  })
+
   it('creates and round-trips an empty or populated versioned document', () => {
     const empty = createEmptyMotionDocument()
     expect(motionDocumentSchema.parse(empty)).toEqual(empty)

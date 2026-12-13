@@ -33,6 +33,7 @@ export function ComponentWorkbench({
   onDelete,
 }: ComponentWorkbenchProps) {
   const [selectedId, setSelectedId] = useState<string | null>(components[0]?.id ?? null)
+  const [selectedShapeId, setSelectedShapeId] = useState('')
   const [draftState, setDraftState] = useState<{
     id: string | null
     component: ReusableComponent | null
@@ -45,6 +46,11 @@ export function ComponentWorkbench({
     : selectedId
       ? componentDrafts[selectedId] ?? selectedComponent
       : null
+  const activeShapeId = draft?.type === 'shape'
+    ? draft.shapes.some((shape) => shape.id === selectedShapeId)
+      ? selectedShapeId
+      : draft.shapes[0]?.id ?? ''
+    : ''
   const updateDraft = (component: ReusableComponent) => {
     setDraftState({ id: selectedId, component })
     onDraftChange(component)
@@ -106,9 +112,17 @@ export function ComponentWorkbench({
         onDuplicate={(id) => void duplicate(id)}
         onDelete={(id) => void remove(id)}
       />
-      <ComponentEditorCanvas component={draft} theme={theme} />
+      <ComponentEditorCanvas
+        component={draft}
+        theme={theme}
+        selectedShapeId={activeShapeId}
+        onSelectShape={setSelectedShapeId}
+        onShapeChange={updateDraft}
+      />
       <ComponentInspector
         component={draft}
+        selectedShapeId={activeShapeId}
+        onSelectShape={setSelectedShapeId}
         onChange={updateDraft}
         onSave={() => void save()}
         isSaving={isSaving}

@@ -1717,6 +1717,15 @@ button {
   white-space: nowrap;
 }
 
+.layout-menu-component-actions {
+  display: grid;
+}
+
+.layout-menu-component-decoration {
+  padding-left: 29px !important;
+  color: var(--text-muted) !important;
+}
+
 .layout-more-menu .danger {
   color: #c62828;
 }
@@ -1793,21 +1802,36 @@ button {
 
 .layout-element.is-selected {
   z-index: 20;
-  outline: 2px solid #2874e8;
-  outline-offset: -2px;
   cursor: move;
+}
+
+.layout-operation-box {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.layout-operation-box-frame {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 2px solid #2874e8;
+  pointer-events: none;
 }
 
 .layout-element-line-wrapper.is-selected {
   outline: none;
 }
 
-.layout-element-line-wrapper .layout-resize-handle {
+.layout-element-line-wrapper .layout-resize-handle,
+.layout-operation-box.is-line .layout-resize-handle {
   border-radius: 50%;
 }
 
 .layout-element-line-wrapper .layout-resize-start,
-.layout-element-line-wrapper .layout-resize-end {
+.layout-element-line-wrapper .layout-resize-end,
+.layout-operation-box.is-line .layout-resize-start,
+.layout-operation-box.is-line .layout-resize-end {
   cursor: crosshair;
 }
 
@@ -1831,6 +1855,7 @@ button {
   background: #2874e8;
   box-shadow: 0 0 0 1px #2874e8;
   touch-action: none;
+  pointer-events: auto;
 }
 
 .layout-resize-n,
@@ -2613,13 +2638,52 @@ button {
   font-weight: 500;
 }
 
-.component-create-actions {
+.component-library-group-heading {
   display: flex;
-  gap: 7px;
-  padding: 12px 10px 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+  padding: 0 8px 5px;
 }
 
-.component-create-actions button,
+.component-library-selection-actions button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.component-library-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 9px 5px;
+}
+
+.component-library-group-heading > span {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.component-library-group-heading .icon-button {
+  width: 22px;
+  min-height: 22px;
+  height: 22px;
+  border-color: transparent;
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.component-library-group-heading .icon-button:hover:not(:disabled) {
+  border-color: var(--line);
+  color: var(--accent);
+  background: var(--surface-soft);
+}
+
+.component-library-group-heading .icon-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .component-library-selection-actions button {
   display: inline-flex;
   align-items: center;
@@ -2633,26 +2697,6 @@ button {
   background: var(--surface);
   cursor: pointer;
   font-size: 11px;
-}
-
-.component-create-actions button:hover,
-.component-library-selection-actions button:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.component-library-group {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 12px 9px 5px;
-}
-
-.component-library-group > span {
-  padding: 0 8px 5px;
-  color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 650;
 }
 
 .component-library-group > button {
@@ -2824,6 +2868,141 @@ button {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.shape-component-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.shape-component-preview-html {
+  display: contents;
+}
+
+.shape-component-preview-html > * {
+  position: relative;
+  z-index: 1;
+}
+
+.shape-component-preview-html > :first-child {
+  margin-top: 0;
+}
+
+.shape-component-preview-html > :last-child {
+  margin-bottom: 0;
+}
+
+.shape-component-interaction-layer {
+  overflow: visible;
+  touch-action: none;
+  user-select: none;
+}
+
+.shape-component-interaction-hits {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.shape-component-canvas-hit-target {
+  cursor: move;
+}
+
+.shape-component-shapes,
+.shape-component-properties,
+.shape-component-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.shape-component-shapes > ol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shape-component-shapes li,
+.shape-component-shape-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.shape-component-shapes li > button,
+.shape-component-shape-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+}
+
+.shape-component-shapes li > button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+}
+
+.shape-component-shapes li > button.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.shape-component-shapes li > button:disabled,
+.shape-component-shape-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.shape-component-properties,
+.shape-component-layout {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.shape-component-properties > strong,
+.shape-component-layout > strong {
+  color: var(--text);
+  font-size: 11px;
+}
+
+.shape-percent-field > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.shape-percent-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+}
+
+.shape-percent-field small {
+  color: var(--text-muted);
+  font-size: 10px;
 }
 
 .component-style-row {

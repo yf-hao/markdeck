@@ -169,6 +169,30 @@ Second chapter body.
     expect(presentation.componentIssues).toEqual([])
   })
 
+  it('applies a reusable shape group to arbitrary Markdown content', async () => {
+    const component = createDefaultReusableComponent('shape', 'shape-group', '形状组合')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const baseShape = component.shapes[0]
+    if (!baseShape || baseShape.type !== 'rectangle') throw new Error('Expected a base rectangle.')
+    component.shapes.push({
+      ...baseShape,
+      id: 'outside',
+      x: 120,
+      width: 30,
+    })
+    const presentation = await parsePresentation(`:::component{type="shape" id="shape-group"}
+Paragraph content.
+:::`, [component])
+    const html = presentation.slides.at(-1)?.html ?? ''
+
+    expect(html).toContain('reusable-component-shape')
+    expect(html).toContain('reusable-component-overflow')
+    expect(html).toContain('Paragraph content.')
+    expect(html).toContain('data:image/svg+xml')
+    expect(html).toContain('overflow:visible')
+    expect(presentation.componentIssues).toEqual([])
+  })
+
   it('keeps content visible and reports a missing reusable component', async () => {
     const presentation = await parsePresentation(`:::component{type="list" id="missing"}
 - Visible item

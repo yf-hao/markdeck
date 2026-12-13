@@ -1,6 +1,9 @@
 import { defaultSchema, type Options } from 'rehype-sanitize'
 import type { Plugin } from 'unified'
-import type { ReusableComponent } from '../project/domain/reusableComponent'
+import {
+  shapeComponentHasOverflow,
+  type ReusableComponent,
+} from '../project/domain/reusableComponent'
 import { renderComponentStyles } from '../renderer/components/componentRenderer'
 
 export interface ComponentDirectiveContext {
@@ -42,7 +45,9 @@ function visitComponentNodes(value: unknown, context: ComponentDirectiveContext)
       ? children.some((child) => child.type === 'list')
       : component?.type === 'table'
         ? children.some((child) => child.type === 'table')
-        : false
+        : component?.type === 'shape'
+          ? children.length > 0
+          : false
 
     if (!componentId || !requestedType) {
       context.issues.push('组件指令缺少有效的 type 或 id，已使用默认样式。')
@@ -57,11 +62,15 @@ function visitComponentNodes(value: unknown, context: ComponentDirectiveContext)
       const instanceClass = `reusable-component-instance-${context.instanceCounter.value++}`
       const selector = `.${instanceClass}`
       context.styles.push(renderComponentStyles(component, selector))
-      setContainerProperties(value, [
+      const classNames = [
         'reusable-component',
         `reusable-component-${component.type}`,
         instanceClass,
-      ])
+      ]
+      if (component.type === 'shape' && shapeComponentHasOverflow(component)) {
+        classNames.push('reusable-component-overflow')
+      }
+      setContainerProperties(value, classNames)
     }
   }
 
@@ -81,7 +90,7 @@ export function createComponentSanitizeSchema(): Options {
       ...defaultSchema.attributes,
       div: [
         ...(defaultSchema.attributes?.div ?? []),
-        ['className', /^reusable-component(?:-(?:list|table|instance-\d+))?$/],
+        ['className', /^reusable-component(?:-(?:list|table|shape|overflow|instance-\d+))?$/],
       ],
     },
   }

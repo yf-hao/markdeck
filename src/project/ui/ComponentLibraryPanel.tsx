@@ -1,4 +1,4 @@
-import { Copy, Plus, Trash2 } from 'lucide-react'
+import { Copy, Plus, Shapes, Trash2 } from 'lucide-react'
 import type { ReusableComponent, ReusableComponentType } from '../domain/reusableComponent'
 
 interface ComponentLibraryPanelProps {
@@ -22,6 +22,7 @@ export function ComponentLibraryPanel({
 }: ComponentLibraryPanelProps) {
   const lists = components.filter((component) => component.type === 'list')
   const tables = components.filter((component) => component.type === 'table')
+  const shapeGroups = components.filter((component) => component.type === 'shape')
 
   return (
     <aside className="component-library" aria-label="组件库">
@@ -29,12 +30,20 @@ export function ComponentLibraryPanel({
         <strong>组件库</strong>
         <span>{components.length}</span>
       </div>
-      <div className="component-create-actions">
-        <button type="button" disabled={!isProjectOpen} onClick={() => onCreate('list')}><Plus size={15} /> 列表</button>
-        <button type="button" disabled={!isProjectOpen} onClick={() => onCreate('table')}><Plus size={15} /> 表格</button>
-      </div>
       <div className="component-library-group">
-        <span>列表</span>
+        <div className="component-library-group-heading">
+          <span>列表</span>
+          <button
+            type="button"
+            className="icon-button"
+            title="新建列表模板"
+            aria-label="新建列表模板"
+            disabled={!isProjectOpen}
+            onClick={() => onCreate('list')}
+          >
+            <Plus size={14} />
+          </button>
+        </div>
         {lists.map((component) => (
           <button
             type="button"
@@ -49,7 +58,19 @@ export function ComponentLibraryPanel({
       </div>
       {!isProjectOpen && <small className="component-library-notice">打开或创建项目后管理组件</small>}
       <div className="component-library-group">
-        <span>表格</span>
+        <div className="component-library-group-heading">
+          <span>表格</span>
+          <button
+            type="button"
+            className="icon-button"
+            title="新建表格模板"
+            aria-label="新建表格模板"
+            disabled={!isProjectOpen}
+            onClick={() => onCreate('table')}
+          >
+            <Plus size={14} />
+          </button>
+        </div>
         {tables.map((component) => (
           <button
             type="button"
@@ -61,6 +82,32 @@ export function ComponentLibraryPanel({
           </button>
         ))}
         {tables.length === 0 && <small>还没有表格模板</small>}
+      </div>
+      <div className="component-library-group">
+        <div className="component-library-group-heading">
+          <span>形状组合</span>
+          <button
+            type="button"
+            className="icon-button"
+            title="新建形状组合"
+            aria-label="新建形状组合"
+            disabled={!isProjectOpen}
+            onClick={() => onCreate('shape')}
+          >
+            <Plus size={14} />
+          </button>
+        </div>
+        {shapeGroups.map((component) => (
+          <button
+            type="button"
+            key={component.id}
+            className={selectedId === component.id ? 'selected' : ''}
+            onClick={() => onSelect(component.id)}
+          >
+            <Shapes size={14} className="component-type-mark" />{component.name}
+          </button>
+        ))}
+        {shapeGroups.length === 0 && <small>还没有形状组合</small>}
       </div>
       {selectedId && (
         <div className="component-library-selection-actions">

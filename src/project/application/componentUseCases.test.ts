@@ -5,6 +5,8 @@ import {
   createReusableComponent,
   duplicateReusableComponent,
   deleteReusableComponent,
+  saveShapeComponentFromDecoration,
+  saveNewReusableComponent,
   updateReusableComponent,
 } from './componentUseCases'
 
@@ -29,6 +31,39 @@ describe('component use cases', () => {
     expect(created.type).toBe('table')
     await expect(createReusableComponent(repository, 'list', '圆点列表', () => 'list-2'))
       .rejects.toThrow('已存在')
+  })
+
+  it('saves a configured shape component as a new reusable component', async () => {
+    const shape = createDefaultReusableComponent('shape', 'shape-1', '强调边框')
+    const { repository } = makeRepository()
+
+    await expect(saveNewReusableComponent(repository, shape)).resolves.toEqual(shape)
+    expect(await repository.get(shape.id)).toEqual(shape)
+  })
+
+  it('converts an existing rectangle decoration into a uniquely named shape component', async () => {
+    const existing = createDefaultReusableComponent('shape', 'shape-1', '形状组合 1')
+    const { repository } = makeRepository([existing])
+
+    const component = await saveShapeComponentFromDecoration(repository, {
+      color: '#123456',
+      opacity: 42,
+      layout: {
+        offsetX: 4,
+        offsetY: 2,
+        widthPercent: 90,
+        minHeightPercent: 20,
+        paddingEm: 0.75,
+      },
+    }, () => 'shape-2')
+
+    expect(component).toMatchObject({
+      id: 'shape-2',
+      name: '形状组合 2',
+      layout: { offsetX: 4, paddingEm: 0.75 },
+      shapes: [{ type: 'rectangle', fillColor: '#123456', fillOpacity: 42 }],
+    })
+    expect(await repository.get(component.id)).toEqual(component)
   })
 
   it('duplicates a component with a fresh stable id and available name', async () => {

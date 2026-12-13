@@ -5,16 +5,20 @@ import {
   type ReusableComponentType,
 } from '../domain/reusableComponent'
 import { ListStyleEditor } from './ListStyleEditor'
+import { ShapeComponentEditor } from './ShapeComponentEditor'
 import { TableStyleEditor } from './TableStyleEditor'
 import { ThemedSelect, type ThemedSelectOption } from './ThemedSelect'
 
 const componentTypeOptions: readonly ThemedSelectOption<ReusableComponentType>[] = [
   { value: 'list', label: '列表' },
   { value: 'table', label: '表格' },
+  { value: 'shape', label: '形状组合' },
 ]
 
 interface ComponentInspectorProps {
   component: ReusableComponent | null
+  selectedShapeId: string
+  onSelectShape: (id: string) => void
   onChange: (component: ReusableComponent) => void
   onSave: () => void
   isSaving: boolean
@@ -22,6 +26,8 @@ interface ComponentInspectorProps {
 
 export function ComponentInspector({
   component,
+  selectedShapeId,
+  onSelectShape,
   onChange,
   onSave,
   isSaving,
@@ -52,16 +58,31 @@ export function ComponentInspector({
                 onChange(createDefaultReusableComponent(
                   type,
                   component.id,
-                  component.name.trim() || (type === 'list' ? '列表模板' : '表格模板'),
+                  component.name.trim() || (
+                    type === 'list' ? '列表模板' : type === 'table' ? '表格模板' : '形状组合'
+                  ),
                 ))
               }}
             />
           </div>
           <div className="component-style-section">
-            <strong>{component.type === 'list' ? '列表项样式' : '表格样式'}</strong>
-            {component.type === 'list'
-              ? <ListStyleEditor component={component} onChange={onChange} />
-              : <TableStyleEditor component={component} onChange={onChange} />}
+            <strong>
+              {component.type === 'list'
+                ? '列表项样式'
+                : component.type === 'table' ? '表格样式' : '组合形状'}
+            </strong>
+            {component.type === 'list' ? (
+              <ListStyleEditor component={component} onChange={onChange} />
+            ) : component.type === 'table' ? (
+              <TableStyleEditor component={component} onChange={onChange} />
+            ) : (
+              <ShapeComponentEditor
+                component={component}
+                selectedShapeId={selectedShapeId}
+                onSelectShape={onSelectShape}
+                onChange={onChange}
+              />
+            )}
           </div>
           <button
             type="button"

@@ -8,6 +8,9 @@ const markerImageDataUrlSchema = z
   .max(7_000_000)
   .regex(/^data:image\/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/)
 
+export const shapeComponentCoordinateMin = -100
+export const shapeComponentCoordinateMax = 200
+
 export const reusableComponentIdSchema = z
   .string()
   .regex(/^[A-Za-z0-9_-]{1,80}$/, '组件 ID 格式无效。')
@@ -85,17 +88,139 @@ const tableComponentSchema = z.object({
   ]).prefault([{}]),
 })
 
+const shapeLayoutSchema = z.object({
+  offsetX: z.number().min(-100).max(100).default(0),
+  offsetY: z.number().min(-100).max(100).default(0),
+  widthPercent: z.number().min(10).max(200).default(100),
+  minHeightPercent: z.number().min(0).max(100).default(0),
+  paddingEm: z.number().min(0).max(4).default(0.5),
+}).strict()
+
+const shapeElementBaseSchema = {
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
+  opacity: z.number().int().min(0).max(100).default(100),
+}
+
+const shapeRectangleSchema = z.object({
+  ...shapeElementBaseSchema,
+  type: z.literal('rectangle'),
+  x: z.number().min(shapeComponentCoordinateMin).max(shapeComponentCoordinateMax).default(0),
+  y: z.number().min(shapeComponentCoordinateMin).max(shapeComponentCoordinateMax).default(0),
+  width: z.number().min(1).max(shapeComponentCoordinateMax - shapeComponentCoordinateMin).default(100),
+  height: z.number().min(1).max(shapeComponentCoordinateMax - shapeComponentCoordinateMin).default(100),
+  fillColor: hexColorSchema.default('#2563c9'),
+  fillOpacity: z.number().int().min(0).max(100).default(16),
+  strokeColor: hexColorSchema.default('#2563c9'),
+  strokeOpacity: z.number().int().min(0).max(100).default(100),
+  strokeWidth: z.number().min(0).max(10).default(0),
+  radius: z.number().min(0).max(50).default(2),
+}).strict().superRefine((rectangle, context) => {
+  if (rectangle.x + rectangle.width > shapeComponentCoordinateMax) {
+    context.addIssue({
+      code: 'custom',
+      path: ['width'],
+      message: '矩形不能超出形状组合的最大范围。',
+    })
+  }
+  if (rectangle.y + rectangle.height > shapeComponentCoordinateMax) {
+    context.addIssue({
+      code: 'custom',
+      path: ['height'],
+      message: '矩形不能超出形状组合的最大范围。',
+    })
+  }
+})
+
+const shapeLineSchema = z.object({
+  ...shapeElementBaseSchema,
+  type: z.literal('line'),
+  x1: z.number().min(shapeComponentCoordinateMin).max(shapeComponentCoordinateMax).default(0),
+  y1: z.number().min(shapeComponentCoordinateMin).max(shapeComponentCoordinateMax).default(0),
+  x2: z.number().min(shapeComponentCoordinateMin).max(shapeComponentCoordinateMax).default(100),
+  y2: z.number().min(shapeComponentCoordinateMin).max(shapeComponentCoordinateMax).default(100),
+  strokeColor: hexColorSchema.default('#2563c9'),
+  strokeWidth: z.number().min(0).max(10).default(2),
+}).strict()
+
+export const shapeElementSchema = z.discriminatedUnion('type', [
+  shapeRectangleSchema,
+  shapeLineSchema,
+])
+
+const shapeComponentSchema = z.object({
+  ...componentBaseSchema,
+  type: z.literal('shape'),
+  layout: shapeLayoutSchema.prefault({}),
+  shapes: z.array(shapeElementSchema).min(1).max(24).prefault([{
+    id: 'shape-1',
+    type: 'rectangle',
+  }]).superRefine((shapes, context) => {
+    const ids = new Set<string>()
+    for (const [index, shape] of shapes.entries()) {
+      if (ids.has(shape.id)) {
+        context.addIssue({
+          code: 'custom',
+          message: '形状 ID 不能重复。',
+          path: [index, 'id'],
+        })
+      }
+      ids.add(shape.id)
+    }
+  }),
+})
+
 export const reusableComponentSchema = z.discriminatedUnion('type', [
   listComponentSchema,
   tableComponentSchema,
+  shapeComponentSchema,
 ])
 
 export type ListItemStyle = z.infer<typeof listItemStyleSchema>
 export type TableRowStyle = z.infer<typeof tableRowStyleSchema>
+export type ShapeElement = z.infer<typeof shapeElementSchema>
+export type ShapeRectangle = z.infer<typeof shapeRectangleSchema>
+export type ShapeLine = z.infer<typeof shapeLineSchema>
+export type ShapeComponent = z.infer<typeof shapeComponentSchema>
 export type ListComponent = z.infer<typeof listComponentSchema>
 export type TableComponent = z.infer<typeof tableComponentSchema>
 export type ReusableComponent = z.infer<typeof reusableComponentSchema>
 export type ReusableComponentType = ReusableComponent['type']
+
+export interface ShapeComponentBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export function getShapeComponentBounds(shapes: readonly ShapeElement[]): ShapeComponentBounds {
+  let minX = 0
+  let minY = 0
+  let maxX = 100
+  let maxY = 100
+  for (const shape of shapes) {
+    if (shape.type === 'rectangle') {
+      minX = Math.min(minX, shape.x)
+      minY = Math.min(minY, shape.y)
+      maxX = Math.max(maxX, shape.x + shape.width)
+      maxY = Math.max(maxY, shape.y + shape.height)
+    } else {
+      minX = Math.min(minX, shape.x1, shape.x2)
+      minY = Math.min(minY, shape.y1, shape.y2)
+      maxX = Math.max(maxX, shape.x1, shape.x2)
+      maxY = Math.max(maxY, shape.y1, shape.y2)
+    }
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+}
+
+export function shapeComponentHasOverflow(component: ShapeComponent): boolean {
+  const bounds = getShapeComponentBounds(component.shapes)
+  return bounds.x < 0
+    || bounds.y < 0
+    || bounds.x + bounds.width > 100
+    || bounds.y + bounds.height > 100
+}
 
 export function createDefaultReusableComponent(
   type: ReusableComponentType,

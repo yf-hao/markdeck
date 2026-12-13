@@ -3,9 +3,35 @@ import {
   createDefaultReusableComponent,
   reusableComponentNameSchema,
   reusableComponentSchema,
+  type ShapeComponent,
   type ReusableComponent,
   type ReusableComponentType,
 } from '../domain/reusableComponent'
+
+function getComponentTypeLabel(type: ReusableComponentType): string {
+  switch (type) {
+    case 'list':
+      return '列表模板'
+    case 'table':
+      return '表格模板'
+    case 'shape':
+      return '形状组合'
+  }
+}
+
+export function getUniqueReusableComponentName(
+  components: ReusableComponent[],
+  type: ReusableComponentType,
+): string {
+  const baseName = getComponentTypeLabel(type)
+  let count = components.filter((component) => component.type === type).length + 1
+  let name = `${baseName} ${count}`
+  while (components.some((component) => component.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+    count += 1
+    name = `${baseName} ${count}`
+  }
+  return name
+}
 
 function assertUniqueName(
   components: ReusableComponent[],
@@ -18,6 +44,17 @@ function assertUniqueName(
   ))) {
     throw new Error(`组件“${name}”已存在，请使用其他名称。`)
   }
+}
+
+async function persistNewComponent(
+  repository: ComponentRepository,
+  input: ReusableComponent,
+  existing: ReusableComponent[],
+): Promise<ReusableComponent> {
+  const component = reusableComponentSchema.parse(input)
+  assertUniqueName(existing, component.name)
+  await repository.save(component)
+  return component
 }
 
 export async function listReusableComponents(
@@ -33,11 +70,53 @@ export async function createReusableComponent(
   createId: () => string = () => crypto.randomUUID(),
 ): Promise<ReusableComponent> {
   const normalizedName = reusableComponentNameSchema.parse(name)
-  const components = await repository.list()
-  assertUniqueName(components, normalizedName)
-  const component = createDefaultReusableComponent(type, createId(), normalizedName)
-  await repository.save(component)
-  return component
+  return saveNewReusableComponent(
+    repository,
+    createDefaultReusableComponent(type, createId(), normalizedName),
+  )
+}
+
+export async function saveNewReusableComponent(
+  repository: ComponentRepository,
+  input: ReusableComponent,
+): Promise<ReusableComponent> {
+  return persistNewComponent(repository, input, await repository.list())
+}
+
+export async function saveShapeComponentFromDecoration(
+  repository: ComponentRepository,
+  decoration: {
+    color: string
+    opacity: number
+    layout: ShapeComponent['layout']
+  },
+  createId: () => string = () => crypto.randomUUID(),
+): Promise<ShapeComponent> {
+  const existing = await repository.list()
+  const name = getUniqueReusableComponentName(existing, 'shape')
+  const component = reusableComponentSchema.parse({
+    ...createDefaultReusableComponent('shape', createId(), name),
+    layout: decoration.layout,
+    shapes: [{
+      id: 'shape-1',
+      type: 'rectangle',
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      fillColor: decoration.color,
+      fillOpacity: decoration.opacity,
+      strokeColor: decoration.color,
+      strokeOpacity: 0,
+      strokeWidth: 0,
+      radius: 2,
+      opacity: 100,
+    }],
+  })
+  if (component.type !== 'shape') throw new Error('无法创建形状组件。')
+  const savedComponent = await persistNewComponent(repository, component, existing)
+  if (savedComponent.type !== 'shape') throw new Error('保存形状组件失败。')
+  return savedComponent
 }
 
 export async function updateReusableComponent(

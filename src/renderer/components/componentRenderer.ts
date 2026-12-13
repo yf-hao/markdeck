@@ -1,5 +1,6 @@
 import type { ReusableComponent } from '../../project/domain/reusableComponent'
 import { renderListComponent } from './listComponentRenderer'
+import { renderShapeComponent } from './shapeComponentRenderer'
 import { renderTableComponent } from './tableComponentRenderer'
 
 export function renderComponentStyles(
@@ -13,5 +14,7 @@ export function renderComponentStyles(
       return renderListComponent(component, selector, fontSizeOverride, lineHeightOverride)
     case 'table':
       return renderTableComponent(component, selector)
+    case 'shape':
+      return renderShapeComponent(component, selector)
   }
 }

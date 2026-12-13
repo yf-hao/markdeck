@@ -510,6 +510,57 @@ describe('SlideView', () => {
     expect(customizedMarkup).toContain('background-color:rgba(255, 255, 255, 0.75)')
   })
 
+  it('renders a shape component as a standalone decoration without body content', () => {
+    const component = createDefaultReusableComponent('shape', 'corner-decoration', '角落装饰')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const hostShape = defaultTheme.layouts.cover.elements.find(
+      (element) => element.type === 'shape',
+    )
+    if (!hostShape || hostShape.type !== 'shape') throw new Error('Expected a theme shape.')
+    const theme = themeSchema.parse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        cover: {
+          ...defaultTheme.layouts.cover,
+          elements: [{
+            ...hostShape,
+            id: 'standalone-decoration',
+            binding: 'literal',
+            text: '',
+            componentIds: [],
+            decorationComponentIds: [component.id],
+          }],
+        },
+      },
+    })
+    const presentation: Presentation = {
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
+      slides: [{
+        id: 'cover-1',
+        type: 'cover',
+        title: '',
+        layout: 'cover',
+        html: '',
+      }],
+      outline: [],
+    }
+
+    const markup = renderToStaticMarkup(
+      <SlideView
+        slide={presentation.slides[0]}
+        presentation={presentation}
+        theme={theme}
+        components={[component]}
+      />,
+    )
+
+    expect(markup).toContain('data-element-id="standalone-decoration"')
+    expect(markup).toContain('.layout-element[data-element-id="standalone-decoration"]::after')
+    expect(markup).not.toContain('layout-element-content')
+    expect(markup).not.toContain('Test')
+  })
+
   it('does not expose selection handles for a locked line', () => {
     const theme = themeSchema.parse({
       ...defaultTheme,

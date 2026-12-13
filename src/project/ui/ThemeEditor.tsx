@@ -27,7 +27,7 @@ import {
 } from 'lucide-react'
 import type { Presentation, Slide } from '../../core/model'
 import type { ProjectAsset, ProjectThemeEntry } from '../domain/project'
-import type { ReusableComponent } from '../domain/reusableComponent'
+import type { ReusableComponent, ShapeComponent } from '../domain/reusableComponent'
 import {
   copyThemeLayout,
   defaultTheme,
@@ -750,6 +750,7 @@ export function ThemeEditor({
       align: 'left',
       fontWeight: 'normal',
       componentIds: [],
+      decorationComponentIds: [],
       zIndex: 0,
     }
     updateLayout({ ...layout, elements: [...layout.elements, element] })
@@ -842,12 +843,48 @@ export function ThemeEditor({
         align: 'left',
         fontWeight: 'normal',
         componentIds: [component.id],
+        decorationComponentIds: [],
         zIndex: 0,
       }
       updateLayout({ ...layout, elements: [...layout.elements, element] })
       selectElement(id)
     }
     setEditingElementType('component')
+  }
+
+  const addComponentDecoration = (component: ShapeComponent) => {
+    if (layout.elements.length >= 50) {
+      setOperationError('每个布局最多包含 50 个组件，无法再添加独立装饰。')
+      return
+    }
+    const id = `${layout.id}-element-${crypto.randomUUID().slice(0, 8)}`
+    const element: ThemeElement = {
+      id,
+      name: `${component.name.slice(0, 56)} 装饰`,
+      x: 10,
+      y: 10,
+      width: 25,
+      height: 25,
+      type: 'shape',
+      locked: false,
+      binding: 'literal',
+      text: '',
+      backgroundColor: '#ffffff',
+      backgroundOpacity: 0,
+      borderColor: '#ffffff',
+      borderOpacity: 0,
+      color: theme.colors.foreground,
+      fontSize: 18,
+      align: 'center',
+      fontWeight: 'normal',
+      componentIds: [],
+      decorationComponentIds: [component.id],
+      zIndex: Math.max(0, ...layout.elements.map((element) => element.zIndex)) + 1,
+    }
+    setOperationError('')
+    updateLayout({ ...layout, elements: [...layout.elements, element] })
+    selectElement(id)
+    setEditingElementType('shape')
   }
 
   const createTheme = async () => {
@@ -1250,19 +1287,38 @@ export function ThemeEditor({
                   </button>
                   <div className="layout-menu-section-label">组件</div>
                   {components.length > 0 ? components.map((component) => (
-                    <button
-                      type="button"
-                      key={component.id}
-                      role="menuitem"
-                      title={`将“${component.name}”应用到此布局的正文区域`}
-                      onClick={() => {
-                        addComponent(component)
-                        setShowAddElementMenu(false)
-                      }}
-                    >
-                      <Layers size={14} />
-                      <span>{component.type === 'list' ? '列表' : '表格'} · {component.name}</span>
-                    </button>
+                    <div className="layout-menu-component-actions" key={component.id}>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        title={`将“${component.name}”应用到此布局的正文区域`}
+                        onClick={() => {
+                          addComponent(component)
+                          setShowAddElementMenu(false)
+                        }}
+                      >
+                        <Layers size={14} />
+                        <span>
+                          {component.type === 'list'
+                            ? '列表'
+                            : component.type === 'table' ? '表格' : '形状组合'} · {component.name}
+                        </span>
+                      </button>
+                      {component.type === 'shape' && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="layout-menu-component-decoration"
+                          title={`将“${component.name}”作为独立外部装饰添加`}
+                          onClick={() => {
+                            addComponentDecoration(component)
+                            setShowAddElementMenu(false)
+                          }}
+                        >
+                          <Square size={14} /> 作为外部装饰
+                        </button>
+                      )}
+                    </div>
                   )) : (
                     <span className="layout-menu-empty">暂无可用组件</span>
                   )}
@@ -1620,6 +1676,7 @@ export function ThemeEditor({
                     onValueChange={(binding) => updateElement(selectedElement.id, {
                       binding,
                       ...(binding === 'slide.body' ? {} : { componentIds: [] }),
+                      ...(binding === 'literal' ? {} : { decorationComponentIds: [] }),
                     })}
                   />
                 </label>
@@ -1629,7 +1686,9 @@ export function ThemeEditor({
                     {selectedElement.componentIds.map((id) => {
                       const component = components.find((item) => item.id === id)
                       const label = component
-                        ? `${component.type === 'list' ? '列表' : '表格'} · ${component.name}`
+                        ? `${component.type === 'list'
+                          ? '列表'
+                          : component.type === 'table' ? '表格' : '形状组合'} · ${component.name}`
                         : `缺失组件 · ${id}`
                       return (
                         <div className="inspector-component-row" key={id}>
@@ -1649,13 +1708,43 @@ export function ThemeEditor({
                       )
                     })}
                     {selectedElement.componentIds.length === 0 && (
-                      <p className="inspector-component-empty">从画布上方的添加菜单选择列表或表格模板。</p>
+                      <p className="inspector-component-empty">从画布上方的添加菜单选择列表、表格或形状组合。</p>
                     )}
                     {selectedElement.componentIds.length > 0 && (
                       <p className="inspector-component-empty">
-                        列表/表格的文字颜色由组件模板控制；请在“组件”工作区调整。此处颜色控制其他正文内容。
+                        组件样式由组件模板控制；请在“组件”工作区调整。此处颜色控制其他正文内容。
                       </p>
                     )}
+                  </div>
+                )}
+                {selectedElement.decorationComponentIds.length > 0 && (
+                  <div className="inspector-component-references">
+                    <div className="inspector-section-title">外部装饰</div>
+                    {selectedElement.decorationComponentIds.map((id) => {
+                      const component = components.find((item) => item.id === id && item.type === 'shape')
+                      const label = component
+                        ? `形状组合 · ${component.name}`
+                        : `缺失形状组件 · ${id}`
+                      return (
+                        <div className="inspector-component-row" key={id}>
+                          <span>{label}</span>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            aria-label={`移除${label}`}
+                            title={`移除${label}`}
+                            onClick={() => updateElement(selectedElement.id, {
+                              decorationComponentIds: selectedElement.decorationComponentIds.filter(
+                                (componentId) => componentId !== id,
+                              ),
+                            })}
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                    <p className="inspector-component-empty">该组件作为独立装饰显示，不依赖正文或文字内容。</p>
                   </div>
                 )}
                 {selectedElement.binding === 'literal' && (

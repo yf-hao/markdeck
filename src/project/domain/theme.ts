@@ -57,6 +57,7 @@ const shapeElementSchema = z.object({
   align: z.enum(['left', 'center', 'right', 'justify']).default('left'),
   fontWeight: z.enum(['normal', 'medium', 'bold']).default('normal'),
   componentIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,80}$/)).max(20).default([]),
+  decorationComponentIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,80}$/)).max(20).default([]),
   zIndex: z.number().int().default(0),
 }).superRefine((element, context) => {
   if (element.x + element.width > 100) {
@@ -77,6 +78,20 @@ const shapeElementSchema = z.object({
       code: 'custom',
       path: ['componentIds'],
       message: '同一正文区域不能重复引用组件。',
+    })
+  }
+  if (element.decorationComponentIds.length > 0 && element.binding !== 'literal') {
+    context.addIssue({
+      code: 'custom',
+      path: ['decorationComponentIds'],
+      message: '外部装饰组件只能添加到独立形状上。',
+    })
+  }
+  if (new Set(element.decorationComponentIds).size !== element.decorationComponentIds.length) {
+    context.addIssue({
+      code: 'custom',
+      path: ['decorationComponentIds'],
+      message: '同一形状不能重复引用外部装饰组件。',
     })
   }
   if (element.fontSize === null && element.binding !== 'slide.body') {
@@ -508,7 +523,10 @@ export function copyThemeLayout(
     elements: source.elements.map((element, index) => ({
       ...element,
       id: `${id}-element-${index + 1}`,
-      ...(element.type === 'shape' ? { componentIds: [...element.componentIds] } : {}),
+      ...(element.type === 'shape' ? {
+        componentIds: [...element.componentIds],
+        decorationComponentIds: [...element.decorationComponentIds],
+      } : {}),
     })),
   }
 }

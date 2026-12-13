@@ -36,6 +36,10 @@
   overflow: visible !important;
 }
 
+.layout-element-html:has(.reusable-component-overflow) {
+  overflow: visible !important;
+}
+
 .layout-element-html > :first-child {
   margin-top: 0;
 }
@@ -53,6 +57,10 @@
 }
 
 .layout-element-html .layout-element-content:has(.has-motion-background) {
+  overflow: visible;
+}
+
+.layout-element-html .layout-element-content:has(.reusable-component-overflow) {
   overflow: visible;
 }
 

@@ -1,0 +1,126 @@
+import {
+  shapeComponentCoordinateMax,
+  shapeComponentCoordinateMin,
+  type ShapeLine,
+  type ShapeRectangle,
+} from '../domain/reusableComponent'
+
+export type RectangleResizeHandle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw'
+export type LineEndpoint = 'start' | 'end'
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(maximum, Math.max(minimum, value))
+}
+
+function constrainRectangle(rectangle: ShapeRectangle): ShapeRectangle {
+  const maximumSize = shapeComponentCoordinateMax - shapeComponentCoordinateMin
+  const width = clamp(rectangle.width, 1, maximumSize)
+  const height = clamp(rectangle.height, 1, maximumSize)
+  return {
+    ...rectangle,
+    x: clamp(rectangle.x, shapeComponentCoordinateMin, shapeComponentCoordinateMax - width),
+    y: clamp(rectangle.y, shapeComponentCoordinateMin, shapeComponentCoordinateMax - height),
+    width,
+    height,
+  }
+}
+
+export function moveRectangle(
+  rectangle: ShapeRectangle,
+  deltaX: number,
+  deltaY: number,
+): ShapeRectangle {
+  const boundedRectangle = constrainRectangle(rectangle)
+  return {
+    ...boundedRectangle,
+    x: clamp(
+      boundedRectangle.x + deltaX,
+      shapeComponentCoordinateMin,
+      shapeComponentCoordinateMax - boundedRectangle.width,
+    ),
+    y: clamp(
+      boundedRectangle.y + deltaY,
+      shapeComponentCoordinateMin,
+      shapeComponentCoordinateMax - boundedRectangle.height,
+    ),
+  }
+}
+
+export function resizeRectangle(
+  rectangle: ShapeRectangle,
+  handle: RectangleResizeHandle,
+  deltaX: number,
+  deltaY: number,
+): ShapeRectangle {
+  const boundedRectangle = constrainRectangle(rectangle)
+  let { x, y, width, height } = boundedRectangle
+  const right = x + width
+  const bottom = y + height
+
+  if (handle.includes('w')) {
+    x = clamp(x + deltaX, shapeComponentCoordinateMin, right - 1)
+    width = right - x
+  }
+  if (handle.includes('e')) {
+    width = clamp(width + deltaX, 1, shapeComponentCoordinateMax - x)
+  }
+
+  if (handle.includes('n')) {
+    y = clamp(y + deltaY, shapeComponentCoordinateMin, bottom - 1)
+    height = bottom - y
+  }
+  if (handle.includes('s')) {
+    height = clamp(height + deltaY, 1, shapeComponentCoordinateMax - y)
+  }
+
+  return { ...boundedRectangle, x, y, width, height }
+}
+
+export function moveLine(
+  line: ShapeLine,
+  deltaX: number,
+  deltaY: number,
+): ShapeLine {
+  const minX = Math.min(line.x1, line.x2)
+  const maxX = Math.max(line.x1, line.x2)
+  const minY = Math.min(line.y1, line.y2)
+  const maxY = Math.max(line.y1, line.y2)
+  const boundedDeltaX = clamp(
+    deltaX,
+    shapeComponentCoordinateMin - minX,
+    shapeComponentCoordinateMax - maxX,
+  )
+  const boundedDeltaY = clamp(
+    deltaY,
+    shapeComponentCoordinateMin - minY,
+    shapeComponentCoordinateMax - maxY,
+  )
+
+  return {
+    ...line,
+    x1: line.x1 + boundedDeltaX,
+    x2: line.x2 + boundedDeltaX,
+    y1: line.y1 + boundedDeltaY,
+    y2: line.y2 + boundedDeltaY,
+  }
+}
+
+export function moveLineEndpoint(
+  line: ShapeLine,
+  endpoint: LineEndpoint,
+  deltaX: number,
+  deltaY: number,
+): ShapeLine {
+  if (endpoint === 'start') {
+    return {
+      ...line,
+      x1: clamp(line.x1 + deltaX, shapeComponentCoordinateMin, shapeComponentCoordinateMax),
+      y1: clamp(line.y1 + deltaY, shapeComponentCoordinateMin, shapeComponentCoordinateMax),
+    }
+  }
+  return {
+    ...line,
+    x2: clamp(line.x2 + deltaX, shapeComponentCoordinateMin, shapeComponentCoordinateMax),
+    y2: clamp(line.y2 + deltaY, shapeComponentCoordinateMin, shapeComponentCoordinateMax),
+  }
+}

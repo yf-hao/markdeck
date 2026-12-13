@@ -28,7 +28,11 @@ describe('presentation theme', () => {
           ...cover,
           elements: cover.elements.map((element) => {
             if (element.type !== 'shape') return element
-            const { borderColor: _borderColor, ...shape } = element
+            const {
+              borderColor: _borderColor,
+              decorationComponentIds: _decorationComponentIds,
+              ...shape
+            } = element
             return shape
           }),
         },
@@ -37,6 +41,7 @@ describe('presentation theme', () => {
 
     const parsedElement = themeSchema.parse(themeWithoutBorderColor).layouts.cover.elements[0]
     expect(parsedElement?.type === 'shape' && parsedElement.borderColor).toBe('#ffffff')
+    expect(parsedElement?.type === 'shape' && parsedElement.decorationComponentIds).toEqual([])
   })
 
   it('stores reusable component references on body regions and defaults old elements to none', () => {
@@ -44,6 +49,7 @@ describe('presentation theme', () => {
       (element) => element.type === 'shape' && element.binding === 'slide.body',
     )
     expect(bodyElement?.type === 'shape' && bodyElement.componentIds).toEqual([])
+    expect(bodyElement?.type === 'shape' && bodyElement.decorationComponentIds).toEqual([])
     if (!bodyElement || bodyElement.type !== 'shape') throw new Error('Expected a body region.')
 
     const theme = {
@@ -87,6 +93,56 @@ describe('presentation theme', () => {
         content: {
           ...theme.layouts.content,
           elements: [{ ...bodyElement, binding: 'literal', componentIds: ['list-template'] }],
+        },
+      },
+    }).success).toBe(false)
+  })
+
+  it('round-trips independent shape decorations and rejects them on non-literal elements', () => {
+    const sourceShape = defaultTheme.layouts.cover.elements.find(
+      (element) => element.type === 'shape',
+    )
+    if (!sourceShape || sourceShape.type !== 'shape') throw new Error('Expected a theme shape.')
+    const decoration = {
+      ...sourceShape,
+      binding: 'literal' as const,
+      text: '',
+      componentIds: [],
+      decorationComponentIds: ['shape-decoration'],
+    }
+    const theme = {
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        cover: { ...defaultTheme.layouts.cover, elements: [decoration] },
+      },
+    }
+
+    expect(parseTheme(serializeTheme(theme)).layouts.cover.elements[0]).toMatchObject({
+      binding: 'literal',
+      text: '',
+      decorationComponentIds: ['shape-decoration'],
+    })
+    expect(themeSchema.safeParse({
+      ...theme,
+      layouts: {
+        ...theme.layouts,
+        cover: {
+          ...theme.layouts.cover,
+          elements: [{ ...decoration, binding: 'slide.body' }],
+        },
+      },
+    }).success).toBe(false)
+    expect(themeSchema.safeParse({
+      ...theme,
+      layouts: {
+        ...theme.layouts,
+        cover: {
+          ...theme.layouts.cover,
+          elements: [{
+            ...decoration,
+            decorationComponentIds: ['shape-decoration', 'shape-decoration'],
+          }],
         },
       },
     }).success).toBe(false)
@@ -396,6 +452,8 @@ describe('presentation theme', () => {
     }
     expect(copiedShape.componentIds).toEqual(sourceShape.componentIds)
     expect(copiedShape.componentIds).not.toBe(sourceShape.componentIds)
+    expect(copiedShape.decorationComponentIds).toEqual(sourceShape.decorationComponentIds)
+    expect(copiedShape.decorationComponentIds).not.toBe(sourceShape.decorationComponentIds)
 
     const parsed = themeSchema.parse({
       ...defaultTheme,

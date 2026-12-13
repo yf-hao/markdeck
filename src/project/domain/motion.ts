@@ -130,6 +130,17 @@ export type MotionStep = z.infer<typeof motionStepSchema>
 export type MotionSlide = z.infer<typeof motionSlideSchema>
 export type MotionDocument = z.infer<typeof motionDocumentSchema>
 
+export function hasContentBlockMotionTarget(
+  document: MotionDocument,
+  contentBlockId: string,
+): boolean {
+  return Object.values(document.slides).some((slide) => (
+    slide.steps.some((step) => step.targets.some(
+      (target) => target.kind === 'content-block' && target.id === contentBlockId,
+    ))
+  ))
+}
+
 export function createEmptyMotionDocument(): MotionDocument {
   return { schemaVersion: 1, slides: {} }
 }

@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
 import type { ContentBlock, Presentation, Slide } from '../core/model'
 import {
   defaultTheme,
@@ -7,13 +14,23 @@ import {
   type ThemeElement,
   type ThemeLayout,
 } from '../project/domain/theme'
-import type { ReusableComponent } from '../project/domain/reusableComponent'
+import {
+  shapeComponentHasOverflow,
+  type ReusableComponent,
+} from '../project/domain/reusableComponent'
 import type { MotionDecoration } from '../project/domain/motion'
 import { getLineEndpoints, getLineGeometryAfterEndpointDrag } from '../project/domain/lineGeometry'
 import { getBackgroundImageStyle } from './backgroundImageStyle'
 import { ChapterProgressBar } from './ChapterProgressBar'
 import { getMarqueeSelection, type MarqueeBounds } from './marqueeSelection'
+import {
+  lineOperationBoxHandles,
+  rectangleOperationBoxHandles,
+  SelectionOperationBox,
+  type OperationBoxHandleDirection,
+} from './SelectionOperationBox'
 import { renderComponentStyles } from './components/componentRenderer'
+import { renderShapeComponentDecoration } from './components/shapeComponentRenderer'
 import { toCanvasLength } from './components/canvasUnits'
 
 interface SlideViewProps {
@@ -23,6 +40,8 @@ interface SlideViewProps {
   assets?: Record<string, string>
   components?: ReusableComponent[]
   listFontSizeMode?: 'component' | 'theme'
+  shapeEditorComponentId?: string
+  shapeEditorOverlay?: ReactNode
   onNavigate?: (slideId: string) => void
   selectedContentBlockId?: string | null
   selectedContentBlockIds?: ReadonlySet<string>
@@ -44,25 +63,9 @@ interface SlideViewProps {
   interactive?: boolean
 }
 
-const resizeHandles = [
-  { direction: 'n', label: '上' },
-  { direction: 'ne', label: '右上' },
-  { direction: 'e', label: '右' },
-  { direction: 'se', label: '右下' },
-  { direction: 's', label: '下' },
-  { direction: 'sw', label: '左下' },
-  { direction: 'w', label: '左' },
-  { direction: 'nw', label: '左上' },
-] as const
-
-const lineResizeHandles = [
-  { direction: 'start', label: '起点' },
-  { direction: 'end', label: '终点' },
-] as const
-
-type ResizeDirection = (typeof resizeHandles)[number]['direction']
-type LineEndpoint = (typeof lineResizeHandles)[number]['direction']
-type HandleDirection = ResizeDirection | LineEndpoint
+type ResizeDirection = Exclude<OperationBoxHandleDirection, 'start' | 'end'>
+type LineEndpoint = Extract<OperationBoxHandleDirection, 'start' | 'end'>
+type HandleDirection = OperationBoxHandleDirection
 
 interface LineSvgEndpoints {
   x1: number
@@ -219,7 +222,12 @@ function getLineSvgEndpoints(line: Extract<ThemeElement, { type: 'line' }>): Lin
     : endpoints
 }
 
-function getElementStyle(element: ThemeElement, backgroundImage?: string, theme?: PresentationTheme): CSSProperties {
+function getElementStyle(
+  element: ThemeElement,
+  backgroundImage?: string,
+  theme?: PresentationTheme,
+  allowShapeOverflow = false,
+): CSSProperties {
   if (element.type === 'line') {
     return {
       position: 'absolute',
@@ -263,7 +271,7 @@ function getElementStyle(element: ThemeElement, backgroundImage?: string, theme?
     height: 'auto',
     display: 'flex',
     alignItems: 'flex-start',
-    overflow: 'hidden',
+    overflow: allowShapeOverflow ? 'visible' : 'hidden',
     padding: '0 1.2%',
     backgroundColor: colorWithOpacity(element.backgroundColor, componentHostBackgroundOpacity),
     border: `1px solid ${colorWithOpacity(element.borderColor, element.borderOpacity)}`,
@@ -282,6 +290,10 @@ function getElementStyle(element: ThemeElement, backgroundImage?: string, theme?
   }
 }
 
+function hasShapeComponentOverflow(component: ReusableComponent | undefined): boolean {
+  return component?.type === 'shape' && shapeComponentHasOverflow(component)
+}
+
 export function SlideView({
   slide,
   presentation,
@@ -289,6 +301,8 @@ export function SlideView({
   assets = {},
   components = [],
   listFontSizeMode = 'theme',
+  shapeEditorComponentId,
+  shapeEditorOverlay,
   onNavigate,
   selectedContentBlockId,
   selectedContentBlockIds,
@@ -374,26 +388,36 @@ export function SlideView({
   const layout = getSlideLayout(slide, theme)
   const componentMap = new Map(components.map((component) => [component.id, component]))
   const componentStyles = layout.elements.flatMap((element) => {
-    if (element.type !== 'shape' || element.binding !== 'slide.body') {
+    if (element.type !== 'shape') {
       return []
     }
-    const selector = `.layout-element[data-element-id="${element.id}"] .layout-element-content`
-    const styles = element.componentIds.flatMap((id) => {
-      const component = componentMap.get(id)
-      return component
-        ? [renderComponentStyles(
-          component,
-          selector,
-          listFontSizeMode === 'theme' && element.fontSize !== null ? 'inherit' : undefined,
-          listFontSizeMode === 'component' && element.fontSize !== null
-            ? '1.55'
-            : undefined,
-        )]
-        : []
-    })
-    if (listFontSizeMode === 'theme' && element.fontSize !== null) {
-      styles.push(`${selector} .reusable-component-list>ul>li{font-size:inherit}`)
+    const styles: string[] = []
+    if (element.binding === 'slide.body') {
+      const selector = `.layout-element[data-element-id="${element.id}"] .layout-element-content`
+      styles.push(...element.componentIds.flatMap((id) => {
+        const component = componentMap.get(id)
+        return component
+          ? [renderComponentStyles(
+            component,
+            selector,
+            listFontSizeMode === 'theme' && element.fontSize !== null ? 'inherit' : undefined,
+            listFontSizeMode === 'component' && element.fontSize !== null
+              ? '1.55'
+              : undefined,
+          )]
+          : []
+      }))
+      if (listFontSizeMode === 'theme' && element.fontSize !== null) {
+        styles.push(`${selector} .reusable-component-list>ul>li{font-size:inherit}`)
+      }
     }
+    const decorationSelector = `.layout-element[data-element-id="${element.id}"]`
+    styles.push(...element.decorationComponentIds.flatMap((id) => {
+      const component = componentMap.get(id)
+      return component?.type === 'shape'
+        ? [renderShapeComponentDecoration(component, decorationSelector)]
+        : []
+    }))
     return styles
   }).join('\n')
 
@@ -594,16 +618,30 @@ export function SlideView({
   const renderElement = (element: ThemeElement) => {
     const content = element.type === 'shape' ? getBindingValue(element, slide, presentation) : ''
     const isHtml = element.type === 'shape' && (element.binding === 'slide.body' || element.binding === 'toc.items')
+    const hasShapeEditorOverlay = Boolean(
+      shapeEditorOverlay
+      && shapeEditorComponentId
+      && element.type === 'shape'
+      && element.binding === 'slide.body'
+      && element.componentIds.includes(shapeEditorComponentId),
+    )
+    const allowShapeOverflow = element.type === 'shape'
+      && [...element.componentIds, ...element.decorationComponentIds].some((id) => (
+        hasShapeComponentOverflow(componentMap.get(id))
+      ))
     const elementStyle = getElementStyle(
       element,
       element.type === 'shape' && element.backgroundImage ? assets[element.backgroundImage] : undefined,
       theme,
+      allowShapeOverflow,
     )
     const selected = interactive
       && !element.locked
       && (selectedElementIds?.has(element.id) ?? selectedElementId === element.id)
     const isCanvasBackground = element.x === 0 && element.y === 0 && element.width === 100 && element.height === 100
-    const elementResizeHandles = element.type === 'line' ? lineResizeHandles : resizeHandles
+    const elementResizeHandles = element.type === 'line'
+      ? lineOperationBoxHandles
+      : rectangleOperationBoxHandles
     const lineSvgEndpoints = element.type === 'line' ? getLineSvgEndpoints(element) : undefined
     const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
       if (marqueeInteraction.current?.pointerId === event.pointerId) return
@@ -857,23 +895,36 @@ export function SlideView({
         ) : element.type === 'chapterProgress' ? (
           <ChapterProgressBar element={element} progress={slide.chapterProgress} />
         ) : isHtml
-          ? <div className="layout-element-content" dangerouslySetInnerHTML={{ __html: content }} />
-          : content}
-        {selected && onResizeElement && elementResizeHandles.map(({ direction, label }) => (
-          <button
-            type="button"
-            key={direction}
-            className={`layout-resize-handle layout-resize-${direction}`}
-            aria-label={`调整${element.name}大小：${label}`}
-            style={element.type === 'line' && lineSvgEndpoints ? {
-              left: `${direction === 'start' ? lineSvgEndpoints.x1 : lineSvgEndpoints.x2}%`,
-              top: `${direction === 'start' ? lineSvgEndpoints.y1 : lineSvgEndpoints.y2}%`,
-              transform: 'translate(-50%, -50%)',
-            } : undefined}
-            onPointerDown={(event) => handleResizePointerDown(direction, event)}
-            onClick={(event) => event.stopPropagation()}
+          ? hasShapeEditorOverlay ? (
+            <div className="layout-element-content">
+              <div
+                className="shape-component-preview-html"
+                dangerouslySetInnerHTML={{ __html: content }}
+              />
+              {shapeEditorOverlay}
+            </div>
+          ) : (
+            <div className="layout-element-content" dangerouslySetInnerHTML={{ __html: content }} />
+          )
+          : element.type === 'shape' && element.decorationComponentIds.length > 0
+            ? <span>{content}</span>
+            : content}
+        {selected && onResizeElement && (
+          <SelectionOperationBox
+            style={{ inset: 0 }}
+            frame={element.type !== 'line'}
+            handles={element.type === 'line' && lineSvgEndpoints
+              ? elementResizeHandles.map((handle) => ({
+                ...handle,
+                left: `${handle.direction === 'start' ? lineSvgEndpoints.x1 : lineSvgEndpoints.x2}%`,
+                top: `${handle.direction === 'start' ? lineSvgEndpoints.y1 : lineSvgEndpoints.y2}%`,
+              }))
+              : elementResizeHandles}
+            className={element.type === 'line' ? 'is-line' : ''}
+            getHandleAriaLabel={(label) => `调整${element.name}大小：${label}`}
+            onHandlePointerDown={handleResizePointerDown}
           />
-        ))}
+        )}
       </div>
     )
   }

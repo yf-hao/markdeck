@@ -26,10 +26,16 @@ import {
 } from 'lucide-react'
 import type { ContentBlock, Presentation, Slide } from './core/model'
 import { createMarkdownPageBreakInsertion } from './markdown/pageBreak'
+import { wrapInComponentDirective } from './markdown/componentMarkup'
 import { parsePresentation } from './markdown/parsePresentation'
 import { formatHeadingNumber } from './markdown/headingNumbering'
 import { createPlainTextContentReplacement, getPlainTextContentEdit } from './markdown/contentEditing'
-import { insertContentAnchor, isContentAnchorId, replaceContentSourceRange } from './markdown/contentBlocks'
+import {
+  insertContentAnchor,
+  isContentAnchorId,
+  removeContentAnchor,
+  replaceContentSourceRange,
+} from './markdown/contentBlocks'
 import { createProject, openProject, saveProjectDocument, saveProjectTheme } from './project/application/projectUseCases'
 import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
 import { isDesktopApp, tauriProjectGateway } from './project/adapters/tauriProjectGateway'
@@ -38,15 +44,21 @@ import {
   createReusableComponent,
   deleteReusableComponent,
   duplicateReusableComponent,
+  getUniqueReusableComponentName,
   listReusableComponents,
+  saveShapeComponentFromDecoration,
   updateReusableComponent,
 } from './project/application/componentUseCases'
 import type { ComponentRepository } from './project/domain/componentRepository'
 import type { ProjectSnapshot } from './project/domain/project'
-import type { ReusableComponent, ReusableComponentType } from './project/domain/reusableComponent'
+import {
+  type ReusableComponent,
+  type ReusableComponentType,
+} from './project/domain/reusableComponent'
 import { defaultTheme, parseTheme, serializeTheme, type PresentationTheme } from './project/domain/theme'
 import {
   createEmptyMotionDocument,
+  hasContentBlockMotionTarget,
   motionDocumentSchema,
   motionStepSchema,
   motionEffectIds,
@@ -135,6 +147,17 @@ function ensureContentBlockAnchors(
   return { source: anchoredSource, ids }
 }
 
+function getReusableComponentTypeLabel(type: ReusableComponentType): string {
+  switch (type) {
+    case 'list':
+      return '列表'
+    case 'table':
+      return '表格'
+    case 'shape':
+      return '形状组合'
+  }
+}
+
 function App() {
   const [isDesktop] = useState(isDesktopApp)
   const [hasBrowserProjectAccess] = useState(isBrowserProjectAccessAvailable)
@@ -205,6 +228,7 @@ function App() {
     slideId: string
     blockId: string
   } | null>(null)
+  const [isSavingShapeComponent, setIsSavingShapeComponent] = useState(false)
   const previewComponents = useMemo(
     () => components.map((component) => componentDrafts[component.id] ?? component),
     [componentDrafts, components],
@@ -475,12 +499,7 @@ function App() {
 
   const createComponent = async (type: ReusableComponentType): Promise<ReusableComponent> => {
     const existing = await listReusableComponents(componentRepository)
-    const baseName = type === 'list' ? '列表模板' : '表格模板'
-    let count = existing.filter((component) => component.type === type).length + 1
-    let name = `${baseName} ${count}`
-    while (existing.some((component) => component.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
-      name = `${baseName} ${++count}`
-    }
+    const name = getUniqueReusableComponentName(existing, type)
     const component = await createReusableComponent(componentRepository, type, name)
     setComponents(await listReusableComponents(componentRepository))
     return component
@@ -520,7 +539,8 @@ function App() {
     const referencePattern = new RegExp(`:::component\\{[^}]*\\bid\\s*=\\s*(?:"${id}"|'${id}')[^}]*\\}`)
     const themeReferencesComponent = (source: string): boolean => (
       Object.values(parseTheme(source).layouts).some((layout) => layout.elements.some(
-        (element) => element.type === 'shape' && element.componentIds.includes(id),
+        (element) => element.type === 'shape'
+          && (element.componentIds.includes(id) || element.decorationComponentIds.includes(id)),
       ))
     )
     await deleteReusableComponent(
@@ -555,7 +575,7 @@ function App() {
     const selection = editor.state.selection.main
     const selectedContent = editor.state.doc.sliceString(selection.from, selection.to).trim()
     if (selection.empty || !selectedContent) {
-      setDiagnostic('请先在 Markdown 编辑器中选中一个列表或表格内容块。')
+      setDiagnostic('请先在 Markdown 编辑器中选中要应用组件的内容。')
       return
     }
 
@@ -563,7 +583,7 @@ function App() {
       changes: {
         from: selection.from,
         to: selection.to,
-        insert: `:::component{type="${component.type}" id="${component.id}"}\n${selectedContent}\n:::`,
+        insert: wrapInComponentDirective(component, selectedContent),
       },
     })
     editor.focus()
@@ -870,6 +890,104 @@ function App() {
       }))
     } catch (error) {
       setDiagnostic(error instanceof Error ? error.message : '无法更新矩形背景。')
+    }
+  }
+
+  const saveCurrentDecorationAsComponent = async () => {
+    const slide = activeSlide
+    const editor = editorViewRef.current
+    const blockId = editingDecoration?.blockId
+    const decoration = blockId ? activeMotionDecorations[blockId] : undefined
+    const block = slide?.contentBlocks?.find((item) => item.id === blockId)
+    if (!project || !slide || !editor || !blockId || !decoration || !block) {
+      setDiagnostic('请先打开项目并选中已添加矩形背景的内容块。')
+      return
+    }
+
+    const source = editor.state.doc.toString()
+    if (block.sourceRange.end > source.length) {
+      setDiagnostic('内容源码范围已失效，请重新选择后再保存形状组件。')
+      return
+    }
+
+    const selectedSource = source.slice(block.sourceRange.start, block.sourceRange.end)
+    if (!selectedSource.trim()) {
+      setDiagnostic('所选内容为空，无法保存为形状组件。')
+      return
+    }
+
+    setIsSavingShapeComponent(true)
+    try {
+      const color = decoration.customColor ?? theme.colors[decoration.colorToken]
+      const componentId = crypto.randomUUID()
+      const hasMotionTarget = hasContentBlockMotionTarget(motionDocument, blockId)
+      const componentLayout = {
+        offsetX: decoration.offsetX,
+        offsetY: decoration.offsetY,
+        widthPercent: decoration.widthPercent,
+        minHeightPercent: decoration.minHeightPercent,
+        paddingEm: decoration.paddingEm,
+      }
+      const replacement = wrapInComponentDirective({ id: componentId, type: 'shape' }, selectedSource)
+      const applyShapeComponent = (document: string) => {
+        const updated = replaceContentSourceRange(
+          document,
+          block.sourceRange,
+          selectedSource,
+          replacement,
+        )
+        return !hasMotionTarget && isContentAnchorId(blockId)
+          ? removeContentAnchor(updated, blockId)
+          : updated
+      }
+      const updatedSource = applyShapeComponent(source)
+      const savedComponent = await saveShapeComponentFromDecoration(
+        componentRepository,
+        { color, opacity: decoration.opacity, layout: componentLayout },
+        () => componentId,
+      )
+      let updatedSourceAfterSave = updatedSource
+      const currentSource = editor.state.doc.toString()
+      if (currentSource !== source) {
+        const rangeIsCurrent = block.sourceRange.end <= currentSource.length
+          && currentSource.slice(block.sourceRange.start, block.sourceRange.end) === selectedSource
+        if (!rangeIsCurrent) {
+          await componentRepository.delete(savedComponent.id)
+          throw new Error('内容在保存过程中发生变化，形状组件已取消创建，请重新尝试。')
+        }
+        updatedSourceAfterSave = applyShapeComponent(currentSource)
+      }
+
+      editor.dispatch({
+        changes: {
+          from: 0,
+          to: editor.state.doc.length,
+          insert: updatedSourceAfterSave,
+        },
+      })
+      setComponents((current) => (
+        [...current.filter((item) => item.id !== savedComponent.id), savedComponent]
+          .sort((left, right) => left.name.localeCompare(right.name, 'zh-CN'))
+      ))
+      setMotionDocument((current) => {
+        const slideMotion = current.slides[slide.id]
+        if (!slideMotion?.decorations[blockId]) return current
+        const decorations = { ...slideMotion.decorations }
+        delete decorations[blockId]
+        const slides = { ...current.slides }
+        if (slideMotion.steps.length === 0 && Object.keys(decorations).length === 0) {
+          delete slides[slide.id]
+        } else {
+          slides[slide.id] = { ...slideMotion, decorations }
+        }
+        return motionDocumentSchema.parse({ ...current, slides })
+      })
+      setEditingDecoration(null)
+      setDiagnostic('')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : String(error))
+    } finally {
+      setIsSavingShapeComponent(false)
     }
   }
 
@@ -1611,7 +1729,7 @@ function App() {
                               placeholder={components.length === 0 ? '暂无可用组件' : '选择组件并应用'}
                               options={components.map((component) => ({
                                 value: component.id,
-                                label: `${component.type === 'list' ? '列表' : '表格'} · ${component.name}`,
+                                label: `${getReusableComponentTypeLabel(component.type)} · ${component.name}`,
                               }))}
                               onValueChange={applyComponentToSelection}
                               disabled={components.length === 0}
@@ -1928,6 +2046,14 @@ function App() {
                       )}
                     />
                   </div>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    disabled={!project || isSavingShapeComponent}
+                    onClick={() => void saveCurrentDecorationAsComponent()}
+                  >
+                    {isSavingShapeComponent ? '保存中…' : '保存为形状组件并应用'}
+                  </button>
                 </section>
               )}
           </div>

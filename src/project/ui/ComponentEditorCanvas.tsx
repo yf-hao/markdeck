@@ -1,12 +1,14 @@
 import type { Presentation } from '../../core/model'
 import { SlideView } from '../../renderer/SlideView'
 import { defaultTheme, type PresentationTheme } from '../domain/theme'
-import type { ReusableComponent } from '../domain/reusableComponent'
+import type { ReusableComponent, ShapeComponent } from '../domain/reusableComponent'
+import { ShapeComponentInteractionLayer } from './ShapeComponentInteractionLayer'
 
 function getSampleHtml(component: ReusableComponent): string {
   if (component.type === 'list') {
     return '<ul><li><p>第一条示例内容</p></li><li><p>第二条示例内容</p></li><li><p>第三条示例内容</p></li></ul>'
   }
+  if (component.type === 'shape') return '<p>在内容中应用此形状组合</p>'
 
   return '<table><thead><tr><th>标题</th><th>说明</th><th>备注</th></tr></thead><tbody><tr><td>第一行</td><td>自动套用样式</td><td>Markdown 数据</td></tr><tr><td>第二行</td><td>自动套用样式</td><td>Markdown 数据</td></tr><tr><td>第三行</td><td>自动套用样式</td><td>Markdown 数据</td></tr></tbody></table>'
 }
@@ -52,7 +54,9 @@ function createPreviewPresentation(
   theme: PresentationTheme,
 ): Presentation {
   const layout = theme.layouts[theme.layoutDefaults.content] ?? defaultTheme.layouts.content
-  const title = component.type === 'list' ? '列表样式预览' : '表格样式预览'
+  const title = component.type === 'list'
+    ? '列表样式预览'
+    : component.type === 'table' ? '表格样式预览' : '形状组合预览'
   return {
     metadata: {
       title,
@@ -73,16 +77,22 @@ function createPreviewPresentation(
 export function ComponentEditorCanvas({
   component,
   theme,
+  selectedShapeId,
+  onSelectShape,
+  onShapeChange,
 }: {
   component: ReusableComponent | null
   theme: PresentationTheme
+  selectedShapeId?: string
+  onSelectShape?: (id: string) => void
+  onShapeChange?: (component: ShapeComponent) => void
 }) {
   if (!component) {
     return (
       <section className="component-editor-canvas is-empty" aria-label="组件预览画布">
         <div>
           <strong>创建一个可复用组件</strong>
-          <span>列表或表格模板会根据 Markdown 数据自动重复样式。</span>
+          <span>创建列表、表格或可组合形状，并在内容中重复使用。</span>
         </div>
       </section>
     )
@@ -92,12 +102,27 @@ export function ComponentEditorCanvas({
   const presentation = createPreviewPresentation(component, previewTheme)
   const slide = presentation.slides[0]
   if (!slide) throw new Error('组件预览页面无法生成。')
+  const shapeEditorOverlay = component.type === 'shape'
+    && onSelectShape
+    && onShapeChange
+    ? (
+      <ShapeComponentInteractionLayer
+        component={component}
+        selectedShapeId={selectedShapeId ?? component.shapes[0]?.id ?? ''}
+        onSelectShape={onSelectShape}
+        onUpdateShape={(shape) => onShapeChange({
+          ...component,
+          shapes: component.shapes.map((item) => item.id === shape.id ? shape : item),
+        })}
+      />
+    )
+    : null
 
   return (
     <section className="component-editor-canvas" aria-label="组件预览画布">
       <div className="component-canvas-heading">
         <span>样式预览</span>
-        <small>示例内容仅用于预览</small>
+        <small>{component.type === 'shape' ? '拖动形状移动、控点缩放；可移出原画布作装饰' : '示例内容仅用于预览'}</small>
       </div>
       <div className="component-preview-sheet">
         <SlideView
@@ -106,6 +131,8 @@ export function ComponentEditorCanvas({
           theme={previewTheme}
           components={[component]}
           listFontSizeMode="component"
+          shapeEditorComponentId={component.type === 'shape' ? component.id : undefined}
+          shapeEditorOverlay={shapeEditorOverlay}
         />
       </div>
     </section>
