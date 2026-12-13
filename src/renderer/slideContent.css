@@ -2,6 +2,52 @@
   font-family: var(--slide-body-font, Inter, "Noto Sans SC", system-ui, sans-serif);
 }
 
+.shape-graphic-instance-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.shape-graphic-instance {
+  position: absolute;
+  isolation: isolate;
+  overflow: visible;
+  touch-action: none;
+}
+
+.shape-graphic-instance.is-selected {
+  outline: 1px solid var(--theme-accent, #2874e8);
+}
+
+.shape-graphic-instance:focus-visible {
+  outline: 2px solid var(--theme-accent, #2874e8);
+  outline-offset: 2px;
+}
+
+.shape-graphic-instance-art {
+  position: absolute;
+  left: -100%;
+  top: -100%;
+  width: 300%;
+  height: 300%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.shape-graphic-instance-text {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0.15em;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
 .presentation-slide h1,
 .presentation-slide h2,
 .presentation-slide h3 {

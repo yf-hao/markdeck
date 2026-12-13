@@ -1,5 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { projectAssetSchema, projectSnapshotSchema, type ProjectGateway } from '../domain/project'
+import { parseShapeGraphicDocument } from '../domain/shapeGraphic'
 
 async function invokeProjectSnapshot(
   command: 'create_project' | 'open_project' | 'activate_project_theme' | 'create_project_theme' | 'delete_project_theme' | 'duplicate_project_theme' | 'rename_project_theme',
@@ -23,6 +24,10 @@ export const tauriProjectGateway: ProjectGateway = {
   openProject: () => invokeProjectSnapshot('open_project'),
   saveDocument: (content) => invoke<void>('save_project_document', { content }),
   saveTheme: (theme) => invoke<void>('save_project_theme', { theme }),
+  saveShapeGraphics: (shapeGraphics) => {
+    parseShapeGraphicDocument(shapeGraphics)
+    return invoke<void>('save_project_shape_graphics', { shapeGraphics })
+  },
   activateTheme: (path) => invokeRequiredProjectSnapshot('activate_project_theme', { path }),
   createTheme: (name, theme) => invokeRequiredProjectSnapshot('create_project_theme', { name, theme }),
   deleteTheme: (path) => invokeRequiredProjectSnapshot('delete_project_theme', { path }),

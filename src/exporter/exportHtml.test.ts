@@ -5,6 +5,7 @@ import { buildExportHtml, buildPresentationArchive } from './exportHtml'
 import type { Presentation } from '../core/model'
 import { defaultTheme } from '../project/domain/theme'
 import { createDefaultReusableComponent } from '../project/domain/reusableComponent'
+import { createEmptyShapeGraphicDocument } from '../project/domain/shapeGraphic'
 import { parsePresentation } from '../markdown/parsePresentation'
 
 afterEach(() => {
@@ -152,5 +153,41 @@ describe('buildExportHtml', () => {
 
     expect(html).toContain('.layout-element[data-element-id="content-body"] .layout-element-content>table')
     expect(html).toContain('单元格')
+  })
+
+  it('exports shared shape definitions as page-owned instances with independent text', async () => {
+    const assetFile = new URL('../../public/generated/export-assets.json', import.meta.url)
+    const assets = JSON.parse(await readFile(assetFile, 'utf8'))
+    const component = createDefaultReusableComponent('shape', 'shared-shape', '共享形状')
+    if (component.type !== 'shape') throw new Error('Expected shape component')
+    const presentation: Presentation = {
+      metadata: { title: '页面实例', theme: 'classroom', numberedHeadings: false },
+      outline: [],
+      slides: [{
+        id: 'slide-1',
+        type: 'content',
+        title: '页面实例',
+        layout: 'single',
+        html: '<p>正文</p>',
+      }],
+    }
+    const document = createEmptyShapeGraphicDocument()
+    document.slides['slide-1'] = {
+      instances: [{
+        id: 'eb77668e-8e95-47fb-a688-f5916f91a82b',
+        componentId: component.id,
+        x: 10,
+        y: 20,
+        width: 40,
+        height: 30,
+        zIndex: 0,
+        textBindings: [{ shapeId: component.shapes[0]!.id, text: '页面独立文字' }],
+      }],
+    }
+
+    const html = buildExportHtml(presentation, assets, defaultTheme, {}, [component], document)
+
+    expect(html).toContain('页面独立文字')
+    expect(html).toContain('shape-graphic-instance')
   })
 })

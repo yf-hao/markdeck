@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Presentation, Slide } from '../core/model'
 import type { PresentationTheme } from '../project/domain/theme'
 import type { ReusableComponent } from '../project/domain/reusableComponent'
+import type { ShapeGraphicDocument } from '../project/domain/shapeGraphic'
 import { SlideView } from './SlideView'
 
 interface SlideThumbnailProps {
@@ -13,11 +14,11 @@ interface SlideThumbnailProps {
   theme: PresentationTheme
   assets?: Record<string, string>
   components: ReusableComponent[]
+  shapeGraphics?: ShapeGraphicDocument
   onSelect: () => void
 }
 
 const canvasWidth = 900
-const canvasHeight = canvasWidth * 9 / 16
 
 export function SlideThumbnail({
   slide,
@@ -28,6 +29,7 @@ export function SlideThumbnail({
   theme,
   assets,
   components,
+  shapeGraphics,
   onSelect,
 }: SlideThumbnailProps) {
   const frameRef = useRef<HTMLDivElement>(null)
@@ -82,6 +84,7 @@ export function SlideThumbnail({
               theme={theme}
               assets={assets}
               components={components}
+              shapeGraphicInstances={shapeGraphics?.slides[slide.id]?.instances}
             />
           </div>
         )}

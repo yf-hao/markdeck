@@ -19,6 +19,7 @@ import {
   type ReusableComponent,
 } from '../project/domain/reusableComponent'
 import type { MotionDecoration } from '../project/domain/motion'
+import type { ShapeGraphicInstance } from '../project/domain/shapeGraphic'
 import { getLineEndpoints, getLineGeometryAfterEndpointDrag } from '../project/domain/lineGeometry'
 import { getBackgroundImageStyle } from './backgroundImageStyle'
 import { ChapterProgressBar } from './ChapterProgressBar'
@@ -32,6 +33,7 @@ import {
 import { renderComponentStyles } from './components/componentRenderer'
 import { renderShapeComponentDecoration } from './components/shapeComponentRenderer'
 import { toCanvasLength } from './components/canvasUnits'
+import { ShapeGraphicInstanceLayer } from './ShapeGraphicInstanceLayer'
 
 interface SlideViewProps {
   slide: Slide
@@ -46,6 +48,11 @@ interface SlideViewProps {
   selectedContentBlockId?: string | null
   selectedContentBlockIds?: ReadonlySet<string>
   contentBlockDecorations?: Readonly<Record<string, MotionDecoration>>
+  shapeGraphicInstances?: readonly ShapeGraphicInstance[]
+  selectedShapeGraphicInstanceId?: string | null
+  interactiveShapeGraphics?: boolean
+  onSelectShapeGraphicInstance?: (instanceId: string | null) => void
+  onUpdateShapeGraphicInstance?: (instance: ShapeGraphicInstance) => void
   onUpdateContentDecoration?: (blockId: string, decoration: MotionDecoration) => void
   onEditContentDecoration?: (blockId: string) => void
   onSelectContentBlock?: (block: ContentBlock) => void
@@ -307,6 +314,11 @@ export function SlideView({
   selectedContentBlockId,
   selectedContentBlockIds,
   contentBlockDecorations,
+  shapeGraphicInstances = [],
+  selectedShapeGraphicInstanceId,
+  interactiveShapeGraphics = false,
+  onSelectShapeGraphicInstance,
+  onUpdateShapeGraphicInstance,
   onUpdateContentDecoration,
   onEditContentDecoration,
   onSelectContentBlock,
@@ -994,6 +1006,19 @@ export function SlideView({
     >
       {componentStyles && <style>{componentStyles}</style>}
       {layout.elements.map(renderElement)}
+      {shapeGraphicInstances.length > 0 && (
+        <ShapeGraphicInstanceLayer
+          slideId={slide.id}
+          instances={shapeGraphicInstances}
+          components={components}
+          selectedInstanceId={selectedShapeGraphicInstanceId}
+          textColor={theme.colors.foreground}
+          fontFamily={theme.typography.bodyFont}
+          interactive={interactiveShapeGraphics}
+          onSelect={onSelectShapeGraphicInstance}
+          onUpdate={onUpdateShapeGraphicInstance}
+        />
+      )}
       {marquee && (
         <div
           className="layout-marquee-selection"

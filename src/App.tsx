@@ -36,7 +36,14 @@ import {
   removeContentAnchor,
   replaceContentSourceRange,
 } from './markdown/contentBlocks'
-import { createProject, openProject, saveProjectDocument, saveProjectTheme } from './project/application/projectUseCases'
+import { insertSlideAnchor, hasSlideAnchorNear } from './markdown/slideAnchors'
+import {
+  createProject,
+  openProject,
+  saveProjectDocument,
+  saveProjectShapeGraphics,
+  saveProjectTheme,
+} from './project/application/projectUseCases'
 import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
 import { isDesktopApp, tauriProjectGateway } from './project/adapters/tauriProjectGateway'
 import { tauriComponentRepository } from './project/adapters/tauriComponentRepository'
@@ -66,6 +73,20 @@ import {
   type MotionDocument,
   type MotionEffectId,
 } from './project/domain/motion'
+import {
+  createEmptyShapeGraphicDocument,
+  getShapeGraphicIssues,
+  isShapeComponentReferenced,
+  parseShapeGraphicDocument,
+  serializeShapeGraphicDocument,
+  type ShapeGraphicDocument,
+  type ShapeGraphicInstance,
+} from './project/domain/shapeGraphic'
+import {
+  createShapeGraphicInstance,
+  removeShapeGraphicInstance,
+  updateShapeGraphicInstance,
+} from './project/application/shapeGraphicUseCases'
 import { ComponentWorkbench } from './project/ui/ComponentWorkbench'
 import { ProjectHome } from './project/ui/ProjectHome'
 import { ThemeColorPicker } from './project/ui/ThemeColorPicker'
@@ -171,6 +192,10 @@ function App() {
   const [componentDrafts, setComponentDrafts] = useState<Record<string, ReusableComponent>>({})
   const [savedMarkdown, setSavedMarkdown] = useState(initialDraft.markdown)
   const [markdownText, setMarkdownText] = useState(isDesktop ? '' : initialDraft.markdown)
+  const [shapeGraphics, setShapeGraphics] = useState<ShapeGraphicDocument>(createEmptyShapeGraphicDocument)
+  const [savedShapeGraphics, setSavedShapeGraphics] = useState<ShapeGraphicDocument>(createEmptyShapeGraphicDocument)
+  const [selectedShapeGraphicInstanceId, setSelectedShapeGraphicInstanceId] = useState<string | null>(null)
+  const [shapeComponentToPlaceId, setShapeComponentToPlaceId] = useState('')
   const [theme, setTheme] = useState<PresentationTheme>(defaultTheme)
   const [savedTheme, setSavedTheme] = useState<PresentationTheme>(defaultTheme)
   const [presentation, setPresentation] = useState<Presentation | null>(null)
@@ -233,9 +258,19 @@ function App() {
     () => components.map((component) => componentDrafts[component.id] ?? component),
     [componentDrafts, components],
   )
+  const shapeGraphicIssues = useMemo(
+    () => getShapeGraphicIssues(shapeGraphics, previewComponents),
+    [previewComponents, shapeGraphics],
+  )
   const isThemeDirty = JSON.stringify(theme) !== JSON.stringify(savedTheme)
   const hasComponentDrafts = Object.keys(componentDrafts).length > 0
-  const isDirty = project !== null && (markdownText !== savedMarkdown || isThemeDirty || hasComponentDrafts)
+  const isShapeGraphicsDirty = JSON.stringify(shapeGraphics) !== JSON.stringify(savedShapeGraphics)
+  const isDirty = project !== null && (
+    markdownText !== savedMarkdown
+    || isThemeDirty
+    || isShapeGraphicsDirty
+    || hasComponentDrafts
+  )
 
   useEffect(() => {
     if (!isContentModeMenuOpen) return
@@ -350,6 +385,7 @@ function App() {
 
   const installProjectSnapshot = async (snapshot: ProjectSnapshot) => {
     const loadedTheme = parseTheme(snapshot.theme)
+    const loadedShapeGraphics = parseShapeGraphicDocument(snapshot.shapeGraphics)
     const loadedComponents = await listReusableComponents(componentRepository)
     setProject(snapshot)
     setMarkdownText(snapshot.content)
@@ -358,6 +394,9 @@ function App() {
     setSavedTheme(loadedTheme)
     setComponents(loadedComponents)
     setComponentDrafts({})
+    setShapeGraphics(loadedShapeGraphics)
+    setSavedShapeGraphics(loadedShapeGraphics)
+    setSelectedShapeGraphicInstanceId(null)
     setMotionDocument(createEmptyMotionDocument())
     setMotionSelection({ slideId: null, ids: new Set() })
   }
@@ -419,8 +458,31 @@ function App() {
           }
           : current)
       }
+      if (isShapeGraphicsDirty) {
+        const serializedShapeGraphics = serializeShapeGraphicDocument(shapeGraphics)
+        await saveProjectShapeGraphics(projectGateway, serializedShapeGraphics)
+        const savedShapeGraphicsValue = parseShapeGraphicDocument(serializedShapeGraphics)
+        setShapeGraphics(savedShapeGraphicsValue)
+        setSavedShapeGraphics(savedShapeGraphicsValue)
+        setProject((current) => current
+          ? { ...current, shapeGraphics: serializedShapeGraphics }
+          : current)
+      }
       if (componentDraftsToSave.length > 0) {
         for (const component of componentDraftsToSave) {
+          const currentComponent = components.find((item) => item.id === component.id)
+          if (currentComponent?.type === 'shape') {
+            const invalidTextBindings = Object.values(shapeGraphics.slides)
+              .flatMap((slide) => slide.instances)
+              .filter((instance) => instance.componentId === component.id)
+              .flatMap((instance) => instance.textBindings)
+              .filter((binding) => component.type !== 'shape' || !component.shapes.some((shape) => (
+                shape.type === 'rectangle' && shape.id === binding.shapeId
+              )))
+            if (invalidTextBindings.length > 0) {
+              throw new Error('此形状组合仍有页面文字绑定。请先解除这些绑定，再删除或改为线段形状。')
+            }
+          }
           await updateReusableComponent(componentRepository, component)
         }
         setComponents(await listReusableComponents(componentRepository))
@@ -444,12 +506,15 @@ function App() {
   }, [
     componentDrafts,
     componentRepository,
+    components,
     isDirty,
+    isShapeGraphicsDirty,
     isThemeDirty,
     markdownText,
     project,
     projectGateway,
     savedMarkdown,
+    shapeGraphics,
     theme,
   ])
 
@@ -506,6 +571,19 @@ function App() {
   }
 
   const updateComponent = async (component: ReusableComponent): Promise<void> => {
+    const currentComponent = components.find((item) => item.id === component.id)
+    if (currentComponent?.type === 'shape') {
+      const invalidTextBindings = Object.values(shapeGraphics.slides)
+        .flatMap((slide) => slide.instances)
+        .filter((instance) => instance.componentId === component.id)
+        .flatMap((instance) => instance.textBindings)
+        .filter((binding) => component.type !== 'shape' || !component.shapes.some((shape) => (
+          shape.type === 'rectangle' && shape.id === binding.shapeId
+        )))
+      if (invalidTextBindings.length > 0) {
+        throw new Error('此形状组合仍有页面文字绑定。请先解除这些绑定，再删除或改为线段形状。')
+      }
+    }
     const updated = await updateReusableComponent(componentRepository, component)
     setComponents((current) => current.map((item) => item.id === updated.id ? updated : item))
     setComponentDrafts((current) => {
@@ -547,6 +625,7 @@ function App() {
       componentRepository,
       id,
       async () => referencePattern.test(markdownText)
+        || isShapeComponentReferenced(shapeGraphics, id)
         || themeReferencesComponent(serializeTheme(theme))
         || (project?.themes ?? []).some((entry) => (
           entry.content ? themeReferencesComponent(entry.content) : false
@@ -651,6 +730,138 @@ function App() {
   }, [])
 
   const activeSlide = presentation?.slides[activeSlideIndex]
+  const activeShapeGraphicInstances = activeSlide
+    ? shapeGraphics.slides[activeSlide.id]?.instances ?? []
+    : []
+  const selectedShapeGraphicInstance = activeShapeGraphicInstances.find(
+    (instance) => instance.id === selectedShapeGraphicInstanceId,
+  )
+  const selectedShapeGraphicComponent = selectedShapeGraphicInstance
+    ? previewComponents.find((component) => component.id === selectedShapeGraphicInstance.componentId)
+    : undefined
+
+  const addShapeComponentToActiveSlide = (componentId: string) => {
+    const slide = activeSlide
+    if (!project) {
+      setDiagnostic('请先打开或创建项目，再向页面添加形状组合。')
+      return
+    }
+    if (!slide?.sourceRange) {
+      setDiagnostic('封面和目录页暂不支持添加页面级形状组合，请选择正文页或章节页。')
+      return
+    }
+    const component = previewComponents.find((item) => item.id === componentId)
+    if (component?.type !== 'shape') {
+      setDiagnostic('请选择有效的形状组合。')
+      return
+    }
+    const editor = editorViewRef.current
+    if (!editor) {
+      setDiagnostic('Markdown 编辑器尚未就绪。')
+      return
+    }
+
+    try {
+      const slideId = hasSlideAnchorNear(markdownText, slide.sourceRange.start, slide.id)
+        ? slide.id
+        : crypto.randomUUID()
+      const anchoredMarkdown = insertSlideAnchor(markdownText, slide.sourceRange.start, slideId)
+      if (anchoredMarkdown !== markdownText) {
+        const insertedLength = anchoredMarkdown.length - markdownText.length
+        editor.dispatch({
+          changes: {
+            from: slide.sourceRange.start,
+            to: slide.sourceRange.start,
+            insert: anchoredMarkdown.slice(
+              slide.sourceRange.start,
+              slide.sourceRange.start + insertedLength,
+            ),
+          },
+        })
+        saveDraft(anchoredMarkdown)
+      }
+      const nextDocument = createShapeGraphicInstance(shapeGraphics, slideId, component)
+      const newInstance = nextDocument.slides[slideId]?.instances.at(-1)
+      setShapeGraphics(nextDocument)
+      setSelectedShapeGraphicInstanceId(newInstance?.id ?? null)
+      setShapeComponentToPlaceId('')
+      setIsShapeMenuOpen(false)
+      setDiagnostic('')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法添加形状组合。')
+    }
+  }
+
+  const updateActiveShapeGraphicInstance = (updated: ShapeGraphicInstance) => {
+    if (!activeSlide) return
+    try {
+      setShapeGraphics(updateShapeGraphicInstance(
+        shapeGraphics,
+        activeSlide.id,
+        updated,
+        previewComponents,
+      ))
+      setDiagnostic('')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法更新页面形状组合。')
+    }
+  }
+
+  const updateShapeGraphicText = (
+    instance: ShapeGraphicInstance,
+    shapeId: string,
+    text: string,
+  ) => {
+    const textBindings = instance.textBindings.filter((binding) => (
+      binding.shapeId !== shapeId
+    ))
+    if (text) textBindings.push({ shapeId, text })
+    updateActiveShapeGraphicInstance({ ...instance, textBindings })
+  }
+
+  const deleteActiveShapeGraphicInstance = () => {
+    if (!activeSlide || !selectedShapeGraphicInstance) return
+    try {
+      setShapeGraphics(removeShapeGraphicInstance(
+        shapeGraphics,
+        activeSlide.id,
+        selectedShapeGraphicInstance.id,
+      ))
+      setSelectedShapeGraphicInstanceId(null)
+      setDiagnostic('')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法删除页面形状组合。')
+    }
+  }
+
+  const detachActiveShapeGraphicInstance = async () => {
+    const instance = selectedShapeGraphicInstance
+    if (!activeSlide || !instance) return
+    const source = previewComponents.find((component) => component.id === instance.componentId)
+    if (source?.type !== 'shape') {
+      setDiagnostic('无法复制：原形状组件不存在。')
+      return
+    }
+    try {
+      const duplicate = await duplicateReusableComponent(componentRepository, source.id)
+      const detached = { ...source, id: duplicate.id, name: duplicate.name }
+      if (JSON.stringify(detached) !== JSON.stringify(duplicate)) {
+        await updateReusableComponent(componentRepository, detached)
+      }
+      const refreshedComponents = await listReusableComponents(componentRepository)
+      setComponents(refreshedComponents)
+      setShapeGraphics(updateShapeGraphicInstance(
+        shapeGraphics,
+        activeSlide.id,
+        { ...instance, componentId: detached.id },
+        refreshedComponents,
+      ))
+      setDiagnostic('已复制组件并解除当前页面实例的共享引用。')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法复制形状组件。')
+    }
+  }
+
   const selectedMotionTargetIds = motionSelection.slideId === activeSlide?.id
     ? motionSelection.ids
     : noMotionTargets
@@ -1223,7 +1434,13 @@ function App() {
     setDiagnostic('')
     try {
       const { downloadPresentation } = await import('./exporter/exportHtml')
-      await downloadPresentation(presentation, theme, project?.assets ?? {}, components)
+      await downloadPresentation(
+        presentation,
+        theme,
+        project?.assets ?? {},
+        previewComponents,
+        shapeGraphics,
+      )
       setDiagnostic('已导出 MarkDeck 演示包。')
     } catch (error) {
       setDiagnostic(error instanceof Error ? error.message : 'HTML 导出失败。')
@@ -1353,6 +1570,7 @@ function App() {
           theme={theme}
           assets={project?.assets}
           components={previewComponents}
+          shapeGraphicInstances={shapeGraphics.slides[activeSlide.id]?.instances}
           contentBlockDecorations={activeMotionDecorations}
           onNavigate={navigateTo}
         />
@@ -1623,6 +1841,7 @@ function App() {
                     theme={theme}
                     assets={project?.assets}
                     components={previewComponents}
+                    shapeGraphics={shapeGraphics}
                     onSelect={() => setActiveSlideIndex(index)}
                   />
                 )
@@ -1702,6 +1921,39 @@ function App() {
                     >
                       <Square size={14} /> 矩形背景
                     </button>
+                    <div className="editor-tools-section-title"><Boxes size={14} /><span>页面形状组合</span></div>
+                    {project ? (
+                      <>
+                        <ThemedSelect
+                          ariaLabel="选择要添加到当前页的形状组合"
+                          value={shapeComponentToPlaceId}
+                          placeholder={previewComponents.some((component) => component.type === 'shape')
+                            ? '选择形状组合'
+                            : '暂无形状组合'}
+                          options={previewComponents
+                            .filter((component) => component.type === 'shape')
+                            .map((component) => ({
+                              value: component.id,
+                              label: component.name,
+                            }))}
+                          onValueChange={setShapeComponentToPlaceId}
+                          disabled={!previewComponents.some((component) => component.type === 'shape')}
+                        />
+                        <button
+                          type="button"
+                          className="editor-shape-option"
+                          disabled={!shapeComponentToPlaceId || !activeSlide?.sourceRange}
+                          onClick={() => addShapeComponentToActiveSlide(shapeComponentToPlaceId)}
+                        >
+                          <Plus size={14} /> 添加到当前页
+                        </button>
+                        {!activeSlide?.sourceRange && (
+                          <p className="editor-tools-empty">封面和目录页暂不支持页面级形状组合。</p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="editor-tools-empty">打开项目后可将形状组合作为独立页面图形添加。</p>
+                    )}
                     {selectedBackgroundBlocks.length === 0 && (
                       <p className="editor-tools-empty">先在预览中选择一个或多个内容块。</p>
                     )}
@@ -1953,12 +2205,70 @@ function App() {
                 onNavigate={navigateTo}
                 selectedContentBlockId={contentMode === 'basic' ? selectedContentBlockId : null}
                 selectedContentBlockIds={contentMode === 'motion' ? selectedMotionTargetIds : undefined}
+                shapeGraphicInstances={activeShapeGraphicInstances}
+                selectedShapeGraphicInstanceId={selectedShapeGraphicInstanceId}
+                interactiveShapeGraphics={contentMode === 'basic'}
+                onSelectShapeGraphicInstance={setSelectedShapeGraphicInstanceId}
+                onUpdateShapeGraphicInstance={updateActiveShapeGraphicInstance}
                 onSelectContentBlock={contentMode === 'basic' ? selectContentBlock : toggleMotionTarget}
                 onEditContentBlock={contentMode === 'basic' ? editContentBlock : undefined}
                 onEditContentDecoration={editContentDecoration}
               />
             ) : (
               <div className="parse-error" role="status">正在解析 Markdown…</div>
+            )}
+            {selectedShapeGraphicInstance && selectedShapeGraphicComponent?.type === 'shape' && (
+              <section className="shape-graphic-properties-panel" role="dialog" aria-label="页面形状组合属性">
+                <header className="shape-properties-header">
+                  <strong>{selectedShapeGraphicComponent.name}</strong>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => setSelectedShapeGraphicInstanceId(null)}
+                  >
+                    关闭
+                  </button>
+                </header>
+                <p>组件定义由多个页面共享；当前位置、大小和文字只属于当前页面。</p>
+                <div className="shape-graphic-text-bindings">
+                  {selectedShapeGraphicComponent.shapes
+                    .filter((shape) => shape.type === 'rectangle')
+                    .map((shape, index) => {
+                      const textBinding = selectedShapeGraphicInstance.textBindings.find(
+                        (binding) => binding.shapeId === shape.id,
+                      )
+                      return (
+                        <label key={shape.id} className="editor-tools-field">
+                          <span>矩形 {index + 1} 文字</span>
+                          <textarea
+                            maxLength={500}
+                            value={textBinding?.text ?? ''}
+                            placeholder="此页独有的文字"
+                            onChange={(event) => updateShapeGraphicText(
+                              selectedShapeGraphicInstance,
+                              shape.id,
+                              event.currentTarget.value,
+                            )}
+                          />
+                        </label>
+                      )
+                    })}
+                </div>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => void detachActiveShapeGraphicInstance()}
+                >
+                  复制组件并解除共享
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={deleteActiveShapeGraphicInstance}
+                >
+                  删除此页面实例
+                </button>
+              </section>
             )}
             {editingDecoration
               && activeDecorationEditor
@@ -2060,9 +2370,9 @@ function App() {
         </section>}
       </div>
 
-      <footer className={`statusbar${diagnostic || componentIssues.length || contentIssues.length ? ' has-diagnostic' : ''}${activity === 'theme' || activity === 'components' ? ' statusbar-theme-editor' : ''}`}>
+      <footer className={`statusbar${diagnostic || componentIssues.length || contentIssues.length || shapeGraphicIssues.length ? ' has-diagnostic' : ''}${activity === 'theme' || activity === 'components' ? ' statusbar-theme-editor' : ''}`}>
         <span className="status-indicator" />
-        <span>{diagnostic || contentIssues[0] || componentIssues[0] || storageDiagnostic || (isDirty ? '有未保存的更改' : '解析正常')}</span>
+        <span>{diagnostic || contentIssues[0] || componentIssues[0] || shapeGraphicIssues[0] || storageDiagnostic || (isDirty ? '有未保存的更改' : '解析正常')}</span>
         <span className="status-spacer" />
         <span>{activeSlide ? `布局：${activeSlide.layout}` : '等待内容'}</span>
       </footer>

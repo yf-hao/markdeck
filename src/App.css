@@ -3477,6 +3477,52 @@ button {
   box-shadow: 0 8px 24px rgb(25 35 56 / 18%);
 }
 
+.shape-graphic-properties-panel {
+  position: absolute;
+  z-index: 20;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  gap: 10px;
+  width: min(270px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(25 35 56 / 18%);
+}
+
+.shape-graphic-properties-panel > p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.shape-graphic-text-bindings {
+  display: grid;
+  gap: 8px;
+}
+
+.shape-graphic-text-bindings textarea {
+  min-height: 54px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface-muted);
+  font: inherit;
+  resize: vertical;
+}
+
+.shape-graphic-properties-panel > .button {
+  justify-content: center;
+  min-height: 30px;
+}
+
 .shape-properties-header {
   display: flex;
   align-items: center;

@@ -55,6 +55,7 @@ export const projectSnapshotSchema = z.object({
   manifest: projectManifestSchema,
   content: z.string(),
   theme: z.string(),
+  shapeGraphics: z.string().default('schemaVersion: 1\nslides: {}\n'),
   assets: z.record(z.string(), z.string()).default({}),
   themes: z.array(projectThemeEntrySchema).default([]),
 })
@@ -68,6 +69,7 @@ export interface ProjectGateway {
   openProject(): Promise<ProjectSnapshot | null>
   saveDocument(content: string): Promise<void>
   saveTheme(theme: string): Promise<void>
+  saveShapeGraphics(shapeGraphics: string): Promise<void>
   saveAsset(filename: string, dataUrl: string): Promise<ProjectAsset>
   activateTheme(path: string): Promise<ProjectSnapshot>
   createTheme(name: string, theme: string): Promise<ProjectSnapshot>

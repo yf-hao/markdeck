@@ -3,8 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { Presentation } from '../core/model'
 import { defaultTheme, getThemeCss, type PresentationTheme } from '../project/domain/theme'
 import type { ReusableComponent } from '../project/domain/reusableComponent'
+import {
+  createEmptyShapeGraphicDocument,
+  type ShapeGraphicDocument,
+} from '../project/domain/shapeGraphic'
 import { SlideView } from '../renderer/SlideView'
-import slideContentCss from '../renderer/slideContent.css?inline'
+import slideContentCss from '../renderer/slideContent.css?raw'
 
 export interface ExportAssets {
   fonts: Record<string, string>
@@ -61,6 +65,7 @@ export function buildExportHtml(
   theme: PresentationTheme = defaultTheme,
   projectAssets: Record<string, string> = {},
   components: ReusableComponent[] = [],
+  shapeGraphics: ShapeGraphicDocument = createEmptyShapeGraphicDocument(),
 ): string {
   const fontFaceCss = `
 @font-face {
@@ -88,6 +93,7 @@ export function buildExportHtml(
         theme={theme}
         assets={projectAssets}
         components={components}
+        shapeGraphicInstances={shapeGraphics.slides[slide.id]?.instances}
       />,
     ))
     .join('\n')
@@ -170,9 +176,17 @@ export async function buildPresentationArchive(
   theme: PresentationTheme = defaultTheme,
   projectAssets: Record<string, string> = {},
   components: ReusableComponent[] = [],
+  shapeGraphics: ShapeGraphicDocument = createEmptyShapeGraphicDocument(),
 ): Promise<Blob> {
   const zip = new JSZip()
-  zip.file('index.html', buildExportHtml(presentation, assets, theme, projectAssets, components))
+  zip.file('index.html', buildExportHtml(
+    presentation,
+    assets,
+    theme,
+    projectAssets,
+    components,
+    shapeGraphics,
+  ))
   
   // 添加字体文件到 fonts 目录
   const fontFiles = ['msyh.ttc', 'noto-sans-regular.ttf', 'noto-sans-bold.ttf']
@@ -192,13 +206,21 @@ export async function downloadPresentation(
   theme: PresentationTheme = defaultTheme,
   projectAssets: Record<string, string> = {},
   components: ReusableComponent[] = [],
+  shapeGraphics: ShapeGraphicDocument = createEmptyShapeGraphicDocument(),
 ): Promise<void> {
   const response = await fetch(`${import.meta.env.BASE_URL}generated/export-assets.json`)
   if (!response.ok) {
     throw new Error(`无法加载离线导出资源（${response.status}）。请重新启动开发服务或构建应用。`)
   }
   const assets = (await response.json()) as ExportAssets
-  const archive = await buildPresentationArchive(presentation, assets, theme, projectAssets, components)
+  const archive = await buildPresentationArchive(
+    presentation,
+    assets,
+    theme,
+    projectAssets,
+    components,
+    shapeGraphics,
+  )
   const url = URL.createObjectURL(archive)
   const anchor = document.createElement('a')
   anchor.href = url

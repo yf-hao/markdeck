@@ -51,6 +51,7 @@ export interface Slide {
   html: string
   contentBlocks?: ContentBlock[]
   chapterProgress?: ChapterProgressContext
+  sourceRange?: { start: number; end: number }
 }
 
 export interface Presentation {

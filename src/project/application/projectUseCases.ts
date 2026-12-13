@@ -20,6 +20,13 @@ export function saveProjectTheme(gateway: ProjectGateway, theme: string): Promis
   return gateway.saveTheme(theme)
 }
 
+export function saveProjectShapeGraphics(
+  gateway: ProjectGateway,
+  shapeGraphics: string,
+): Promise<void> {
+  return gateway.saveShapeGraphics(shapeGraphics)
+}
+
 export function deleteProjectTheme(gateway: ProjectGateway, path: string): Promise<ProjectSnapshot> {
   return gateway.deleteTheme(path)
 }

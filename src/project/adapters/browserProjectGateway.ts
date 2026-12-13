@@ -10,6 +10,7 @@ import {
   type ProjectThemeEntry,
 } from '../domain/project'
 import { parseTheme } from '../domain/theme'
+import { parseShapeGraphicDocument } from '../domain/shapeGraphic'
 import { createBrowserComponentRepository } from './browserComponentRepository'
 import type { ComponentRepository } from '../domain/componentRepository'
 
@@ -45,10 +46,12 @@ interface BrowserOpenProject {
   manifest: ProjectManifest
   savedContent: string
   savedTheme: string
+  savedShapeGraphics: string
   savedManifest: string
 }
 
 const defaultDocument = '# 新建演示文稿\n\n## 第一部分\n\n在这里开始编写 Markdown 内容。\n\n## 第二部分\n\n使用二级标题创建新的演示页面。\n'
+const defaultShapeGraphics = 'schemaVersion: 1\nslides: {}\n'
 
 function getErrorName(error: unknown): string {
   return error instanceof DOMException ? error.name : ''
@@ -91,6 +94,19 @@ async function getProjectFile(
 async function readProjectText(root: BrowserDirectoryHandle, relativePath: string): Promise<string> {
   const handle = await getProjectFile(root, relativePath)
   return (await handle.getFile()).text()
+}
+
+async function readOptionalProjectText(
+  root: BrowserDirectoryHandle,
+  relativePath: string,
+  fallback: string,
+): Promise<string> {
+  try {
+    return await readProjectText(root, relativePath)
+  } catch (error) {
+    if (getErrorName(error) === 'NotFoundError') return fallback
+    throw error
+  }
 }
 
 async function writeProjectText(
@@ -196,10 +212,27 @@ async function loadProject(root: BrowserDirectoryHandle): Promise<BrowserOpenPro
   const manifest = projectManifestSchema.parse(parseYaml(manifestText))
   const content = await readProjectText(root, manifest.mainDocument)
   const theme = await readProjectText(root, manifest.defaultTheme)
+  const shapeGraphics = await readOptionalProjectText(root, 'graphics.yaml', defaultShapeGraphics)
+  parseShapeGraphicDocument(shapeGraphics)
   const assets = await loadProjectAssets(root, theme)
   const themes = await loadProjectThemes(root)
-  const snapshot = projectSnapshotSchema.parse({ manifest, content, theme, assets, themes })
-  return { root, manifest, savedContent: content, savedTheme: theme, savedManifest: manifestText, snapshot }
+  const snapshot = projectSnapshotSchema.parse({
+    manifest,
+    content,
+    theme,
+    shapeGraphics,
+    assets,
+    themes,
+  })
+  return {
+    root,
+    manifest,
+    savedContent: content,
+    savedTheme: theme,
+    savedShapeGraphics: shapeGraphics,
+    savedManifest: manifestText,
+    snapshot,
+  }
 }
 
 async function assertProjectNameAvailable(parent: BrowserDirectoryHandle, name: string): Promise<void> {
@@ -237,6 +270,7 @@ async function createProjectFiles(root: BrowserDirectoryHandle, name: string): P
   await root.getDirectoryHandle('exports', { create: true })
   await writeProjectText(root, 'project.yaml', stringifyYaml(manifest))
   await writeProjectText(root, 'lesson.md', defaultDocument)
+  await writeProjectText(root, 'graphics.yaml', defaultShapeGraphics)
   await writeProjectText(root, 'themes/classroom.yaml', `schemaVersion: 1
 name: classroom
 colors:
@@ -409,6 +443,29 @@ export function createBrowserProjectGateway(
         throw error
       }
       currentProject.savedTheme = theme
+    },
+
+    async saveShapeGraphics(shapeGraphics) {
+      if (!currentProject) throw new Error('当前没有打开的项目。')
+      parseShapeGraphicDocument(shapeGraphics)
+      const currentGraphics = await readOptionalProjectText(
+        currentProject.root,
+        'graphics.yaml',
+        defaultShapeGraphics,
+      )
+      if (currentGraphics !== currentProject.savedShapeGraphics) {
+        throw new Error('页面图形文件已被其他程序修改。请先重新打开项目，再继续编辑。')
+      }
+      const latestGraphics = await readOptionalProjectText(
+        currentProject.root,
+        'graphics.yaml',
+        defaultShapeGraphics,
+      )
+      if (latestGraphics !== currentProject.savedShapeGraphics) {
+        throw new Error('页面图形文件已被其他程序修改。请先重新打开项目，再继续编辑。')
+      }
+      await writeProjectText(currentProject.root, 'graphics.yaml', shapeGraphics)
+      currentProject.savedShapeGraphics = shapeGraphics
     },
 
     async activateTheme(path) {

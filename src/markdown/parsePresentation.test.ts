@@ -41,6 +41,66 @@ Body content
     })
   })
 
+  it('uses stable slide anchors and exposes editable source ranges', async () => {
+    const slideId = 'eb77668e-8e95-47fb-a688-f5916f91a82b'
+    const presentation = await parsePresentation(`---
+title: Course
+---
+<!-- markdeck:slide-id ${slideId} -->
+## Section heading
+
+Body content
+`)
+    const slide = presentation.slides.find((candidate) => candidate.type === 'content')
+
+    expect(slide?.id).toBe(slideId)
+    expect(slide?.sourceRange).toBeDefined()
+    expect(slide?.html).not.toContain('markdeck:slide-id')
+  })
+
+  it('does not assign a section-title anchor to content preceding that title', async () => {
+    const titleSlideId = 'eb77668e-8e95-47fb-a688-f5916f91a82b'
+    const presentation = await parsePresentation(`---
+title: Course
+---
+## Intro
+
+Content before the next section.
+
+<!-- markdeck:slide-id ${titleSlideId} -->
+# Chapter
+
+Body after the section.
+`)
+    const contentBeforeTitle = presentation.slides.find(
+      (slide) => slide.type === 'content' && slide.html.includes('Content before'),
+    )
+    const titleSlide = presentation.slides.find((slide) => slide.type === 'title')
+
+    expect(contentBeforeTitle?.id).not.toBe(titleSlideId)
+    expect(titleSlide?.id).toBe(titleSlideId)
+  })
+
+  it('reports duplicate stable slide anchors and keeps the later slide distinct', async () => {
+    const slideId = 'eb77668e-8e95-47fb-a688-f5916f91a82b'
+    const presentation = await parsePresentation(`---
+title: Course
+---
+<!-- markdeck:slide-id ${slideId} -->
+First page.
+
+<!-- slide -->
+
+<!-- markdeck:slide-id ${slideId} -->
+Second page.
+`)
+    const slides = presentation.slides.filter((slide) => slide.type === 'content')
+
+    expect(slides[0]?.id).toBe(slideId)
+    expect(slides[1]?.id).not.toBe(slideId)
+    expect(presentation.contentIssues?.some((issue) => issue.includes('重复'))).toBe(true)
+  })
+
   it('uses a concise content summary for untitled slide navigation labels', async () => {
     const presentation = await parsePresentation(`---
 title: Course

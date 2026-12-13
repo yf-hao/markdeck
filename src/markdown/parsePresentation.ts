@@ -23,6 +23,7 @@ import { componentDirectivePlugin, createComponentSanitizeSchema } from './compo
 import { ChapterProgressTracker } from './chapterProgress'
 import { formatHeadingNumber, HeadingNumbering, remarkNumberHeadings } from './headingNumbering'
 import { contentAnchorCommentPattern, isContentAnchorId } from './contentBlocks'
+import { getSlideAnchorId } from './slideAnchors'
 
 interface MarkdownSlideSource {
   markdown: string
@@ -52,6 +53,7 @@ type SlideDraft =
     title: string
     heading1: string
     chapterProgress: ChapterProgressContext
+    sourceRange: { start: number; end: number }
   }
   | {
     type: 'content'
@@ -65,6 +67,7 @@ type SlideDraft =
     heading3: string[]
     fallbackTitle?: string
     chapterProgress: ChapterProgressContext
+    sourceRange: { start: number; end: number }
   }
 
 function remarkStripBoundHeadings() {
@@ -86,9 +89,12 @@ function remarkStripContentAnchorComments() {
       if (!node.children) return
       const retainedChildren: MarkdownTreeNode[] = []
       for (const child of node.children) {
-        if (child.type === 'html' && child.value?.includes('markdeck:element')) {
+        if (child.type === 'html' && (
+          child.value?.includes('markdeck:element')
+          || child.value?.includes('markdeck:slide-id')
+        )) {
           const text = child.value.replace(
-            /<!--\s*markdeck:element\b[\s\S]*?-->/g,
+            /<!--\s*markdeck:(?:element\b[\s\S]*?|slide-id\b[\s\S]*?)-->/g,
             '',
           )
           if (text.trim()) {
@@ -545,6 +551,16 @@ export async function parsePresentation(
   let titleSlideIndex = 0
   let headingIndex = 0
   let currentChapterHeading1 = ''
+  const registeredSlideIds = new Set<string>()
+  const claimSlideId = (candidate: string, fallback: string): string => {
+    if (registeredSlideIds.has(candidate)) {
+      contentIssues.push(`页面锚点“${candidate}”重复，已使用临时页面 ID。`)
+      registeredSlideIds.add(fallback)
+      return fallback
+    }
+    registeredSlideIds.add(candidate)
+    return candidate
+  }
 
   const appendContentSlide = (
     markdown: string,
@@ -556,9 +572,17 @@ export async function parsePresentation(
   ) => {
     const leading = markdown.length - markdown.trimStart().length
     const content = markdown.trim()
-    if (!content) return
+    const anchorBelongsToFollowingTitle = /<!--\s*markdeck:slide-id\b[\s\S]*?-->\s*$/.test(content)
+    const visibleContent = content
+      .replace(/<!--\s*markdeck:slide-id\b[\s\S]*?-->/g, '')
+      .trim()
+    if (!visibleContent) return
 
-    const slideId = `slide-${++contentSlideIndex}`
+    const generatedSlideId = `slide-${++contentSlideIndex}`
+    const requestedSlideId = anchorBelongsToFollowingTitle
+      ? generatedSlideId
+      : getSlideAnchorId(content) ?? generatedSlideId
+    const slideId = claimSlideId(requestedSlideId, generatedSlideId)
     const tree = unified().use(remarkParse).use(remarkDirective).parse(content)
     const headingNumbers: Array<string | undefined> = []
     const heading2: string[] = []
@@ -592,6 +616,10 @@ export async function parsePresentation(
       heading3,
       fallbackTitle,
       chapterProgress: progress,
+      sourceRange: {
+        start: sourceOffset + leading,
+        end: sourceOffset + leading + content.length,
+      },
     })
   }
 
@@ -633,13 +661,21 @@ export async function parsePresentation(
         const progress = chapterProgress.enterNextChapter()
         const number = headingNumbering?.next(1)
         currentChapterHeading1 = formatHeadingTitle(title, number)
-        const slideId = `section-title-${++titleSlideIndex}`
+        const generatedSlideId = `section-title-${++titleSlideIndex}`
+        const slideId = claimSlideId(
+          getSlideAnchorId(sourceSlide.markdown.slice(cursor, start)) ?? generatedSlideId,
+          generatedSlideId,
+        )
         slideDrafts.push({
           type: 'title',
           id: slideId,
           title: currentChapterHeading1,
           heading1: currentChapterHeading1,
           chapterProgress: progress,
+          sourceRange: {
+            start: sourceSlide.sourceOffset + start,
+            end: sourceSlide.sourceOffset + end,
+          },
         })
         outline.push({
           id: `heading-${headingIndex++}`,
@@ -672,6 +708,7 @@ export async function parsePresentation(
         layout: 'title',
         html: '',
         chapterProgress: draft.chapterProgress,
+        sourceRange: draft.sourceRange,
       })
       continue
     }
@@ -731,6 +768,7 @@ export async function parsePresentation(
       html,
       contentBlocks: rendered.blocks,
       chapterProgress: draft.chapterProgress,
+      sourceRange: draft.sourceRange,
     })
   }
 

@@ -1,0 +1,56 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { createDefaultReusableComponent } from '../project/domain/reusableComponent'
+import { ShapeGraphicInstanceLayer } from './ShapeGraphicInstanceLayer'
+
+const shape = createDefaultReusableComponent('shape', 'shared-shape', '共享形状')
+
+describe('shape graphic instance layer', () => {
+  it('renders shared shape definitions at instance-local bounds with page-owned text', () => {
+    if (shape.type !== 'shape') throw new Error('Expected shape component')
+    const markup = renderToStaticMarkup(
+      <ShapeGraphicInstanceLayer
+        slideId="stable-slide-id"
+        components={[shape]}
+        instances={[{
+          id: 'eb77668e-8e95-47fb-a688-f5916f91a82b',
+          componentId: shape.id,
+          x: 10,
+          y: 20,
+          width: 40,
+          height: 30,
+          zIndex: 0,
+          textBindings: [{ shapeId: shape.shapes[0]!.id, text: '独立文字' }],
+        }]}
+        textColor="#ffffff"
+        fontFamily="sans-serif"
+      />,
+    )
+    expect(markup).toContain('data-slide-id="stable-slide-id"')
+    expect(markup).toContain('left:10%;top:20%;width:40%;height:30%')
+    expect(markup).toContain('独立文字')
+  })
+
+  it('skips missing or non-shape definitions instead of rendering invalid instances', () => {
+    const listComponent = createDefaultReusableComponent('list', 'not-a-shape', '列表')
+    const markup = renderToStaticMarkup(
+      <ShapeGraphicInstanceLayer
+        slideId="stable-slide-id"
+        components={[listComponent]}
+        instances={[{
+          id: 'eb77668e-8e95-47fb-a688-f5916f91a82b',
+          componentId: listComponent.id,
+          x: 10,
+          y: 20,
+          width: 40,
+          height: 30,
+          zIndex: 0,
+          textBindings: [],
+        }]}
+        textColor="#ffffff"
+        fontFamily="sans-serif"
+      />,
+    )
+    expect(markup).not.toContain('aria-label="形状组件')
+  })
+})

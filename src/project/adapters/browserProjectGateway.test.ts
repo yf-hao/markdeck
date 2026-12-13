@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createBrowserProjectGateway } from './browserProjectGateway'
 import { defaultTheme, serializeTheme } from '../domain/theme'
 import { createDefaultReusableComponent } from '../domain/reusableComponent'
+import { serializeShapeGraphicDocument } from '../domain/shapeGraphic'
 
 class MemoryFileHandle {
   contents: string | Blob = ''
@@ -82,10 +83,15 @@ describe('browser project gateway', () => {
     const gateway = createBrowserProjectGateway(async () => projectDirectory ?? null)
     const opened = await gateway.openProject()
     expect(opened?.content).toBe(created?.content)
+    expect(opened?.shapeGraphics).toContain('schemaVersion: 1')
 
     await gateway.saveDocument('# Saved in browser')
     const document = projectDirectory?.files.get('lesson.md')
     expect(document?.contents).toBe('# Saved in browser')
+
+    await gateway.saveShapeGraphics('schemaVersion: 1\nslides: {}\n')
+    expect(projectDirectory?.files.get('graphics.yaml')?.contents)
+      .toBe('schemaVersion: 1\nslides: {}\n')
 
     const updatedTheme = projectDirectory?.directories.get('themes')?.files.get('classroom.yaml')
     if (!updatedTheme) throw new Error('theme file missing')
@@ -101,6 +107,20 @@ describe('browser project gateway', () => {
     if (document) document.contents = '# Edited externally'
     await expect(gateway.saveDocument('# Local edit')).rejects.toThrow('其他程序修改')
     expect(document?.contents).toBe('# Edited externally')
+  })
+
+  it('opens legacy projects without a graphics document as empty', async () => {
+    const parent = new MemoryDirectoryHandle()
+    const creator = createBrowserProjectGateway(async () => parent)
+    await creator.createProject('旧项目')
+
+    const projectDirectory = parent.directories.get('旧项目')
+    if (!projectDirectory) throw new Error('project directory missing')
+    await projectDirectory.removeEntry('graphics.yaml')
+
+    const reader = createBrowserProjectGateway(async () => projectDirectory)
+    const reopened = await reader.openProject()
+    expect(reopened?.shapeGraphics).toBe('schemaVersion: 1\nslides: {}\n')
   })
 
   it('does not replace a project directory with the same name', async () => {
@@ -148,6 +168,7 @@ describe('browser project gateway', () => {
       name: '深色课堂',
       colors: { ...defaultTheme.colors, background: '#101820', foreground: '#f5f5f5' },
     })
+
     const snapshot = await gateway.createTheme('深色课堂', darkTheme)
     expect(snapshot.manifest.defaultTheme).toMatch(/^themes\/深色课堂-/)
     expect(snapshot.theme).toBe(darkTheme)
@@ -157,6 +178,40 @@ describe('browser project gateway', () => {
     const switchedBack = await gateway.activateTheme('themes/classroom.yaml')
     expect(switchedBack.theme).toContain('name: classroom')
     expect(switchedBack.manifest.defaultTheme).toBe('themes/classroom.yaml')
+  })
+
+  it('persists page-level shape instances and rejects external graphic-document edits', async () => {
+    const parent = new MemoryDirectoryHandle()
+    const gateway = createBrowserProjectGateway(async () => parent)
+    await gateway.createProject('页面图形项目')
+    const document = {
+      schemaVersion: 1 as const,
+      slides: {
+        'eb77668e-8e95-47fb-a688-f5916f91a82b': {
+          instances: [{
+            id: '18bb43b0-c357-42d2-8c07-1df9f8c833d5',
+            componentId: 'shape-library-id',
+            x: 10,
+            y: 20,
+            width: 40,
+            height: 30,
+            zIndex: 0,
+            textBindings: [],
+          }],
+        },
+      },
+    }
+    const serialized = serializeShapeGraphicDocument(document)
+    await gateway.saveShapeGraphics(serialized)
+
+    const reader = createBrowserProjectGateway(async () => parent.directories.get('页面图形项目') ?? null)
+    const reopened = await reader.openProject()
+    expect(reopened?.shapeGraphics).toBe(serialized)
+
+    const graphicsFile = parent.directories.get('页面图形项目')?.files.get('graphics.yaml')
+    if (!graphicsFile) throw new Error('shape graphics file missing')
+    graphicsFile.contents = 'schemaVersion: 1\nslides: {}\n'
+    await expect(gateway.saveShapeGraphics(serialized)).rejects.toThrow('其他程序修改')
   })
 
   it('treats a missing component directory as empty and persists component changes', async () => {
