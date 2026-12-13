@@ -12,6 +12,7 @@ import {
   type OperationBoxHandleDirection,
 } from '../../renderer/SelectionOperationBox'
 import {
+  getShapePreviewDragDelta,
   moveLineEndpoint,
   resizeRectangle,
   type LineEndpoint,
@@ -64,7 +65,8 @@ export function ShapeComponentInteractionLayer({
     event.preventDefault()
     event.stopPropagation()
     const layer = layerRef.current
-    const bounds = layer?.getBoundingClientRect()
+    const canvas = layer?.closest<HTMLElement>('.shape-component-preview-offset')
+    const bounds = canvas?.getBoundingClientRect() ?? layer?.getBoundingClientRect()
     if (!layer || !bounds || bounds.width === 0 || bounds.height === 0) return
 
     onSelectShape(shape.id)
@@ -83,8 +85,12 @@ export function ShapeComponentInteractionLayer({
     const activeDrag = drag.current
     if (!activeDrag || activeDrag.pointerId !== event.pointerId) return
 
-    const deltaX = ((event.clientX - activeDrag.lastClientX) / activeDrag.bounds.width) * 100
-    const deltaY = ((event.clientY - activeDrag.lastClientY) / activeDrag.bounds.height) * 100
+    const { x: deltaX, y: deltaY } = getShapePreviewDragDelta(
+      event.clientX - activeDrag.lastClientX,
+      event.clientY - activeDrag.lastClientY,
+      activeDrag.bounds.width,
+      activeDrag.bounds.height,
+    )
 
     if (activeDrag.mode.type === 'move') {
       onMovePreview(deltaX, deltaY)

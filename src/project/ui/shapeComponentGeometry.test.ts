@@ -6,6 +6,7 @@ import {
   type ShapeRectangle,
 } from '../domain/reusableComponent'
 import {
+  getShapePreviewDragDelta,
   moveLineEndpoint,
   moveShapePreviewOffset,
   resizeRectangle,
@@ -40,6 +41,13 @@ const line: ShapeLine = {
 }
 
 describe('shape component geometry', () => {
+  it('converts pointer movement to percentages of the full preview canvas', () => {
+    expect(getShapePreviewDragDelta(120, 50, 1200, 500)).toEqual({
+      x: 10,
+      y: 10,
+    })
+  })
+
   it('moves preview offsets incrementally and clamps them to the canvas range', () => {
     const offset = moveShapePreviewOffset({ x: 10, y: -20 }, 5, 8)
 

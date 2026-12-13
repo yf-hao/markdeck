@@ -13,6 +13,18 @@ export interface ShapePreviewOffset {
   y: number
 }
 
+export function getShapePreviewDragDelta(
+  deltaX: number,
+  deltaY: number,
+  canvasWidth: number,
+  canvasHeight: number,
+): ShapePreviewOffset {
+  return {
+    x: (deltaX / canvasWidth) * 100,
+    y: (deltaY / canvasHeight) * 100,
+  }
+}
+
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value))
 }
