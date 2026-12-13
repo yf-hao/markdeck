@@ -39,6 +39,7 @@ import {
 import { alignElements, distributeElements } from '../domain/alignment'
 import { availableFonts } from '../generated/fonts'
 import { SlideView } from '../../renderer/SlideView'
+import { AddElementMenu } from './AddElementMenu'
 import { ThemeColorPicker } from './ThemeColorPicker'
 import { ThemedSelect } from './ThemedSelect'
 
@@ -224,7 +225,6 @@ export function ThemeEditor({
   const [uploading, setUploading] = useState(false)
   const [showGlobalStyles, setShowGlobalStyles] = useState(false)
   const [showLayoutActions, setShowLayoutActions] = useState(false)
-  const [showAddElementMenu, setShowAddElementMenu] = useState(false)
   const [selectedElementIds, setSelectedElementIds] = useState<Set<string>>(new Set())
   const [showAlignmentToolbar, setShowAlignmentToolbar] = useState(false)
   const [collapsedPageGroups, setCollapsedPageGroups] = useState<Set<ThemeLayout['pageType']>>(() => new Set())
@@ -1244,44 +1244,36 @@ export function ThemeEditor({
       <div className="theme-layout-editor">
         <div className="layout-canvas-toolbar">
           <div className="layout-toolbar-actions">
-            <div style={{ position: 'relative' }}>
-              <button
-                type="button"
-                className="button button-secondary add-rectangle-button"
-                aria-label="添加主题元素"
-                aria-haspopup="menu"
-                aria-expanded={showAddElementMenu}
-                onClick={() => setShowAddElementMenu((shown) => !shown)}
-              >
-                {editingElementType === 'line'
-                  ? <Minus size={14} />
-                  : editingElementType === 'component'
-                    ? <Layers size={14} />
-                    : editingElementType === 'chapterProgress'
-                      ? <Activity size={14} />
-                      : <Square size={14} />}
-                <ChevronDown size={13} />
-              </button>
-              {showAddElementMenu && (
-                <div className="layout-more-menu layout-add-element-menu" role="menu">
+            <AddElementMenu
+              ariaLabel="添加主题元素"
+              icon={editingElementType === 'line'
+                ? <Minus size={14} />
+                : editingElementType === 'component'
+                  ? <Layers size={14} />
+                  : editingElementType === 'chapterProgress'
+                    ? <Activity size={14} />
+                    : <Square size={14} />}
+            >
+              {(closeMenu) => (
+                <>
                   <button type="button" role="menuitem" onClick={() => {
                     setEditingElementType('shape')
                     addRectangle()
-                    setShowAddElementMenu(false)
+                    closeMenu()
                   }}>
                     <Square size={14} /> 矩形
                   </button>
                   <button type="button" role="menuitem" onClick={() => {
                     setEditingElementType('line')
                     addLine()
-                    setShowAddElementMenu(false)
+                    closeMenu()
                   }}>
                     <Minus size={14} /> 线段
                   </button>
                   <button type="button" role="menuitem" onClick={() => {
                     setEditingElementType('chapterProgress')
                     addChapterProgress()
-                    setShowAddElementMenu(false)
+                    closeMenu()
                   }}>
                     <Activity size={14} /> 章节进度条
                   </button>
@@ -1294,7 +1286,7 @@ export function ThemeEditor({
                         title={`将“${component.name}”应用到此布局的正文区域`}
                         onClick={() => {
                           addComponent(component)
-                          setShowAddElementMenu(false)
+                          closeMenu()
                         }}
                       >
                         <Layers size={14} />
@@ -1312,7 +1304,7 @@ export function ThemeEditor({
                           title={`将“${component.name}”作为独立外部装饰添加`}
                           onClick={() => {
                             addComponentDecoration(component)
-                            setShowAddElementMenu(false)
+                            closeMenu()
                           }}
                         >
                           <Square size={14} /> 作为外部装饰
@@ -1322,9 +1314,9 @@ export function ThemeEditor({
                   )) : (
                     <span className="layout-menu-empty">暂无可用组件</span>
                   )}
-                </div>
+                </>
               )}
-            </div>
+            </AddElementMenu>
             <button type="button" className="icon-button" title="撤销 (Cmd/Ctrl+Z)" aria-label="撤销" disabled={!historyStatus.canUndo} onClick={undoThemeChange}>
               <Undo2 size={15} />
             </button>

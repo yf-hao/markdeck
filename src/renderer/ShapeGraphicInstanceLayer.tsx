@@ -253,7 +253,7 @@ export function ShapeGraphicInstanceLayer({
                     top: `${shape.y}%`,
                     width: `${shape.width}%`,
                     height: `${shape.height}%`,
-                    color: textColor,
+                    color: component.textColor ?? textColor,
                     fontFamily,
                   }}
                 >

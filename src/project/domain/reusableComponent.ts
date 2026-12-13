@@ -151,6 +151,7 @@ export const shapeElementSchema = z.discriminatedUnion('type', [
 const shapeComponentSchema = z.object({
   ...componentBaseSchema,
   type: z.literal('shape'),
+  textColor: hexColorSchema.optional(),
   layout: shapeLayoutSchema.prefault({}),
   shapes: z.array(shapeElementSchema).min(1).max(24).prefault([{
     id: 'shape-1',

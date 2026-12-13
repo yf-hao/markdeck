@@ -11,13 +11,20 @@ interface ThemeColorPickerProps {
   label: string
   color: string
   opacity: number
+  disableAlpha?: boolean
   onChange: (color: string, opacity: number) => void
 }
 
-export function ThemeColorPicker({ label, color, opacity, onChange }: ThemeColorPickerProps) {
+export function ThemeColorPicker({
+  label,
+  color,
+  opacity,
+  disableAlpha = false,
+  onChange,
+}: ThemeColorPickerProps) {
   const [isOpen, setIsOpen] = useState(false)
   const pickerRef = useRef<HTMLDivElement>(null)
-  const hsva = { ...hexToHsva(color), a: opacity / 100 }
+  const hsva = { ...hexToHsva(color), a: disableAlpha ? 1 : opacity / 100 }
   const rgbaColor = hsvaToRgbaString(hsva)
 
   useEffect(() => {
@@ -52,7 +59,7 @@ export function ThemeColorPicker({ label, color, opacity, onChange }: ThemeColor
           <span style={{ backgroundColor: rgbaColor }} />
         </span>
         <code>{color.toUpperCase()}</code>
-        <span className="inspector-color-opacity">{opacity}%</span>
+        {!disableAlpha && <span className="inspector-color-opacity">{opacity}%</span>}
         <ChevronDown size={14} />
       </button>
       {isOpen && (
@@ -61,7 +68,11 @@ export function ThemeColorPicker({ label, color, opacity, onChange }: ThemeColor
             <LazySketch
               width={190}
               color={hsva}
-              onChange={(result) => onChange(result.hex, Math.round(result.hsva.a * 100))}
+              disableAlpha={disableAlpha}
+              onChange={(result) => onChange(
+                result.hex,
+                disableAlpha ? 100 : Math.round(result.hsva.a * 100),
+              )}
             />
           </Suspense>
         </div>

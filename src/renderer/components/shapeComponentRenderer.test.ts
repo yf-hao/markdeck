@@ -7,9 +7,18 @@ import {
 } from './shapeComponentRenderer'
 
 describe('shape component renderer', () => {
+  it('inherits the surrounding text color when no component color is configured', () => {
+    const component = createDefaultReusableComponent('shape', 'inherited-color', '继承文字颜色')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+
+    expect(renderShapeComponent(component, '.inherited-color')).not.toContain('color:')
+    expect(renderShapeComponentInline(component, '.inherited-color')).not.toContain('color:')
+  })
+
   it('renders grouped rectangles and lines as a scoped SVG background without content offsets', () => {
     const component = createDefaultReusableComponent('shape', 'shape-group', '形状组合')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    component.textColor = '#ff5500'
     component.layout = { ...component.layout, offsetX: 4, offsetY: 2, paddingEm: 1 }
     const rectangle = component.shapes[0]
     if (!rectangle || rectangle.type !== 'rectangle') throw new Error('Expected a rectangle.')
@@ -30,6 +39,7 @@ describe('shape component renderer', () => {
     const image = styles.match(/background-image:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1]
 
     expect(styles).toContain('.shape-instance{position:relative')
+    expect(styles).toContain('color:#ff5500;')
     expect(styles).not.toContain('left:4%;')
     expect(styles).not.toContain('top:2%;')
     expect(image).toBeDefined()
@@ -61,10 +71,12 @@ describe('shape component renderer', () => {
   it('renders shape combinations as inline text backgrounds', () => {
     const component = createDefaultReusableComponent('shape', 'inline-shape', '行内形状')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    component.textColor = '#123456'
 
     const styles = renderShapeComponentInline(component, '.inline-shape')
 
     expect(styles).toContain('.inline-shape{position:relative;isolation:isolate;display:inline-block')
+    expect(styles).toContain('color:#123456;')
     expect(styles).toContain('background-image:url("data:image/svg+xml,')
     expect(styles).toContain('background-position:left top;background-size:200% 200%')
   })

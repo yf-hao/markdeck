@@ -18,6 +18,7 @@ const componentTypeOptions: readonly ThemedSelectOption<ReusableComponentType>[]
 
 interface ComponentInspectorProps {
   component: ReusableComponent | null
+  defaultTextColor: string
   selectedShapeId: string | null
   previewOffset: ShapePreviewOffset
   onSelectShape: (id: string | null) => void
@@ -29,6 +30,7 @@ interface ComponentInspectorProps {
 
 export function ComponentInspector({
   component,
+  defaultTextColor,
   selectedShapeId,
   previewOffset,
   onSelectShape,
@@ -83,6 +85,7 @@ export function ComponentInspector({
             ) : (
               <ShapeComponentEditor
                 component={component}
+                defaultTextColor={defaultTextColor}
                 selectedShapeId={selectedShapeId}
                 previewOffset={previewOffset}
                 onSelectShape={onSelectShape}

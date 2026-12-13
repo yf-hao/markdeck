@@ -3,6 +3,7 @@ import {
   shapeComponentCoordinateMin,
   type ShapeLine,
   type ShapeRectangle,
+  type ShapeElement,
 } from '../domain/reusableComponent'
 
 export type RectangleResizeHandle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw'
@@ -37,6 +38,43 @@ export function moveShapePreviewOffset(
   return {
     x: clamp(offset.x + deltaX, -100, 100),
     y: clamp(offset.y + deltaY, -100, 100),
+  }
+}
+
+export function moveShape(
+  shape: ShapeElement,
+  deltaX: number,
+  deltaY: number,
+): ShapeElement {
+  if (shape.type === 'rectangle') {
+    return {
+      ...shape,
+      x: clamp(shape.x + deltaX, shapeComponentCoordinateMin, shapeComponentCoordinateMax),
+      y: clamp(shape.y + deltaY, shapeComponentCoordinateMin, shapeComponentCoordinateMax),
+    }
+  }
+
+  const minX = Math.min(shape.x1, shape.x2)
+  const maxX = Math.max(shape.x1, shape.x2)
+  const minY = Math.min(shape.y1, shape.y2)
+  const maxY = Math.max(shape.y1, shape.y2)
+  const boundedDeltaX = clamp(
+    deltaX,
+    shapeComponentCoordinateMin - minX,
+    shapeComponentCoordinateMax - maxX,
+  )
+  const boundedDeltaY = clamp(
+    deltaY,
+    shapeComponentCoordinateMin - minY,
+    shapeComponentCoordinateMax - maxY,
+  )
+
+  return {
+    ...shape,
+    x1: shape.x1 + boundedDeltaX,
+    y1: shape.y1 + boundedDeltaY,
+    x2: shape.x2 + boundedDeltaX,
+    y2: shape.y2 + boundedDeltaY,
   }
 }
 

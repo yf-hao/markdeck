@@ -10,6 +10,7 @@ describe('shape graphic instance layer', () => {
     if (shape.type !== 'shape') throw new Error('Expected shape component')
     const shapeWithLegacyStroke = {
       ...shape,
+      textColor: '#ff5500',
       shapes: shape.shapes.map((item) => (
         item.type === 'rectangle'
           ? { ...item, strokeColor: '#ff5500', strokeWidth: 10 }
@@ -38,6 +39,7 @@ describe('shape graphic instance layer', () => {
     expect(markup).toContain('left:10%;top:20%;width:40%;height:30%')
     expect(markup).toContain('left:0%;top:0%;width:50%;height:50%')
     expect(markup).toContain('独立文字')
+    expect(markup).toContain('color:#ff5500')
     const renderedRectangle = markup.match(/<rect[^>]*>/)?.[0]
     expect(renderedRectangle).toBeDefined()
     expect(renderedRectangle).not.toContain('stroke=')

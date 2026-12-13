@@ -1,4 +1,4 @@
-import { Minus, Plus, Square, Trash2 } from 'lucide-react'
+import { Minus, Square, Trash2 } from 'lucide-react'
 import {
   shapeComponentCoordinateMax,
   shapeComponentCoordinateMin,
@@ -6,11 +6,13 @@ import {
   type ShapeComponent,
   type ShapeElement,
 } from '../domain/reusableComponent'
+import { AddElementMenu } from './AddElementMenu'
 import { ThemeColorPicker } from './ThemeColorPicker'
 import type { ShapePreviewOffset } from './shapeComponentGeometry'
 
 interface ShapeComponentEditorProps {
   component: ShapeComponent
+  defaultTextColor: string
   selectedShapeId: string | null
   previewOffset: ShapePreviewOffset
   onSelectShape: (id: string | null) => void
@@ -57,6 +59,7 @@ function addShapeId(index: number): string {
 
 export function ShapeComponentEditor({
   component,
+  defaultTextColor,
   selectedShapeId,
   previewOffset,
   onSelectShape,
@@ -104,22 +107,34 @@ export function ShapeComponentEditor({
   return (
     <div className="shape-component-editor">
       <section className="shape-component-shapes" aria-label="形状图层">
-        <div className="shape-component-shape-actions">
-          <button
-            type="button"
-            disabled={component.shapes.length >= 24}
-            onClick={() => addShape('rectangle')}
-          >
-            <Plus size={14} /><Square size={14} />矩形
-          </button>
-          <button
-            type="button"
-            disabled={component.shapes.length >= 24}
-            onClick={() => addShape('line')}
-          >
-            <Plus size={14} /><Minus size={14} />线段
-          </button>
-        </div>
+        <AddElementMenu ariaLabel="添加形状" icon={<Square size={14} />}>
+          {(closeMenu) => (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={component.shapes.length >= 24}
+                onClick={() => {
+                  addShape('rectangle')
+                  closeMenu()
+                }}
+              >
+                <Square size={14} />矩形
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={component.shapes.length >= 24}
+                onClick={() => {
+                  addShape('line')
+                  closeMenu()
+                }}
+              >
+                <Minus size={14} />线段
+              </button>
+            </>
+          )}
+        </AddElementMenu>
         <ol>
           {component.shapes.map((shape, index) => (
             <li key={shape.id}>
@@ -253,7 +268,18 @@ export function ShapeComponentEditor({
           max={100}
           onChange={(y) => onPreviewOffsetChange({ ...previewOffset, y })}
         />
-        <small className="shape-component-layout-hint">只调整画布预览位置，不会保存到组件或影响正文。</small>
+        <small className="shape-component-layout-hint">拖动形状或右上角把手调整整体预览；按住 Option/Alt 拖动形状移动当前形状。预览偏移不会保存到组件或影响正文。</small>
+      </section>
+
+      <section className="shape-component-layout" aria-label="组件文字样式">
+        <strong>组件文字</strong>
+        <ThemeColorPicker
+          label="组件文字颜色"
+          color={component.textColor ?? defaultTextColor}
+          opacity={100}
+          disableAlpha
+          onChange={(textColor) => onChange({ ...component, textColor })}
+        />
       </section>
 
       <section className="shape-component-layout" aria-label="应用到内容时的布局">

@@ -1,4 +1,5 @@
 import { useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { Move } from 'lucide-react'
 import {
   shapeComponentCoordinateMin,
   shapeComponentRenderMax,
@@ -13,6 +14,7 @@ import {
 } from '../../renderer/SelectionOperationBox'
 import {
   getShapePreviewDragDelta,
+  moveShape,
   moveLineEndpoint,
   resizeRectangle,
   type LineEndpoint,
@@ -21,12 +23,13 @@ import {
 
 type DragMode =
   | { type: 'move' }
+  | { type: 'preview-move' }
   | { type: 'resize'; handle: RectangleResizeHandle }
   | { type: 'line-endpoint'; endpoint: LineEndpoint }
 
 interface PointerDrag {
   pointerId: number
-  shape: ShapeElement
+  shape: ShapeElement | null
   mode: DragMode
   lastClientX: number
   lastClientY: number
@@ -92,11 +95,17 @@ export function ShapeComponentInteractionLayer({
       activeDrag.bounds.height,
     )
 
-    if (activeDrag.mode.type === 'move') {
+    if (
+      activeDrag.mode.type === 'preview-move'
+      || (activeDrag.mode.type === 'move' && !event.altKey)
+    ) {
       onMovePreview(deltaX, deltaY)
     } else {
+      if (!activeDrag.shape) return
       let updatedShape: ShapeElement
-      if (activeDrag.shape.type === 'rectangle' && activeDrag.mode.type === 'resize') {
+      if (activeDrag.mode.type === 'move') {
+        updatedShape = moveShape(activeDrag.shape, deltaX, deltaY)
+      } else if (activeDrag.shape.type === 'rectangle' && activeDrag.mode.type === 'resize') {
         updatedShape = resizeRectangle(activeDrag.shape, activeDrag.mode.handle, deltaX, deltaY)
       } else if (activeDrag.shape.type === 'line' && activeDrag.mode.type === 'line-endpoint') {
         updatedShape = moveLineEndpoint(activeDrag.shape, activeDrag.mode.endpoint, deltaX, deltaY)
@@ -110,12 +119,34 @@ export function ShapeComponentInteractionLayer({
     activeDrag.lastClientY = event.clientY
   }
 
+  const startPreviewDrag = (
+    event: ReactPointerEvent<Element>,
+    clearSelection = false,
+  ) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (clearSelection) onSelectShape(null)
+    const layer = layerRef.current
+    const canvas = layer?.closest<HTMLElement>('.shape-component-preview-offset')
+    const bounds = canvas?.getBoundingClientRect() ?? layer?.getBoundingClientRect()
+    if (!layer || !bounds || bounds.width === 0 || bounds.height === 0) return
+    drag.current = {
+      pointerId: event.pointerId,
+      shape: null,
+      mode: { type: 'preview-move' },
+      lastClientX: event.clientX,
+      lastClientY: event.clientY,
+      bounds,
+    }
+    layer.setPointerCapture(event.pointerId)
+  }
+
   const handleBlankPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (
       event.target instanceof Element
       && event.target.closest('.shape-component-canvas-hit-target, .shape-component-operation-box')
     ) return
-    onSelectShape(null)
+    startPreviewDrag(event, true)
   }
 
   const finishDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -147,6 +178,7 @@ export function ShapeComponentInteractionLayer({
     width: '100%',
     height: '100%',
     pointerEvents: 'auto',
+    touchAction: 'none',
   }
   const extent = shapeComponentRenderMax - shapeComponentCoordinateMin
   const interactionSvgStyle: CSSProperties = {
@@ -246,6 +278,15 @@ export function ShapeComponentInteractionLayer({
           onHandlePointerDown={handleLineOperation}
         />
       )}
+      <button
+        type="button"
+        className="shape-component-preview-offset-handle"
+        aria-label="拖动调整预览偏移"
+        title="拖动调整预览偏移"
+        onPointerDown={(event) => startPreviewDrag(event)}
+      >
+        <Move size={14} aria-hidden="true" />
+      </button>
     </div>
   )
 }

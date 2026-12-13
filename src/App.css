@@ -1707,8 +1707,13 @@ button {
   cursor: pointer;
 }
 
-.layout-more-menu button:hover {
+.layout-more-menu button:not(:disabled):hover {
   background: var(--surface-soft);
+}
+
+.layout-more-menu button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .layout-add-element-menu button span {
@@ -2926,6 +2931,29 @@ button {
   cursor: move;
 }
 
+.shape-component-preview-offset-handle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 20;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text-muted);
+  background: var(--surface);
+  cursor: move;
+  pointer-events: auto;
+}
+
+.shape-component-preview-offset-handle:hover {
+  color: var(--accent);
+  background: var(--surface-soft);
+}
+
 .shape-component-shapes,
 .shape-component-properties,
 .shape-component-layout {
@@ -2943,14 +2971,12 @@ button {
   list-style: none;
 }
 
-.shape-component-shapes li,
-.shape-component-shape-actions {
+.shape-component-shapes li {
   display: flex;
   gap: 6px;
 }
 
-.shape-component-shapes li > button,
-.shape-component-shape-actions button {
+.shape-component-shapes li > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2977,8 +3003,7 @@ button {
   background: var(--accent-soft);
 }
 
-.shape-component-shapes li > button:disabled,
-.shape-component-shape-actions button:disabled {
+.shape-component-shapes li > button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

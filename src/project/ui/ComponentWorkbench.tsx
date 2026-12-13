@@ -145,6 +145,7 @@ export function ComponentWorkbench({
       />
       <ComponentInspector
         component={draft}
+        defaultTextColor={theme.colors.foreground}
         selectedShapeId={activeShapeId}
         previewOffset={previewOffset}
         onPreviewOffsetChange={updatePreviewOffset}

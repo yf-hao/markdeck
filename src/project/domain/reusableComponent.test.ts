@@ -76,6 +76,21 @@ describe('reusable component schema', () => {
     }).success).toBe(false)
   })
 
+  it('accepts explicit shape text colors while leaving older components theme-inherited', () => {
+    const component = createDefaultReusableComponent('shape', 'colored-shape', '文字颜色')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+
+    expect(component.textColor).toBeUndefined()
+    expect(reusableComponentSchema.safeParse({
+      ...component,
+      textColor: '#123456',
+    }).success).toBe(true)
+    expect(reusableComponentSchema.safeParse({
+      ...component,
+      textColor: 'red',
+    }).success).toBe(false)
+  })
+
   it('creates rectangles at the origin and lines across the canvas center', () => {
     expect(createDefaultShapeElement('rectangle', 'new-rectangle')).toMatchObject({
       x: 0,

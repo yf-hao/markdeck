@@ -14,6 +14,7 @@ describe('ShapeComponentEditor', () => {
     const markup = renderToStaticMarkup(
       <ShapeComponentEditor
         component={component}
+        defaultTextColor="#1a2437"
         selectedShapeId={shape.id}
         previewOffset={{ x: 12, y: -8 }}
         onSelectShape={() => {}}
@@ -31,6 +32,9 @@ describe('ShapeComponentEditor', () => {
     expect(markup).toContain('value="12"')
     expect(markup).toContain('value="-8"')
     expect(markup).toContain('不会保存到组件或影响正文')
+    expect(markup).toContain('组件文字颜色')
+    expect(markup).toContain('aria-label="添加形状"')
+    expect(markup).not.toContain('shape-component-shape-actions')
   })
 
   it('shows no shape properties after selection is cleared', () => {
@@ -39,6 +43,7 @@ describe('ShapeComponentEditor', () => {
     const markup = renderToStaticMarkup(
       <ShapeComponentEditor
         component={component}
+        defaultTextColor="#1a2437"
         selectedShapeId={null}
         previewOffset={{ x: 0, y: 0 }}
         onSelectShape={() => {}}

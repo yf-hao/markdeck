@@ -134,7 +134,11 @@ export function ComponentEditorCanvas({
     <section className="component-editor-canvas" aria-label="组件预览画布">
       <div className="component-canvas-heading">
         <span>{component.type === 'shape' ? '形状组合预览' : '样式预览'}</span>
-        <small>{component.type === 'shape' ? '拖动形状调整预览位置；此偏移不会应用到正文' : '示例内容仅用于预览'}</small>
+        <small>
+          {component.type === 'shape'
+            ? '拖动形状或右上角把手调整整体预览；按住 Option/Alt 拖动形状移动当前形状'
+            : '示例内容仅用于预览'}
+        </small>
       </div>
       <div
         className="component-preview-sheet"

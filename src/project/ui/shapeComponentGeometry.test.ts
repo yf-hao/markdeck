@@ -7,6 +7,7 @@ import {
 } from '../domain/reusableComponent'
 import {
   getShapePreviewDragDelta,
+  moveShape,
   moveLineEndpoint,
   moveShapePreviewOffset,
   resizeRectangle,
@@ -84,6 +85,31 @@ describe('shape component geometry', () => {
       y1: shapeComponentCoordinateMax,
       x2: 90,
       y2: 80,
+    })
+  })
+
+  it('moves rectangles and whole lines across the component canvas', () => {
+    expect(moveShape(rectangle, 25, -10)).toMatchObject({
+      x: 35,
+      y: 10,
+      width: 30,
+      height: 25,
+    })
+    expect(moveShape(rectangle, -50, 200)).toMatchObject({
+      x: shapeComponentCoordinateMin,
+      y: shapeComponentCoordinateMax,
+    })
+    expect(moveShape(line, 20, -30)).toMatchObject({
+      x1: 20,
+      y1: 0,
+      x2: 100,
+      y2: 60,
+    })
+    expect(moveShape(line, 100, 100)).toMatchObject({
+      x1: 20,
+      y1: 40,
+      x2: 90,
+      y2: 100,
     })
   })
 })
