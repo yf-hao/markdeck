@@ -147,35 +147,6 @@ export function ShapeComponentEditor({
             {selectedShape.type === 'rectangle' ? (
               <>
                 <PercentField
-                  label="左侧"
-                  value={selectedShape.x}
-                  min={shapeComponentCoordinateMin}
-                  max={shapeComponentCoordinateMax}
-                  onChange={(x) => updateShape({
-                    ...selectedShape,
-                    x: Math.max(
-                      shapeComponentCoordinateMin,
-                      Math.min(shapeComponentCoordinateMax, x),
-                    ),
-                  })}
-                />
-                <PercentField
-                  label="顶部"
-                  value={selectedShape.y}
-                  min={shapeComponentCoordinateMin}
-                  max={shapeComponentCoordinateMax}
-                  onChange={(y) => updateShape({
-                    ...selectedShape,
-                    y: Math.max(
-                      shapeComponentCoordinateMin,
-                      Math.min(shapeComponentCoordinateMax, y),
-                    ),
-                  })}
-                />
-                <small className="shape-component-coordinate-hint">
-                  位置以正文区左上角为原点；100% 时矩形左上角到达右下边界，超出正文区的部分仍显示，超出页面的部分会被裁切。
-                </small>
-                <PercentField
                   label="宽度"
                   value={selectedShape.width}
                   min={1}
@@ -269,8 +240,9 @@ export function ShapeComponentEditor({
 
       <section className="shape-component-layout" aria-label="应用到内容时的布局">
         <strong>内容布局</strong>
-        <PercentField label="水平偏移" value={component.layout.offsetX} min={-100} max={100} onChange={(offsetX) => updateLayout('offsetX', offsetX)} />
-        <PercentField label="垂直偏移" value={component.layout.offsetY} min={-100} max={100} onChange={(offsetY) => updateLayout('offsetY', offsetY)} />
+        <PercentField label="正文水平偏移" value={component.layout.offsetX} min={-100} max={100} onChange={(offsetX) => updateLayout('offsetX', offsetX)} />
+        <PercentField label="正文垂直偏移" value={component.layout.offsetY} min={-100} max={100} onChange={(offsetY) => updateLayout('offsetY', offsetY)} />
+        <small className="shape-component-layout-hint">只影响应用到正文时的位置；拖动画布只调整预览位置。</small>
         <PercentField label="整体宽度" value={component.layout.widthPercent} min={10} max={200} onChange={(widthPercent) => updateLayout('widthPercent', widthPercent)} />
         <PercentField label="最小高度" value={component.layout.minHeightPercent} onChange={(minHeightPercent) => updateLayout('minHeightPercent', minHeightPercent)} />
         <label className="component-style-row shape-percent-field">

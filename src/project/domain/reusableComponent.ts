@@ -155,8 +155,8 @@ const shapeComponentSchema = z.object({
   shapes: z.array(shapeElementSchema).min(1).max(24).prefault([{
     id: 'shape-1',
     type: 'rectangle',
-    x: 25,
-    y: 25,
+    x: 0,
+    y: 0,
     width: 50,
     height: 50,
   }]).superRefine((shapes, context) => {
@@ -196,7 +196,7 @@ export function createDefaultShapeElement(
   id: string,
 ): ShapeElement {
   return shapeElementSchema.parse(type === 'rectangle'
-    ? { id, type, x: 25, y: 25, width: 50, height: 50 }
+    ? { id, type, x: 0, y: 0, width: 50, height: 50 }
     : { id, type, x1: 25, y1: 50, x2: 75, y2: 50 })
 }
 

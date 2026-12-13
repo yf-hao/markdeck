@@ -12,12 +12,11 @@ import {
   type OperationBoxHandleDirection,
 } from '../../renderer/SelectionOperationBox'
 import {
-  moveLine,
   moveLineEndpoint,
-  moveRectangle,
   resizeRectangle,
   type LineEndpoint,
   type RectangleResizeHandle,
+  type ShapePreviewOffset,
 } from './shapeComponentGeometry'
 
 type DragMode =
@@ -36,17 +35,21 @@ interface PointerDrag {
 
 interface ShapeComponentInteractionLayerProps {
   component: ShapeComponent
+  previewOffset: ShapePreviewOffset
   selectedShapeId: string
   previewText: string
   onSelectShape: (id: string) => void
+  onMovePreview: (deltaX: number, deltaY: number) => void
   onUpdateShape: (shape: ShapeElement) => void
 }
 
 export function ShapeComponentInteractionLayer({
   component,
+  previewOffset,
   selectedShapeId,
   previewText,
   onSelectShape,
+  onMovePreview,
   onUpdateShape,
 }: ShapeComponentInteractionLayerProps) {
   const layerRef = useRef<HTMLDivElement>(null)
@@ -86,20 +89,22 @@ export function ShapeComponentInteractionLayer({
     const deltaX = ((event.clientX - activeDrag.lastClientX) / activeDrag.bounds.width) * 100
     const deltaY = ((event.clientY - activeDrag.lastClientY) / activeDrag.bounds.height) * 100
 
-    let updatedShape: ShapeElement
-    if (activeDrag.shape.type === 'rectangle') {
-      updatedShape = activeDrag.mode.type === 'resize'
-        ? resizeRectangle(activeDrag.shape, activeDrag.mode.handle, deltaX, deltaY)
-        : moveRectangle(activeDrag.shape, deltaX, deltaY)
-    } else if (activeDrag.mode.type === 'line-endpoint') {
-      updatedShape = moveLineEndpoint(activeDrag.shape, activeDrag.mode.endpoint, deltaX, deltaY)
+    if (activeDrag.mode.type === 'move') {
+      onMovePreview(deltaX, deltaY)
     } else {
-      updatedShape = moveLine(activeDrag.shape, deltaX, deltaY)
+      let updatedShape: ShapeElement
+      if (activeDrag.shape.type === 'rectangle' && activeDrag.mode.type === 'resize') {
+        updatedShape = resizeRectangle(activeDrag.shape, activeDrag.mode.handle, deltaX, deltaY)
+      } else if (activeDrag.shape.type === 'line' && activeDrag.mode.type === 'line-endpoint') {
+        updatedShape = moveLineEndpoint(activeDrag.shape, activeDrag.mode.endpoint, deltaX, deltaY)
+      } else {
+        return
+      }
+      activeDrag.shape = updatedShape
+      onUpdateShape(updatedShape)
     }
-    activeDrag.shape = updatedShape
     activeDrag.lastClientX = event.clientX
     activeDrag.lastClientY = event.clientY
-    onUpdateShape(updatedShape)
   }
 
   const finishDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -131,6 +136,7 @@ export function ShapeComponentInteractionLayer({
     width: '100%',
     height: '100%',
     pointerEvents: 'auto',
+    transform: `translate(${previewOffset.x}%, ${previewOffset.y}%)`,
   }
   const extent = shapeComponentRenderMax - shapeComponentCoordinateMin
   const interactionSvgStyle: CSSProperties = {

@@ -8,8 +8,24 @@ import {
 export type RectangleResizeHandle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw'
 export type LineEndpoint = 'start' | 'end'
 
+export interface ShapePreviewOffset {
+  x: number
+  y: number
+}
+
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value))
+}
+
+export function moveShapePreviewOffset(
+  offset: ShapePreviewOffset,
+  deltaX: number,
+  deltaY: number,
+): ShapePreviewOffset {
+  return {
+    x: clamp(offset.x + deltaX, -100, 100),
+    y: clamp(offset.y + deltaY, -100, 100),
+  }
 }
 
 function constrainRectangle(rectangle: ShapeRectangle): ShapeRectangle {
@@ -22,27 +38,6 @@ function constrainRectangle(rectangle: ShapeRectangle): ShapeRectangle {
     y: clamp(rectangle.y, shapeComponentCoordinateMin, shapeComponentCoordinateMax),
     width,
     height,
-  }
-}
-
-export function moveRectangle(
-  rectangle: ShapeRectangle,
-  deltaX: number,
-  deltaY: number,
-): ShapeRectangle {
-  const boundedRectangle = constrainRectangle(rectangle)
-  return {
-    ...boundedRectangle,
-    x: clamp(
-      boundedRectangle.x + deltaX,
-      shapeComponentCoordinateMin,
-      shapeComponentCoordinateMax,
-    ),
-    y: clamp(
-      boundedRectangle.y + deltaY,
-      shapeComponentCoordinateMin,
-      shapeComponentCoordinateMax,
-    ),
   }
 }
 
@@ -82,35 +77,6 @@ export function resizeRectangle(
   }
 
   return { ...boundedRectangle, x, y, width, height }
-}
-
-export function moveLine(
-  line: ShapeLine,
-  deltaX: number,
-  deltaY: number,
-): ShapeLine {
-  const minX = Math.min(line.x1, line.x2)
-  const maxX = Math.max(line.x1, line.x2)
-  const minY = Math.min(line.y1, line.y2)
-  const maxY = Math.max(line.y1, line.y2)
-  const boundedDeltaX = clamp(
-    deltaX,
-    shapeComponentCoordinateMin - minX,
-    shapeComponentCoordinateMax - maxX,
-  )
-  const boundedDeltaY = clamp(
-    deltaY,
-    shapeComponentCoordinateMin - minY,
-    shapeComponentCoordinateMax - maxY,
-  )
-
-  return {
-    ...line,
-    x1: line.x1 + boundedDeltaX,
-    x2: line.x2 + boundedDeltaX,
-    y1: line.y1 + boundedDeltaY,
-    y2: line.y2 + boundedDeltaY,
-  }
 }
 
 export function moveLineEndpoint(

@@ -36,8 +36,8 @@ describe('reusable component schema', () => {
       shapes: [{
         id: 'shape-1',
         type: 'rectangle',
-        x: 25,
-        y: 25,
+        x: 0,
+        y: 0,
         width: 50,
         height: 50,
         fillOpacity: 16,
@@ -76,10 +76,10 @@ describe('reusable component schema', () => {
     }).success).toBe(false)
   })
 
-  it('creates new rectangles and lines around the center of the component canvas', () => {
+  it('creates rectangles at the origin and lines across the canvas center', () => {
     expect(createDefaultShapeElement('rectangle', 'new-rectangle')).toMatchObject({
-      x: 25,
-      y: 25,
+      x: 0,
+      y: 0,
       width: 50,
       height: 50,
     })

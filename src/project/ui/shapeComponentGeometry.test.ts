@@ -6,9 +6,8 @@ import {
   type ShapeRectangle,
 } from '../domain/reusableComponent'
 import {
-  moveLine,
   moveLineEndpoint,
-  moveRectangle,
+  moveShapePreviewOffset,
   resizeRectangle,
 } from './shapeComponentGeometry'
 
@@ -41,18 +40,13 @@ const line: ShapeLine = {
 }
 
 describe('shape component geometry', () => {
-  it('moves rectangles up to the body-region edge independently of their size', () => {
-    expect(moveRectangle(rectangle, 90, 90)).toMatchObject({
+  it('moves preview offsets incrementally and clamps them to the canvas range', () => {
+    const offset = moveShapePreviewOffset({ x: 10, y: -20 }, 5, 8)
+
+    expect(offset).toEqual({ x: 15, y: -12 })
+    expect(moveShapePreviewOffset({ x: 99, y: -99 }, 10, -10)).toEqual({
       x: 100,
-      y: 100,
-      width: 30,
-      height: 25,
-    })
-    expect(moveRectangle(rectangle, 120, 0).x).toBe(shapeComponentCoordinateMax)
-    expect(moveRectangle(rectangle, -120, 0).x).toBe(shapeComponentCoordinateMin)
-    expect(moveRectangle({ ...rectangle, x: 80 }, 0, 0)).toMatchObject({
-      x: 80,
-      width: 30,
+      y: -100,
     })
   })
 
@@ -76,13 +70,7 @@ describe('shape component geometry', () => {
     })
   })
 
-  it('moves lines and individual endpoints within the component bounds', () => {
-    expect(moveLine(line, 50, 50)).toMatchObject({
-      x1: 20,
-      y1: 40,
-      x2: 100,
-      y2: 100,
-    })
+  it('moves individual line endpoints within the component bounds', () => {
     expect(moveLineEndpoint(line, 'start', -150, 500)).toMatchObject({
       x1: shapeComponentCoordinateMin,
       y1: shapeComponentCoordinateMax,

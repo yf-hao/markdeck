@@ -70,11 +70,12 @@ describe('ComponentEditorCanvas', () => {
     expect(markup).toContain('data:image/svg+xml')
     expect(markup).toContain('aria-label="形状预览编辑画布"')
     expect(markup).toContain('class="shape-component-canvas-preview-text"')
-    expect(markup).toContain('style="left:25%;top:25%;width:50%;height:50%"')
+    expect(markup).toContain('style="left:0%;top:0%;width:50%;height:50%"')
     expect(markup).toContain('在内容中应用此形状组合')
-    expect(markup).toContain('拖动形状移动；示例文字随矩形移动；可移至画布底部')
+    expect(markup).toContain('拖动形状调整预览位置；此偏移不会应用到正文')
     expect(markup.match(/layout-resize-handle/g)).toHaveLength(8)
     expect(markup).toContain('aria-label="调整矩形大小：左上"')
+    expect(markup).toContain('transform:translate(0%, 0%)')
   })
 
   it('positions preview text with the rectangle at the body-region edge', () => {
@@ -94,7 +95,7 @@ describe('ComponentEditorCanvas', () => {
       />,
     )
 
-    expect(markup).toContain('style="left:25%;top:100%;width:50%;height:50%"')
+    expect(markup).toContain('style="left:0%;top:100%;width:50%;height:50%"')
   })
 
   it('uses the body region as the origin for 100-percent rectangle positions', () => {

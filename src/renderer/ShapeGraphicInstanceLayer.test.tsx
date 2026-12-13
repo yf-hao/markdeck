@@ -28,7 +28,7 @@ describe('shape graphic instance layer', () => {
     )
     expect(markup).toContain('data-slide-id="stable-slide-id"')
     expect(markup).toContain('left:10%;top:20%;width:40%;height:30%')
-    expect(markup).toContain('left:25%;top:25%;width:50%;height:50%')
+    expect(markup).toContain('left:0%;top:0%;width:50%;height:50%')
     expect(markup).toContain('独立文字')
   })
 

@@ -2917,7 +2917,7 @@ button {
   pointer-events: none;
 }
 
-.shape-component-coordinate-hint {
+.shape-component-layout-hint {
   color: var(--text-muted);
   font-size: 0.85em;
 }
