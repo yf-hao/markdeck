@@ -7,10 +7,10 @@ import {
 } from './shapeComponentRenderer'
 
 describe('shape component renderer', () => {
-  it('renders grouped rectangles and lines as a scoped SVG background', () => {
+  it('renders grouped rectangles and lines as a scoped SVG background without content offsets', () => {
     const component = createDefaultReusableComponent('shape', 'shape-group', '形状组合')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
-    component.layout = { ...component.layout, offsetX: 4, paddingEm: 1 }
+    component.layout = { ...component.layout, offsetX: 4, offsetY: 2, paddingEm: 1 }
     component.shapes.push({
       id: 'line-1',
       type: 'line',
@@ -27,7 +27,8 @@ describe('shape component renderer', () => {
     const image = styles.match(/background-image:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1]
 
     expect(styles).toContain('.shape-instance{position:relative')
-    expect(styles).toContain('left:4%;')
+    expect(styles).not.toContain('left:4%;')
+    expect(styles).not.toContain('top:2%;')
     expect(image).toBeDefined()
     const svg = decodeURIComponent((image ?? '').replace('data:image/svg+xml,', ''))
     expect(svg).toContain('<rect')

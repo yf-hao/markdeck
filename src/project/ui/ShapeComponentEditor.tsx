@@ -7,11 +7,14 @@ import {
   type ShapeElement,
 } from '../domain/reusableComponent'
 import { ThemeColorPicker } from './ThemeColorPicker'
+import type { ShapePreviewOffset } from './shapeComponentGeometry'
 
 interface ShapeComponentEditorProps {
   component: ShapeComponent
   selectedShapeId: string
+  previewOffset: ShapePreviewOffset
   onSelectShape: (id: string) => void
+  onPreviewOffsetChange: (offset: ShapePreviewOffset) => void
   onChange: (component: ShapeComponent) => void
 }
 
@@ -55,7 +58,9 @@ function addShapeId(index: number): string {
 export function ShapeComponentEditor({
   component,
   selectedShapeId,
+  previewOffset,
   onSelectShape,
+  onPreviewOffsetChange,
   onChange,
 }: ShapeComponentEditorProps) {
   const selectedShape = component.shapes.find((shape) => shape.id === selectedShapeId)
@@ -238,11 +243,27 @@ export function ShapeComponentEditor({
         )}
       </section>
 
+      <section className="shape-component-layout" aria-label="画布预览位置">
+        <strong>画布预览位置</strong>
+        <PercentField
+          label="水平偏移"
+          value={previewOffset.x}
+          min={-100}
+          max={100}
+          onChange={(x) => onPreviewOffsetChange({ ...previewOffset, x })}
+        />
+        <PercentField
+          label="垂直偏移"
+          value={previewOffset.y}
+          min={-100}
+          max={100}
+          onChange={(y) => onPreviewOffsetChange({ ...previewOffset, y })}
+        />
+        <small className="shape-component-layout-hint">只调整画布预览位置，不会保存到组件或影响正文。</small>
+      </section>
+
       <section className="shape-component-layout" aria-label="应用到内容时的布局">
         <strong>内容布局</strong>
-        <PercentField label="正文水平偏移" value={component.layout.offsetX} min={-100} max={100} onChange={(offsetX) => updateLayout('offsetX', offsetX)} />
-        <PercentField label="正文垂直偏移" value={component.layout.offsetY} min={-100} max={100} onChange={(offsetY) => updateLayout('offsetY', offsetY)} />
-        <small className="shape-component-layout-hint">只影响应用到正文时的位置；拖动画布只调整预览位置。</small>
         <PercentField label="整体宽度" value={component.layout.widthPercent} min={10} max={200} onChange={(widthPercent) => updateLayout('widthPercent', widthPercent)} />
         <PercentField label="最小高度" value={component.layout.minHeightPercent} onChange={(minHeightPercent) => updateLayout('minHeightPercent', minHeightPercent)} />
         <label className="component-style-row shape-percent-field">

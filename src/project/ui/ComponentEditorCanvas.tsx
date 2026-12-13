@@ -1,10 +1,9 @@
-import { useState } from 'react'
 import type { Presentation } from '../../core/model'
 import { SlideView } from '../../renderer/SlideView'
 import { defaultTheme, type PresentationTheme } from '../domain/theme'
 import type { ReusableComponent, ShapeComponent } from '../domain/reusableComponent'
 import { ShapeComponentInteractionLayer } from './ShapeComponentInteractionLayer'
-import { moveShapePreviewOffset } from './shapeComponentGeometry'
+import { moveShapePreviewOffset, type ShapePreviewOffset } from './shapeComponentGeometry'
 
 function getSampleHtml(component: ReusableComponent): string {
   if (component.type === 'list') {
@@ -80,21 +79,19 @@ export function ComponentEditorCanvas({
   component,
   theme,
   selectedShapeId,
+  previewOffset = { x: 0, y: 0 },
   onSelectShape,
+  onPreviewOffsetChange,
   onShapeChange,
 }: {
   component: ReusableComponent | null
   theme: PresentationTheme
   selectedShapeId?: string
+  previewOffset?: ShapePreviewOffset
   onSelectShape?: (id: string) => void
+  onPreviewOffsetChange?: (offset: ShapePreviewOffset) => void
   onShapeChange?: (component: ShapeComponent) => void
 }) {
-  const [previewDragOffset, setPreviewDragOffset] = useState<{
-    componentId: string
-    x: number
-    y: number
-  } | null>(null)
-
   if (!component) {
     return (
       <section className="component-editor-canvas is-empty" aria-label="组件预览画布">
@@ -106,29 +103,9 @@ export function ComponentEditorCanvas({
     )
   }
 
-  const dragOffset = previewDragOffset?.componentId === component.id
-    ? previewDragOffset
-    : { x: 0, y: 0 }
   const shapeComponent = component.type === 'shape' ? component : null
-  const previewOffset = shapeComponent
-    ? moveShapePreviewOffset(
-        { x: shapeComponent.layout.offsetX, y: shapeComponent.layout.offsetY },
-        dragOffset.x,
-        dragOffset.y,
-      )
-    : { x: 0, y: 0 }
-  const previewComponent = shapeComponent
-    ? {
-      ...shapeComponent,
-      layout: {
-        ...shapeComponent.layout,
-        offsetX: previewOffset.x,
-        offsetY: previewOffset.y,
-      },
-    }
-    : component
-  const previewTheme = getPreviewTheme(theme, previewComponent)
-  const presentation = createPreviewPresentation(previewComponent, previewTheme)
+  const previewTheme = getPreviewTheme(theme, component)
+  const presentation = createPreviewPresentation(component, previewTheme)
   const slide = presentation.slides[0]
   if (!slide) throw new Error('组件预览页面无法生成。')
   const shapeEditorOverlay = shapeComponent
@@ -137,27 +114,12 @@ export function ComponentEditorCanvas({
     ? (
       <ShapeComponentInteractionLayer
         component={shapeComponent}
-        previewOffset={previewOffset}
         selectedShapeId={selectedShapeId ?? shapeComponent.shapes[0]?.id ?? ''}
         previewText="在内容中应用此形状组合"
         onSelectShape={onSelectShape}
-        onMovePreview={(deltaX, deltaY) => {
-          setPreviewDragOffset((current) => {
-            const currentOffset = current?.componentId === shapeComponent.id
-              ? current
-              : { x: 0, y: 0 }
-            const movedOffset = moveShapePreviewOffset(
-              { x: shapeComponent.layout.offsetX, y: shapeComponent.layout.offsetY },
-              currentOffset.x + deltaX,
-              currentOffset.y + deltaY,
-            )
-            return {
-              componentId: shapeComponent.id,
-              x: movedOffset.x - shapeComponent.layout.offsetX,
-              y: movedOffset.y - shapeComponent.layout.offsetY,
-            }
-          })
-        }}
+        onMovePreview={(deltaX, deltaY) => onPreviewOffsetChange?.(
+          moveShapePreviewOffset(previewOffset, deltaX, deltaY),
+        )}
         onUpdateShape={(shape) => onShapeChange({
           ...shapeComponent,
           shapes: shapeComponent.shapes.map((item) => item.id === shape.id ? shape : item),
@@ -177,9 +139,10 @@ export function ComponentEditorCanvas({
           slide={slide}
           presentation={presentation}
           theme={previewTheme}
-          components={[previewComponent]}
+          components={[component]}
           listFontSizeMode="component"
-          shapeEditorComponentId={previewComponent.type === 'shape' ? previewComponent.id : undefined}
+          shapeEditorComponentId={component.type === 'shape' ? component.id : undefined}
+          shapeEditorPreviewOffset={shapeEditorOverlay ? previewOffset : undefined}
           shapeEditorOverlay={shapeEditorOverlay}
         />
       </div>

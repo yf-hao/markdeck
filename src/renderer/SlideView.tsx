@@ -44,6 +44,7 @@ interface SlideViewProps {
   listFontSizeMode?: 'component' | 'theme'
   shapeEditorComponentId?: string
   shapeEditorOverlay?: ReactNode
+  shapeEditorPreviewOffset?: { x: number; y: number }
   onNavigate?: (slideId: string) => void
   selectedContentBlockId?: string | null
   selectedContentBlockIds?: ReadonlySet<string>
@@ -310,6 +311,7 @@ export function SlideView({
   listFontSizeMode = 'theme',
   shapeEditorComponentId,
   shapeEditorOverlay,
+  shapeEditorPreviewOffset,
   onNavigate,
   selectedContentBlockId,
   selectedContentBlockIds,
@@ -908,7 +910,12 @@ export function SlideView({
           <ChapterProgressBar element={element} progress={slide.chapterProgress} />
         ) : isHtml
           ? hasShapeEditorOverlay ? (
-            <div className="layout-element-content">
+            <div
+              className="layout-element-content"
+              style={shapeEditorPreviewOffset
+                ? { transform: `translate(${shapeEditorPreviewOffset.x}%, ${shapeEditorPreviewOffset.y}%)` }
+                : undefined}
+            >
               <div
                 className="shape-component-preview-html"
                 dangerouslySetInnerHTML={{ __html: content }}

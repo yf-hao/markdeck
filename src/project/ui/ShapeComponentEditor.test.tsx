@@ -15,14 +15,19 @@ describe('ShapeComponentEditor', () => {
       <ShapeComponentEditor
         component={component}
         selectedShapeId={shape.id}
+        previewOffset={{ x: 12, y: -8 }}
         onSelectShape={() => {}}
+        onPreviewOffsetChange={() => {}}
         onChange={() => {}}
       />,
     )
 
     expect(markup).not.toContain('>左侧<')
     expect(markup).not.toContain('>顶部<')
-    expect(markup).toContain('正文水平偏移')
-    expect(markup).toContain('正文垂直偏移')
+    expect(markup).toContain('水平偏移')
+    expect(markup).toContain('垂直偏移')
+    expect(markup).toContain('value="12"')
+    expect(markup).toContain('value="-8"')
+    expect(markup).toContain('不会保存到组件或影响正文')
   })
 })

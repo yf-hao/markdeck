@@ -16,7 +16,6 @@ import {
   resizeRectangle,
   type LineEndpoint,
   type RectangleResizeHandle,
-  type ShapePreviewOffset,
 } from './shapeComponentGeometry'
 
 type DragMode =
@@ -35,7 +34,6 @@ interface PointerDrag {
 
 interface ShapeComponentInteractionLayerProps {
   component: ShapeComponent
-  previewOffset: ShapePreviewOffset
   selectedShapeId: string
   previewText: string
   onSelectShape: (id: string) => void
@@ -45,7 +43,6 @@ interface ShapeComponentInteractionLayerProps {
 
 export function ShapeComponentInteractionLayer({
   component,
-  previewOffset,
   selectedShapeId,
   previewText,
   onSelectShape,
@@ -136,7 +133,6 @@ export function ShapeComponentInteractionLayer({
     width: '100%',
     height: '100%',
     pointerEvents: 'auto',
-    transform: `translate(${previewOffset.x}%, ${previewOffset.y}%)`,
   }
   const extent = shapeComponentRenderMax - shapeComponentCoordinateMin
   const interactionSvgStyle: CSSProperties = {

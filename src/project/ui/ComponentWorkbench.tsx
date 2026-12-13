@@ -4,6 +4,7 @@ import type { PresentationTheme } from '../domain/theme'
 import { ComponentEditorCanvas } from './ComponentEditorCanvas'
 import { ComponentInspector } from './ComponentInspector'
 import { ComponentLibraryPanel } from './ComponentLibraryPanel'
+import { moveShapePreviewOffset, type ShapePreviewOffset } from './shapeComponentGeometry'
 
 interface ComponentWorkbenchProps {
   components: ReusableComponent[]
@@ -34,6 +35,10 @@ export function ComponentWorkbench({
 }: ComponentWorkbenchProps) {
   const [selectedId, setSelectedId] = useState<string | null>(components[0]?.id ?? null)
   const [selectedShapeId, setSelectedShapeId] = useState('')
+  const [previewPosition, setPreviewPosition] = useState<{
+    componentId: string
+    offset: ShapePreviewOffset
+  } | null>(null)
   const [draftState, setDraftState] = useState<{
     id: string | null
     component: ReusableComponent | null
@@ -51,6 +56,16 @@ export function ComponentWorkbench({
       ? selectedShapeId
       : draft.shapes[0]?.id ?? ''
     : ''
+  const previewOffset = draft?.type === 'shape' && previewPosition?.componentId === draft.id
+    ? previewPosition.offset
+    : { x: 0, y: 0 }
+  const updatePreviewOffset = (offset: ShapePreviewOffset) => {
+    if (draft?.type !== 'shape') return
+    setPreviewPosition({
+      componentId: draft.id,
+      offset: moveShapePreviewOffset({ x: 0, y: 0 }, offset.x, offset.y),
+    })
+  }
   const updateDraft = (component: ReusableComponent) => {
     setDraftState({ id: selectedId, component })
     onDraftChange(component)
@@ -116,12 +131,16 @@ export function ComponentWorkbench({
         component={draft}
         theme={theme}
         selectedShapeId={activeShapeId}
+        previewOffset={previewOffset}
+        onPreviewOffsetChange={updatePreviewOffset}
         onSelectShape={setSelectedShapeId}
         onShapeChange={updateDraft}
       />
       <ComponentInspector
         component={draft}
         selectedShapeId={activeShapeId}
+        previewOffset={previewOffset}
+        onPreviewOffsetChange={updatePreviewOffset}
         onSelectShape={setSelectedShapeId}
         onChange={updateDraft}
         onSave={() => void save()}

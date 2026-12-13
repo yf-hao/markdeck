@@ -119,6 +119,25 @@ describe('ComponentEditorCanvas', () => {
     expect(markup).toContain('style="left:100%;top:100%;width:50%;height:50%"')
   })
 
+  it('moves the rendered background and its interaction overlay with the preview offset', () => {
+    const component = createDefaultReusableComponent('shape', 'offset-preview', '偏移预览')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const markup = renderToStaticMarkup(
+      <ComponentEditorCanvas
+        component={component}
+        theme={defaultTheme}
+        previewOffset={{ x: 14, y: -9 }}
+        selectedShapeId={component.shapes[0]?.id ?? ''}
+        onSelectShape={() => {}}
+        onShapeChange={() => {}}
+      />,
+    )
+
+    expect(markup).toMatch(
+      /class="layout-element-content" style="transform:translate\(14%, -9%\)">[\s\S]*class="shape-component-interaction-layer"/,
+    )
+  })
+
   it('keeps overflow shapes visible without scaling the original artboard', () => {
     const component = createDefaultReusableComponent('shape', 'overflow-preview', '溢出预览')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')

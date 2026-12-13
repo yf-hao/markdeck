@@ -25,10 +25,10 @@ export function renderShapeComponent(
 ): string {
   const image = renderShapeImage(component)
   const extent = shapeComponentRenderMax - shapeComponentCoordinateMin
-  const { offsetX, offsetY, widthPercent, minHeightPercent, paddingEm } = component.layout
+  const { widthPercent, minHeightPercent, paddingEm } = component.layout
   const overflowStyle = shapeComponentHasOverflow(component) ? ';overflow:visible' : ''
 
-  return `${selector}{position:relative;isolation:isolate;display:block;box-sizing:border-box;left:${offsetX}%;top:${offsetY}%;width:${widthPercent}%;min-height:${minHeightPercent}%;padding:${paddingEm}em${overflowStyle}}
+  return `${selector}{position:relative;isolation:isolate;display:block;box-sizing:border-box;width:${widthPercent}%;min-height:${minHeightPercent}%;padding:${paddingEm}em${overflowStyle}}
 ${selector}::before{content:"";position:absolute;left:${shapeComponentCoordinateMin}%;top:${shapeComponentCoordinateMin}%;width:${extent}%;height:${extent}%;z-index:0;pointer-events:none;background-image:url("${image}");background-repeat:no-repeat;background-size:100% 100%}
 ${selector}>*{position:relative;z-index:1}
 ${selector}>:first-child{margin-top:0}

@@ -8,6 +8,7 @@ import { ListStyleEditor } from './ListStyleEditor'
 import { ShapeComponentEditor } from './ShapeComponentEditor'
 import { TableStyleEditor } from './TableStyleEditor'
 import { ThemedSelect, type ThemedSelectOption } from './ThemedSelect'
+import type { ShapePreviewOffset } from './shapeComponentGeometry'
 
 const componentTypeOptions: readonly ThemedSelectOption<ReusableComponentType>[] = [
   { value: 'list', label: '列表' },
@@ -18,7 +19,9 @@ const componentTypeOptions: readonly ThemedSelectOption<ReusableComponentType>[]
 interface ComponentInspectorProps {
   component: ReusableComponent | null
   selectedShapeId: string
+  previewOffset: ShapePreviewOffset
   onSelectShape: (id: string) => void
+  onPreviewOffsetChange: (offset: ShapePreviewOffset) => void
   onChange: (component: ReusableComponent) => void
   onSave: () => void
   isSaving: boolean
@@ -27,7 +30,9 @@ interface ComponentInspectorProps {
 export function ComponentInspector({
   component,
   selectedShapeId,
+  previewOffset,
   onSelectShape,
+  onPreviewOffsetChange,
   onChange,
   onSave,
   isSaving,
@@ -79,7 +84,9 @@ export function ComponentInspector({
               <ShapeComponentEditor
                 component={component}
                 selectedShapeId={selectedShapeId}
+                previewOffset={previewOffset}
                 onSelectShape={onSelectShape}
+                onPreviewOffsetChange={onPreviewOffsetChange}
                 onChange={onChange}
               />
             )}
