@@ -75,7 +75,7 @@ describe('ComponentEditorCanvas', () => {
     expect(markup).toContain('拖动形状调整预览位置；此偏移不会应用到正文')
     expect(markup.match(/layout-resize-handle/g)).toHaveLength(8)
     expect(markup).toContain('aria-label="调整矩形大小：左上"')
-    expect(markup).toContain('transform:translate(0%, 0%)')
+    expect(markup).toContain('left:0%;top:0%;width:100%;height:100%')
   })
 
   it('positions preview text with the rectangle at the body-region edge', () => {
@@ -126,7 +126,7 @@ describe('ComponentEditorCanvas', () => {
       <ComponentEditorCanvas
         component={component}
         theme={defaultTheme}
-        previewOffset={{ x: 14, y: -9 }}
+        previewOffset={{ x: 14, y: 100 }}
         selectedShapeId={component.shapes[0]?.id ?? ''}
         onSelectShape={() => {}}
         onShapeChange={() => {}}
@@ -134,7 +134,7 @@ describe('ComponentEditorCanvas', () => {
     )
 
     expect(markup).toMatch(
-      /class="layout-element-content" style="transform:translate\(14%, -9%\)">[\s\S]*class="shape-component-interaction-layer"/,
+      /class="shape-component-preview-offset" style="position:absolute;left:14%;top:100%;width:100%;height:100%"><div class="layout-element-content">[\s\S]*class="shape-component-interaction-layer"/,
     )
   })
 

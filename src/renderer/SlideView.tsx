@@ -911,16 +911,24 @@ export function SlideView({
         ) : isHtml
           ? hasShapeEditorOverlay ? (
             <div
-              className="layout-element-content"
+              className="shape-component-preview-offset"
               style={shapeEditorPreviewOffset
-                ? { transform: `translate(${shapeEditorPreviewOffset.x}%, ${shapeEditorPreviewOffset.y}%)` }
+                ? {
+                  position: 'absolute',
+                  left: `${shapeEditorPreviewOffset.x}%`,
+                  top: `${shapeEditorPreviewOffset.y}%`,
+                  width: '100%',
+                  height: '100%',
+                }
                 : undefined}
             >
-              <div
-                className="shape-component-preview-html"
-                dangerouslySetInnerHTML={{ __html: content }}
-              />
-              {shapeEditorOverlay}
+              <div className="layout-element-content">
+                <div
+                  className="shape-component-preview-html"
+                  dangerouslySetInnerHTML={{ __html: content }}
+                />
+                {shapeEditorOverlay}
+              </div>
             </div>
           ) : (
             <div className="layout-element-content" dangerouslySetInnerHTML={{ __html: content }} />
