@@ -11,6 +11,9 @@ describe('shape component renderer', () => {
     const component = createDefaultReusableComponent('shape', 'shape-group', '形状组合')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
     component.layout = { ...component.layout, offsetX: 4, offsetY: 2, paddingEm: 1 }
+    const rectangle = component.shapes[0]
+    if (!rectangle || rectangle.type !== 'rectangle') throw new Error('Expected a rectangle.')
+    component.shapes[0] = { ...rectangle, strokeColor: '#ff5500', strokeWidth: 10 }
     component.shapes.push({
       id: 'line-1',
       type: 'line',
@@ -32,6 +35,9 @@ describe('shape component renderer', () => {
     expect(image).toBeDefined()
     const svg = decodeURIComponent((image ?? '').replace('data:image/svg+xml,', ''))
     expect(svg).toContain('<rect')
+    const renderedRectangle = svg.match(/<rect[^>]*\/>/)?.[0]
+    expect(renderedRectangle).toBeDefined()
+    expect(renderedRectangle).not.toContain('stroke=')
     expect(svg).toContain('<line')
     expect(svg).toContain('stroke="#112233"')
   })

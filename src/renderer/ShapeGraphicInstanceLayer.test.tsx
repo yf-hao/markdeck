@@ -8,10 +8,18 @@ const shape = createDefaultReusableComponent('shape', 'shared-shape', '共享形
 describe('shape graphic instance layer', () => {
   it('renders shared shape definitions at instance-local bounds with page-owned text', () => {
     if (shape.type !== 'shape') throw new Error('Expected shape component')
+    const shapeWithLegacyStroke = {
+      ...shape,
+      shapes: shape.shapes.map((item) => (
+        item.type === 'rectangle'
+          ? { ...item, strokeColor: '#ff5500', strokeWidth: 10 }
+          : item
+      )),
+    }
     const markup = renderToStaticMarkup(
       <ShapeGraphicInstanceLayer
         slideId="stable-slide-id"
-        components={[shape]}
+        components={[shapeWithLegacyStroke]}
         instances={[{
           id: 'eb77668e-8e95-47fb-a688-f5916f91a82b',
           componentId: shape.id,
@@ -30,6 +38,9 @@ describe('shape graphic instance layer', () => {
     expect(markup).toContain('left:10%;top:20%;width:40%;height:30%')
     expect(markup).toContain('left:0%;top:0%;width:50%;height:50%')
     expect(markup).toContain('独立文字')
+    const renderedRectangle = markup.match(/<rect[^>]*>/)?.[0]
+    expect(renderedRectangle).toBeDefined()
+    expect(renderedRectangle).not.toContain('stroke=')
   })
 
   it('keeps page text anchored to its rectangle when shared geometry moves', () => {

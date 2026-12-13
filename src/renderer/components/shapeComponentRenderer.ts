@@ -8,7 +8,7 @@ import {
 
 function renderShape(shape: ShapeElement): string {
   if (shape.type === 'rectangle') {
-    return `<rect x="${shape.x}" y="${shape.y}" width="${shape.width}" height="${shape.height}" rx="${shape.radius}" fill="${shape.fillColor}" fill-opacity="${shape.fillOpacity / 100}" stroke="${shape.strokeColor}" stroke-opacity="${shape.strokeOpacity / 100}" stroke-width="${shape.strokeWidth}" opacity="${shape.opacity / 100}"/>`
+    return `<rect x="${shape.x}" y="${shape.y}" width="${shape.width}" height="${shape.height}" rx="${shape.radius}" fill="${shape.fillColor}" fill-opacity="${shape.fillOpacity / 100}" opacity="${shape.opacity / 100}"/>`
   }
   return `<line x1="${shape.x1}" y1="${shape.y1}" x2="${shape.x2}" y2="${shape.y2}" stroke="${shape.strokeColor}" stroke-width="${shape.strokeWidth}" stroke-linecap="round" opacity="${shape.opacity / 100}"/>`
 }

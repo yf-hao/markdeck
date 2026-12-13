@@ -47,9 +47,6 @@ function getShapeSvg(shape: ShapeElement) {
         rx={shape.radius}
         fill={shape.fillColor}
         fillOpacity={shape.fillOpacity / 100}
-        stroke={shape.strokeColor}
-        strokeOpacity={shape.strokeOpacity / 100}
-        strokeWidth={shape.strokeWidth}
         opacity={shape.opacity / 100}
       />
     )
