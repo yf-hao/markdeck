@@ -24,6 +24,8 @@ describe('ShapeComponentEditor', () => {
 
     expect(markup).not.toContain('>左侧<')
     expect(markup).not.toContain('>顶部<')
+    expect(markup).not.toContain('描边颜色')
+    expect(markup).not.toContain('描边宽度')
     expect(markup).toContain('水平偏移')
     expect(markup).toContain('垂直偏移')
     expect(markup).toContain('value="12"')

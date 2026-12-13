@@ -177,13 +177,6 @@ export function ShapeComponentEditor({
                   opacity={selectedShape.fillOpacity}
                   onChange={(fillColor, fillOpacity) => updateShape({ ...selectedShape, fillColor, fillOpacity })}
                 />
-                <ThemeColorPicker
-                  label="描边颜色"
-                  color={selectedShape.strokeColor}
-                  opacity={selectedShape.strokeOpacity}
-                  onChange={(strokeColor, strokeOpacity) => updateShape({ ...selectedShape, strokeColor, strokeOpacity })}
-                />
-                <PercentField label="描边宽度" value={selectedShape.strokeWidth} max={10} suffix="单位" onChange={(strokeWidth) => updateShape({ ...selectedShape, strokeWidth })} />
                 <PercentField label="圆角" value={selectedShape.radius} max={50} suffix="单位" onChange={(radius) => updateShape({ ...selectedShape, radius })} />
               </>
             ) : (
