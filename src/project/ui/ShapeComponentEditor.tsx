@@ -11,9 +11,9 @@ import type { ShapePreviewOffset } from './shapeComponentGeometry'
 
 interface ShapeComponentEditorProps {
   component: ShapeComponent
-  selectedShapeId: string
+  selectedShapeId: string | null
   previewOffset: ShapePreviewOffset
-  onSelectShape: (id: string) => void
+  onSelectShape: (id: string | null) => void
   onPreviewOffsetChange: (offset: ShapePreviewOffset) => void
   onChange: (component: ShapeComponent) => void
 }
@@ -63,8 +63,9 @@ export function ShapeComponentEditor({
   onPreviewOffsetChange,
   onChange,
 }: ShapeComponentEditorProps) {
-  const selectedShape = component.shapes.find((shape) => shape.id === selectedShapeId)
-    ?? component.shapes[0]
+  const selectedShape = selectedShapeId === null
+    ? undefined
+    : component.shapes.find((shape) => shape.id === selectedShapeId) ?? component.shapes[0]
 
   const updateLayout = (
     key: keyof ShapeComponent['layout'],
@@ -232,7 +233,7 @@ export function ShapeComponentEditor({
             )}
           </>
         ) : (
-          <p>添加一个形状以编辑属性。</p>
+          <p>选择一个形状以编辑属性，或点击画布空白取消选择。</p>
         )}
       </section>
 

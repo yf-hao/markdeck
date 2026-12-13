@@ -35,9 +35,9 @@ interface PointerDrag {
 
 interface ShapeComponentInteractionLayerProps {
   component: ShapeComponent
-  selectedShapeId: string
+  selectedShapeId: string | null
   previewText: string
-  onSelectShape: (id: string) => void
+  onSelectShape: (id: string | null) => void
   onMovePreview: (deltaX: number, deltaY: number) => void
   onUpdateShape: (shape: ShapeElement) => void
 }
@@ -110,6 +110,14 @@ export function ShapeComponentInteractionLayer({
     activeDrag.lastClientY = event.clientY
   }
 
+  const handleBlankPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (
+      event.target instanceof Element
+      && event.target.closest('.shape-component-canvas-hit-target, .shape-component-operation-box')
+    ) return
+    onSelectShape(null)
+  }
+
   const finishDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointerId === event.pointerId) drag.current = null
   }
@@ -156,6 +164,7 @@ export function ShapeComponentInteractionLayer({
       style={interactionLayerStyle}
       role="group"
       aria-label="形状预览编辑画布"
+      onPointerDown={handleBlankPointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishDrag}
       onPointerCancel={finishDrag}

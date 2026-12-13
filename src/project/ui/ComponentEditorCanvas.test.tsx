@@ -138,6 +138,22 @@ describe('ComponentEditorCanvas', () => {
     )
   })
 
+  it('omits shape controls when the current selection is cleared', () => {
+    const component = createDefaultReusableComponent('shape', 'blank-selection', '空白取消选择')
+    const markup = renderToStaticMarkup(
+      <ComponentEditorCanvas
+        component={component}
+        theme={defaultTheme}
+        selectedShapeId={null}
+        onSelectShape={() => {}}
+        onShapeChange={() => {}}
+      />,
+    )
+
+    expect(markup).not.toContain('layout-resize-handle')
+    expect(markup).not.toContain('class="shape-component-operation-box')
+  })
+
   it('keeps overflow shapes visible without scaling the original artboard', () => {
     const component = createDefaultReusableComponent('shape', 'overflow-preview', '溢出预览')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')

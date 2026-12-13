@@ -32,4 +32,22 @@ describe('ShapeComponentEditor', () => {
     expect(markup).toContain('value="-8"')
     expect(markup).toContain('不会保存到组件或影响正文')
   })
+
+  it('shows no shape properties after selection is cleared', () => {
+    const component = createDefaultReusableComponent('shape', 'deselected-shape', '取消选择')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const markup = renderToStaticMarkup(
+      <ShapeComponentEditor
+        component={component}
+        selectedShapeId={null}
+        previewOffset={{ x: 0, y: 0 }}
+        onSelectShape={() => {}}
+        onPreviewOffsetChange={() => {}}
+        onChange={() => {}}
+      />,
+    )
+
+    expect(markup).toContain('选择一个形状以编辑属性，或点击画布空白取消选择。')
+    expect(markup).not.toContain('填充颜色')
+  })
 })

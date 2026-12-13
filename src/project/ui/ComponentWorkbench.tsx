@@ -34,7 +34,7 @@ export function ComponentWorkbench({
   onDelete,
 }: ComponentWorkbenchProps) {
   const [selectedId, setSelectedId] = useState<string | null>(components[0]?.id ?? null)
-  const [selectedShapeId, setSelectedShapeId] = useState('')
+  const [selectedShapeId, setSelectedShapeId] = useState<string | null | undefined>(undefined)
   const [previewPosition, setPreviewPosition] = useState<{
     componentId: string
     offset: ShapePreviewOffset
@@ -51,11 +51,13 @@ export function ComponentWorkbench({
     : selectedId
       ? componentDrafts[selectedId] ?? selectedComponent
       : null
-  const activeShapeId = draft?.type === 'shape'
-    ? draft.shapes.some((shape) => shape.id === selectedShapeId)
-      ? selectedShapeId
-      : draft.shapes[0]?.id ?? ''
-    : ''
+  const activeShapeId = draft?.type !== 'shape'
+    ? null
+    : selectedShapeId === null
+      ? null
+      : selectedShapeId && draft.shapes.some((shape) => shape.id === selectedShapeId)
+        ? selectedShapeId
+        : draft.shapes[0]?.id ?? null
   const previewOffset = draft?.type === 'shape' && previewPosition?.componentId === draft.id
     ? previewPosition.offset
     : { x: 0, y: 0 }
@@ -75,6 +77,7 @@ export function ComponentWorkbench({
     try {
       const component = await onCreate(type)
       setSelectedId(component.id)
+      setSelectedShapeId(undefined)
       setDraftState({ id: component.id, component })
       setError('')
     } catch (cause) {
@@ -86,6 +89,7 @@ export function ComponentWorkbench({
     try {
       const component = await onDuplicate(id)
       setSelectedId(component.id)
+      setSelectedShapeId(undefined)
       setDraftState({ id: component.id, component })
       setError('')
     } catch (cause) {
@@ -122,7 +126,10 @@ export function ComponentWorkbench({
         components={components}
         selectedId={selectedId}
         isProjectOpen={isProjectOpen}
-        onSelect={setSelectedId}
+        onSelect={(id) => {
+          setSelectedId(id)
+          setSelectedShapeId(undefined)
+        }}
         onCreate={(type) => void create(type)}
         onDuplicate={(id) => void duplicate(id)}
         onDelete={(id) => void remove(id)}

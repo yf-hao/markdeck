@@ -86,9 +86,9 @@ export function ComponentEditorCanvas({
 }: {
   component: ReusableComponent | null
   theme: PresentationTheme
-  selectedShapeId?: string
+  selectedShapeId?: string | null
   previewOffset?: ShapePreviewOffset
-  onSelectShape?: (id: string) => void
+  onSelectShape?: (id: string | null) => void
   onPreviewOffsetChange?: (offset: ShapePreviewOffset) => void
   onShapeChange?: (component: ShapeComponent) => void
 }) {
@@ -114,7 +114,9 @@ export function ComponentEditorCanvas({
     ? (
       <ShapeComponentInteractionLayer
         component={shapeComponent}
-        selectedShapeId={selectedShapeId ?? shapeComponent.shapes[0]?.id ?? ''}
+        selectedShapeId={selectedShapeId === undefined
+          ? shapeComponent.shapes[0]?.id ?? null
+          : selectedShapeId}
         previewText="在内容中应用此形状组合"
         onSelectShape={onSelectShape}
         onMovePreview={(deltaX, deltaY) => onPreviewOffsetChange?.(
@@ -134,7 +136,17 @@ export function ComponentEditorCanvas({
         <span>{component.type === 'shape' ? '形状组合预览' : '样式预览'}</span>
         <small>{component.type === 'shape' ? '拖动形状调整预览位置；此偏移不会应用到正文' : '示例内容仅用于预览'}</small>
       </div>
-      <div className="component-preview-sheet">
+      <div
+        className="component-preview-sheet"
+        onPointerDownCapture={(event) => {
+          if (!shapeComponent || !onSelectShape) return
+          if (
+            event.target instanceof Element
+            && event.target.closest('.shape-component-interaction-layer')
+          ) return
+          onSelectShape(null)
+        }}
+      >
         <SlideView
           slide={slide}
           presentation={presentation}

@@ -18,9 +18,9 @@ const componentTypeOptions: readonly ThemedSelectOption<ReusableComponentType>[]
 
 interface ComponentInspectorProps {
   component: ReusableComponent | null
-  selectedShapeId: string
+  selectedShapeId: string | null
   previewOffset: ShapePreviewOffset
-  onSelectShape: (id: string) => void
+  onSelectShape: (id: string | null) => void
   onPreviewOffsetChange: (offset: ShapePreviewOffset) => void
   onChange: (component: ReusableComponent) => void
   onSave: () => void
