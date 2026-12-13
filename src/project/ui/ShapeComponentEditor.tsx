@@ -2,11 +2,10 @@ import { Minus, Square, Trash2 } from 'lucide-react'
 import {
   shapeComponentCoordinateMax,
   shapeComponentCoordinateMin,
-  createDefaultShapeElement,
+  getShapeComponentTextShapeId,
   type ShapeComponent,
   type ShapeElement,
 } from '../domain/reusableComponent'
-import { AddElementMenu } from './AddElementMenu'
 import { ThemeColorPicker } from './ThemeColorPicker'
 import type { ShapePreviewOffset } from './shapeComponentGeometry'
 
@@ -53,10 +52,6 @@ function PercentField({
   )
 }
 
-function addShapeId(index: number): string {
-  return `shape-${index + 1}-${crypto.randomUUID()}`
-}
-
 export function ShapeComponentEditor({
   component,
   defaultTextColor,
@@ -89,52 +84,20 @@ export function ShapeComponentEditor({
     })
   }
 
-  const addShape = (type: ShapeElement['type']) => {
-    if (component.shapes.length >= 24) return
-    const id = addShapeId(component.shapes.length)
-    const shape = createDefaultShapeElement(type, id)
-    onChange({ ...component, shapes: [...component.shapes, shape] })
-    onSelectShape(id)
-  }
-
   const removeShape = (id: string) => {
     if (component.shapes.length <= 1) return
     const nextShapes = component.shapes.filter((shape) => shape.id !== id)
-    onChange({ ...component, shapes: nextShapes })
+    onChange({
+      ...component,
+      shapes: nextShapes,
+      ...(getShapeComponentTextShapeId(component) === id ? { textShapeId: null } : {}),
+    })
     if (selectedShapeId === id) onSelectShape(nextShapes[0]?.id ?? '')
   }
 
   return (
     <div className="shape-component-editor">
       <section className="shape-component-shapes" aria-label="形状图层">
-        <AddElementMenu ariaLabel="添加形状" icon={<Square size={14} />}>
-          {(closeMenu) => (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={component.shapes.length >= 24}
-                onClick={() => {
-                  addShape('rectangle')
-                  closeMenu()
-                }}
-              >
-                <Square size={14} />矩形
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={component.shapes.length >= 24}
-                onClick={() => {
-                  addShape('line')
-                  closeMenu()
-                }}
-              >
-                <Minus size={14} />线段
-              </button>
-            </>
-          )}
-        </AddElementMenu>
         <ol>
           {component.shapes.map((shape, index) => (
             <li key={shape.id}>
@@ -167,26 +130,45 @@ export function ShapeComponentEditor({
             <strong>{selectedShape.type === 'rectangle' ? '矩形属性' : '线段属性'}</strong>
             {selectedShape.type === 'rectangle' ? (
               <>
-                <PercentField
-                  label="宽度"
-                  value={selectedShape.width}
-                  min={1}
-                  max={shapeComponentCoordinateMax}
-                  onChange={(width) => updateShape({
-                    ...selectedShape,
-                    width: Math.max(1, Math.min(shapeComponentCoordinateMax, width)),
-                  })}
-                />
-                <PercentField
-                  label="高度"
-                  value={selectedShape.height}
-                  min={1}
-                  max={shapeComponentCoordinateMax}
-                  onChange={(height) => updateShape({
-                    ...selectedShape,
-                    height: Math.max(1, Math.min(shapeComponentCoordinateMax, height)),
-                  })}
-                />
+                <label className="shape-component-text-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={getShapeComponentTextShapeId(component) === selectedShape.id}
+                    onChange={(event) => onChange({
+                      ...component,
+                      textShapeId: event.currentTarget.checked ? selectedShape.id : null,
+                    })}
+                  />
+                  <span>显示组件文字</span>
+                </label>
+                {getShapeComponentTextShapeId(component) === selectedShape.id ? (
+                  <p className="shape-component-text-fit">
+                    宽高自动适配组件全部文字（100%）
+                  </p>
+                ) : (
+                  <>
+                    <PercentField
+                      label="宽度"
+                      value={selectedShape.width}
+                      min={1}
+                      max={shapeComponentCoordinateMax}
+                      onChange={(width) => updateShape({
+                        ...selectedShape,
+                        width: Math.max(1, Math.min(shapeComponentCoordinateMax, width)),
+                      })}
+                    />
+                    <PercentField
+                      label="高度"
+                      value={selectedShape.height}
+                      min={1}
+                      max={shapeComponentCoordinateMax}
+                      onChange={(height) => updateShape({
+                        ...selectedShape,
+                        height: Math.max(1, Math.min(shapeComponentCoordinateMax, height)),
+                      })}
+                    />
+                  </>
+                )}
                 <ThemeColorPicker
                   label="填充颜色"
                   color={selectedShape.fillColor}
@@ -268,7 +250,7 @@ export function ShapeComponentEditor({
           max={100}
           onChange={(y) => onPreviewOffsetChange({ ...previewOffset, y })}
         />
-        <small className="shape-component-layout-hint">拖动形状或右上角把手调整整体预览；按住 Option/Alt 拖动形状移动当前形状。预览偏移不会保存到组件或影响正文。</small>
+        <small className="shape-component-layout-hint">通过预览区工具菜单添加形状；拖动形状或右上角把手调整整体预览；按住 Option/Alt 拖动形状移动当前形状。预览偏移不会保存到组件或影响正文。</small>
       </section>
 
       <section className="shape-component-layout" aria-label="组件文字样式">

@@ -1,6 +1,13 @@
-import { useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { Move } from 'lucide-react'
 import {
+  getShapeComponentTextShapeId,
   shapeComponentCoordinateMin,
   shapeComponentRenderMax,
   type ShapeComponent,
@@ -36,6 +43,12 @@ interface PointerDrag {
   bounds: DOMRect
 }
 
+interface MeasuredTextShapeSize {
+  shapeId: string
+  width: number
+  height: number
+}
+
 interface ShapeComponentInteractionLayerProps {
   component: ShapeComponent
   selectedShapeId: string | null
@@ -43,6 +56,16 @@ interface ShapeComponentInteractionLayerProps {
   onSelectShape: (id: string | null) => void
   onMovePreview: (deltaX: number, deltaY: number) => void
   onUpdateShape: (shape: ShapeElement) => void
+}
+
+function getRectangleFillColor(
+  shape: Extract<ShapeElement, { type: 'rectangle' }>,
+): string {
+  const red = Number.parseInt(shape.fillColor.slice(1, 3), 16)
+  const green = Number.parseInt(shape.fillColor.slice(3, 5), 16)
+  const blue = Number.parseInt(shape.fillColor.slice(5, 7), 16)
+  const opacity = (shape.fillOpacity * shape.opacity) / 10_000
+  return `rgba(${red}, ${green}, ${blue}, ${opacity})`
 }
 
 export function ShapeComponentInteractionLayer({
@@ -54,11 +77,61 @@ export function ShapeComponentInteractionLayer({
   onUpdateShape,
 }: ShapeComponentInteractionLayerProps) {
   const layerRef = useRef<HTMLDivElement>(null)
+  const textPreviewRef = useRef<HTMLSpanElement>(null)
   const drag = useRef<PointerDrag | null>(null)
+  const [measuredTextShapeSize, setMeasuredTextShapeSize] = useState<MeasuredTextShapeSize | null>(null)
   const selectedShape = component.shapes.find(({ id }) => id === selectedShapeId)
-  const textShape = selectedShape?.type === 'rectangle'
-    ? selectedShape
-    : component.shapes.find((shape) => shape.type === 'rectangle')
+  const textShapeId = getShapeComponentTextShapeId(component)
+  const textShape = component.shapes.find(
+    (shape) => shape.id === textShapeId && shape.type === 'rectangle',
+  )
+  const getRenderedShapeSize = (shape: Extract<ShapeElement, { type: 'rectangle' }>) => (
+    measuredTextShapeSize?.shapeId === shape.id
+      ? measuredTextShapeSize
+      : { width: shape.width, height: shape.height }
+  )
+  const selectedTextShapeSize = selectedShape?.type === 'rectangle'
+    ? getRenderedShapeSize(selectedShape)
+    : null
+  const selectedShapeIsTextHost = selectedShape?.type === 'rectangle'
+    && selectedShape.id === textShape?.id
+
+  useEffect(() => {
+    if (!textShape) {
+      setMeasuredTextShapeSize(null)
+      return
+    }
+
+    const textPreview = textPreviewRef.current
+    const layer = layerRef.current
+    if (!textPreview || !layer) return
+
+    const measure = () => {
+      const textBounds = textPreview.getBoundingClientRect()
+      const layerBounds = layer.getBoundingClientRect()
+      if (layerBounds.width === 0 || layerBounds.height === 0) return
+
+      const nextSize = {
+        shapeId: textShape.id,
+        width: (textBounds.width / layerBounds.width) * 100,
+        height: (textBounds.height / layerBounds.height) * 100,
+      }
+      setMeasuredTextShapeSize((current) => (
+        current?.shapeId === nextSize.shapeId
+        && Math.abs(current.width - nextSize.width) < 0.01
+        && Math.abs(current.height - nextSize.height) < 0.01
+          ? current
+          : nextSize
+      ))
+    }
+
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(textPreview)
+    observer.observe(layer)
+    return () => observer.disconnect()
+  }, [textShape?.id, textShape?.x, previewText, component.layout.paddingEm])
 
   const startDrag = (
     shape: ShapeElement,
@@ -211,8 +284,8 @@ export function ShapeComponentInteractionLayer({
             key={shape.id}
             x={shape.x}
             y={shape.y}
-            width={shape.width}
-            height={shape.height}
+            width={getRenderedShapeSize(shape).width}
+            height={getRenderedShapeSize(shape).height}
             fill="transparent"
             pointerEvents="all"
             className="shape-component-canvas-hit-target"
@@ -241,12 +314,17 @@ export function ShapeComponentInteractionLayer({
       </svg>
       {textShape && (
         <span
+          ref={textPreviewRef}
           className="shape-component-canvas-preview-text"
           style={{
             left: `${textShape.x}%`,
             top: `${textShape.y}%`,
-            width: `${textShape.width}%`,
-            height: `${textShape.height}%`,
+            width: 'max-content',
+            height: 'auto',
+            maxWidth: 'none',
+            padding: `${component.layout.paddingEm}em`,
+            backgroundColor: getRectangleFillColor(textShape),
+            borderRadius: `${textShape.radius}%`,
           }}
         >
           {previewText}
@@ -258,11 +336,11 @@ export function ShapeComponentInteractionLayer({
           style={{
             left: `${selectedShape.x}%`,
             top: `${selectedShape.y}%`,
-            width: `${selectedShape.width}%`,
-            height: `${selectedShape.height}%`,
+            width: `${selectedTextShapeSize?.width ?? selectedShape.width}%`,
+            height: `${selectedTextShapeSize?.height ?? selectedShape.height}%`,
             pointerEvents: 'auto',
           }}
-          handles={rectangleOperationBoxHandles}
+          handles={selectedShapeIsTextHost ? [] : rectangleOperationBoxHandles}
           getHandleAriaLabel={(label) => `调整矩形大小：${label}`}
           onMovePointerDown={(event) => startDrag(selectedShape, {
             type: 'move',

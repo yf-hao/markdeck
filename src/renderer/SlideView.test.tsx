@@ -510,6 +510,56 @@ describe('SlideView', () => {
     expect(customizedMarkup).toContain('background-color:rgba(255, 255, 255, 0.75)')
   })
 
+  it('wraps body content in the selected shape text region and keeps other component styles', () => {
+    const shapeComponent = createDefaultReusableComponent('shape', 'body-shape', '正文形状')
+    const listComponent = createDefaultReusableComponent('list', 'body-list', '正文列表')
+    if (shapeComponent.type !== 'shape') throw new Error('Expected a shape component.')
+    const bodyElement = defaultTheme.layouts.content.elements.find(
+      (element) => element.type === 'shape' && element.binding === 'slide.body',
+    )
+    if (!bodyElement || bodyElement.type !== 'shape') throw new Error('Expected a body region.')
+    const theme = themeSchema.parse({
+      ...defaultTheme,
+      layouts: {
+        ...defaultTheme.layouts,
+        content: {
+          ...defaultTheme.layouts.content,
+          elements: [{ ...bodyElement, componentIds: [shapeComponent.id, listComponent.id] }],
+        },
+      },
+    })
+    const presentation: Presentation = {
+      metadata: { title: 'Test', theme: 'classroom', numberedHeadings: true },
+      slides: [{
+        id: 'slide-1',
+        type: 'content',
+        title: 'Test',
+        layout: 'content',
+        html: '<ul><li>列表内容</li></ul>',
+      }],
+      outline: [],
+    }
+
+    const markup = renderToStaticMarkup(
+      <SlideView
+        slide={presentation.slides[0]}
+        presentation={presentation}
+        theme={theme}
+        components={[shapeComponent, listComponent]}
+      />,
+    )
+
+    expect(markup).toContain(
+      '<div class="layout-element-content"><div class="reusable-component-text"><ul><li>列表内容</li></ul></div></div>',
+    )
+    expect(markup).toContain(
+      '.layout-element[data-element-id="content-body"] .layout-element-content>.reusable-component-text{position:absolute;left:0%;top:0%;width:50%;height:50%',
+    )
+    expect(markup).toContain(
+      '.layout-element[data-element-id="content-body"] .layout-element-content>.reusable-component-text>ul',
+    )
+  })
+
   it('renders a shape component as a standalone decoration without body content', () => {
     const component = createDefaultReusableComponent('shape', 'corner-decoration', '角落装饰')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')

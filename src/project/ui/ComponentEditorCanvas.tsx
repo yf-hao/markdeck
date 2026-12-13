@@ -1,7 +1,14 @@
+import { Minus, Square } from 'lucide-react'
 import type { Presentation } from '../../core/model'
 import { SlideView } from '../../renderer/SlideView'
 import { defaultTheme, type PresentationTheme } from '../domain/theme'
-import type { ReusableComponent, ShapeComponent } from '../domain/reusableComponent'
+import {
+  shapeComponentMaxShapes,
+  type ReusableComponent,
+  type ShapeComponent,
+  type ShapeElement,
+} from '../domain/reusableComponent'
+import { AddElementMenu } from './AddElementMenu'
 import { ShapeComponentInteractionLayer } from './ShapeComponentInteractionLayer'
 import { moveShapePreviewOffset, type ShapePreviewOffset } from './shapeComponentGeometry'
 
@@ -83,6 +90,7 @@ export function ComponentEditorCanvas({
   onSelectShape,
   onPreviewOffsetChange,
   onShapeChange,
+  onAddShape,
 }: {
   component: ReusableComponent | null
   theme: PresentationTheme
@@ -91,6 +99,7 @@ export function ComponentEditorCanvas({
   onSelectShape?: (id: string | null) => void
   onPreviewOffsetChange?: (offset: ShapePreviewOffset) => void
   onShapeChange?: (component: ShapeComponent) => void
+  onAddShape?: (type: ShapeElement['type']) => void
 }) {
   if (!component) {
     return (
@@ -134,11 +143,43 @@ export function ComponentEditorCanvas({
     <section className="component-editor-canvas" aria-label="组件预览画布">
       <div className="component-canvas-heading">
         <span>{component.type === 'shape' ? '形状组合预览' : '样式预览'}</span>
-        <small>
-          {component.type === 'shape'
-            ? '拖动形状或右上角把手调整整体预览；按住 Option/Alt 拖动形状移动当前形状'
-            : '示例内容仅用于预览'}
-        </small>
+        <div className="component-canvas-heading-actions">
+          <small>
+            {component.type === 'shape'
+              ? '使用工具菜单添加形状；拖动形状或右上角把手调整整体预览；按住 Option/Alt 拖动形状移动当前形状'
+              : '示例内容仅用于预览'}
+          </small>
+          {shapeComponent && onAddShape && (
+            <AddElementMenu ariaLabel="添加形状到预览画布" icon={<Square size={14} />}>
+              {(closeMenu) => (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={shapeComponent.shapes.length >= shapeComponentMaxShapes}
+                    onClick={() => {
+                      onAddShape('rectangle')
+                      closeMenu()
+                    }}
+                  >
+                    <Square size={14} />矩形
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={shapeComponent.shapes.length >= shapeComponentMaxShapes}
+                    onClick={() => {
+                      onAddShape('line')
+                      closeMenu()
+                    }}
+                  >
+                    <Minus size={14} />线段
+                  </button>
+                </>
+              )}
+            </AddElementMenu>
+          )}
+        </div>
       </div>
       <div
         className="component-preview-sheet"

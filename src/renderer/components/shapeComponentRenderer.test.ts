@@ -68,6 +68,41 @@ describe('shape component renderer', () => {
     expect(decodeURIComponent((image ?? '').replace('data:image/svg+xml,', ''))).toContain('<rect')
   })
 
+  it('positions block component text inside the selected rectangle', () => {
+    const component = createDefaultReusableComponent('shape', 'text-region', '文字区域')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const baseShape = component.shapes[0]
+    if (!baseShape || baseShape.type !== 'rectangle') throw new Error('Expected a rectangle.')
+    component.shapes.push({
+      ...baseShape,
+      id: 'text-box',
+      x: 20,
+      y: 30,
+      width: 40,
+      height: 20,
+    })
+    component.textShapeId = 'text-box'
+
+    const styles = renderShapeComponent(component, '.text-region')
+
+    expect(styles).toContain('min-height:100%;padding:0')
+    expect(styles).toContain(
+      '.text-region>.reusable-component-text{position:absolute;left:20%;top:30%;width:40%;height:20%;box-sizing:border-box;overflow:hidden;padding:0.5em;z-index:1}',
+    )
+    expect(styles).not.toContain('.text-region>.reusable-component-text{display:none}')
+  })
+
+  it('hides block component text when no rectangle is selected to display it', () => {
+    const component = createDefaultReusableComponent('shape', 'hidden-text', '隐藏文字')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    component.textShapeId = null
+
+    const styles = renderShapeComponent(component, '.hidden-text')
+
+    expect(styles).toContain('min-height:100%')
+    expect(styles).toContain('.hidden-text>.reusable-component-text{display:none}')
+  })
+
   it('renders shape combinations as inline text backgrounds', () => {
     const component = createDefaultReusableComponent('shape', 'inline-shape', '行内形状')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
@@ -79,6 +114,17 @@ describe('shape component renderer', () => {
     expect(styles).toContain('color:#123456;')
     expect(styles).toContain('background-image:url("data:image/svg+xml,')
     expect(styles).toContain('background-position:left top;background-size:200% 200%')
+  })
+
+  it('keeps the inline shape background while hiding text when no rectangle is selected', () => {
+    const component = createDefaultReusableComponent('shape', 'inline-hidden-text', '行内隐藏文字')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    component.textShapeId = null
+
+    const styles = renderShapeComponentInline(component, '.inline-hidden-text')
+
+    expect(styles).toContain('color:transparent;')
+    expect(styles).toContain('background-image:url("data:image/svg+xml,')
   })
 
   it('renders shapes within the component artboard scale', () => {

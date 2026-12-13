@@ -33,8 +33,34 @@ describe('ShapeComponentEditor', () => {
     expect(markup).toContain('value="-8"')
     expect(markup).toContain('不会保存到组件或影响正文')
     expect(markup).toContain('组件文字颜色')
-    expect(markup).toContain('aria-label="添加形状"')
+    expect(markup).toContain('显示组件文字')
+    expect(markup).toContain('宽高自动适配组件全部文字（100%）')
+    expect(markup).toContain('type="checkbox" checked=""')
+    expect(markup).not.toContain('aria-label="添加形状"')
     expect(markup).not.toContain('shape-component-shape-actions')
+  })
+
+  it('leaves the selected rectangle text checkbox clear when the component has no text host', () => {
+    const component = createDefaultReusableComponent('shape', 'no-text-host', '不显示文字')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const shape = component.shapes[0]
+    if (!shape || shape.type !== 'rectangle') throw new Error('Expected a rectangle.')
+    component.textShapeId = null
+
+    const markup = renderToStaticMarkup(
+      <ShapeComponentEditor
+        component={component}
+        defaultTextColor="#1a2437"
+        selectedShapeId={shape.id}
+        previewOffset={{ x: 0, y: 0 }}
+        onSelectShape={() => {}}
+        onPreviewOffsetChange={() => {}}
+        onChange={() => {}}
+      />,
+    )
+
+    expect(markup).toContain('type="checkbox"')
+    expect(markup).not.toContain('type="checkbox" checked=""')
   })
 
   it('shows no shape properties after selection is cleared', () => {

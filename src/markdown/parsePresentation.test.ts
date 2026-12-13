@@ -253,6 +253,42 @@ Paragraph content.
     expect(presentation.componentIssues).toEqual([])
   })
 
+  it('wraps block shape component content in the selected text rectangle', async () => {
+    const component = createDefaultReusableComponent('shape', 'shape-text-box', '文字承载矩形')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const rectangle = component.shapes[0]
+    if (!rectangle || rectangle.type !== 'rectangle') throw new Error('Expected a rectangle.')
+    component.shapes[0] = { ...rectangle, x: 20, y: 30, width: 40, height: 20 }
+
+    const presentation = await parsePresentation(`:::component{type="shape" id="shape-text-box"}
+Paragraph content.
+:::`, [component])
+    const html = presentation.slides.at(-1)?.html ?? ''
+
+    expect(html).toContain(
+      '<div class="reusable-component-text"><p>Paragraph content.</p></div>',
+    )
+    expect(html).toContain(
+      '.reusable-component-instance-0>.reusable-component-text{position:absolute;left:20%;top:30%;width:40%;height:20%',
+    )
+    expect(presentation.componentIssues).toEqual([])
+  })
+
+  it('keeps block shape component content hidden when no text rectangle is selected', async () => {
+    const component = createDefaultReusableComponent('shape', 'shape-no-text', '无文字承载矩形')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    component.textShapeId = null
+
+    const presentation = await parsePresentation(`:::component{type="shape" id="shape-no-text"}
+Paragraph content.
+:::`, [component])
+    const html = presentation.slides.at(-1)?.html ?? ''
+
+    expect(html).toContain('<div class="reusable-component-text"><p>Paragraph content.</p></div>')
+    expect(html).toContain('.reusable-component-instance-0>.reusable-component-text{display:none}')
+    expect(presentation.componentIssues).toEqual([])
+  })
+
   it('applies a reusable shape group to inline selected text', async () => {
     const component = createDefaultReusableComponent('shape', 'inline-shape', '行内形状')
     const presentation = await parsePresentation(

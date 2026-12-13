@@ -11,6 +11,7 @@ const markerImageDataUrlSchema = z
 export const shapeComponentCoordinateMin = 0
 export const shapeComponentCoordinateMax = 100
 export const shapeComponentRenderMax = shapeComponentCoordinateMax * 2
+export const shapeComponentMaxShapes = 24
 
 export const reusableComponentIdSchema = z
   .string()
@@ -152,8 +153,9 @@ const shapeComponentSchema = z.object({
   ...componentBaseSchema,
   type: z.literal('shape'),
   textColor: hexColorSchema.optional(),
+  textShapeId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).nullable().optional(),
   layout: shapeLayoutSchema.prefault({}),
-  shapes: z.array(shapeElementSchema).min(1).max(24).prefault([{
+  shapes: z.array(shapeElementSchema).min(1).max(shapeComponentMaxShapes).prefault([{
     id: 'shape-1',
     type: 'rectangle',
     x: 0,
@@ -173,6 +175,16 @@ const shapeComponentSchema = z.object({
       ids.add(shape.id)
     }
   }),
+}).superRefine((component, context) => {
+  if (component.textShapeId === undefined || component.textShapeId === null) return
+  const textShape = component.shapes.find((shape) => shape.id === component.textShapeId)
+  if (!textShape || textShape.type !== 'rectangle') {
+    context.addIssue({
+      code: 'custom',
+      message: '组件文字只能关联到形状组合中的矩形。',
+      path: ['textShapeId'],
+    })
+  }
 })
 
 export const reusableComponentSchema = z.discriminatedUnion('type', [
@@ -191,6 +203,11 @@ export type ListComponent = z.infer<typeof listComponentSchema>
 export type TableComponent = z.infer<typeof tableComponentSchema>
 export type ReusableComponent = z.infer<typeof reusableComponentSchema>
 export type ReusableComponentType = ReusableComponent['type']
+
+export function getShapeComponentTextShapeId(component: ShapeComponent): string | null {
+  if (component.textShapeId !== undefined) return component.textShapeId
+  return component.shapes.find((shape) => shape.type === 'rectangle')?.id ?? null
+}
 
 export function createDefaultShapeElement(
   type: ShapeElement['type'],
@@ -243,7 +260,13 @@ export function createDefaultReusableComponent(
   name: string,
 ): ReusableComponent {
   return reusableComponentSchema.parse(type === 'shape'
-    ? { type, id, name, shapes: [createDefaultShapeElement('rectangle', 'shape-1')] }
+    ? {
+      type,
+      id,
+      name,
+      textShapeId: 'shape-1',
+      shapes: [createDefaultShapeElement('rectangle', 'shape-1')],
+    }
     : { type, id, name })
 }
 

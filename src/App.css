@@ -2771,6 +2771,12 @@ button {
   font-size: 10px;
 }
 
+.component-canvas-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .component-preview-sheet {
   width: min(calc(100% - 16px), 900px);
   margin: auto;
@@ -2916,8 +2922,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  padding: 1%;
+  overflow: visible;
   text-align: center;
   pointer-events: none;
 }
@@ -3018,6 +3023,25 @@ button {
 .shape-component-layout > strong {
   color: var(--text);
   font-size: 11px;
+}
+
+.shape-component-text-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.shape-component-text-checkbox input {
+  accent-color: var(--accent);
+}
+
+.shape-component-text-fit {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 10px;
 }
 
 .shape-percent-field > span:last-child {

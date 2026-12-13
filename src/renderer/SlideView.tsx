@@ -408,12 +408,17 @@ export function SlideView({
     const styles: string[] = []
     if (element.binding === 'slide.body') {
       const selector = `.layout-element[data-element-id="${element.id}"] .layout-element-content`
+      const hasShapeComponent = element.componentIds.some(
+        (id) => componentMap.get(id)?.type === 'shape',
+      )
       styles.push(...element.componentIds.flatMap((id) => {
         const component = componentMap.get(id)
         return component
           ? [renderComponentStyles(
             component,
-            selector,
+            hasShapeComponent && component.type !== 'shape'
+              ? `${selector}>.reusable-component-text`
+              : selector,
             listFontSizeMode === 'theme' && element.fontSize !== null ? 'inherit' : undefined,
             listFontSizeMode === 'component' && element.fontSize !== null
               ? '1.55'
@@ -632,6 +637,12 @@ export function SlideView({
   const renderElement = (element: ThemeElement) => {
     const content = element.type === 'shape' ? getBindingValue(element, slide, presentation) : ''
     const isHtml = element.type === 'shape' && (element.binding === 'slide.body' || element.binding === 'toc.items')
+    const hasBodyShapeComponent = element.type === 'shape'
+      && element.binding === 'slide.body'
+      && element.componentIds.some((id) => componentMap.get(id)?.type === 'shape')
+    const bodyContent = hasBodyShapeComponent
+      ? `<div class="reusable-component-text">${content}</div>`
+      : content
     const hasShapeEditorOverlay = Boolean(
       shapeEditorOverlay
       && shapeEditorComponentId
@@ -931,7 +942,7 @@ export function SlideView({
               </div>
             </div>
           ) : (
-            <div className="layout-element-content" dangerouslySetInnerHTML={{ __html: content }} />
+            <div className="layout-element-content" dangerouslySetInnerHTML={{ __html: bodyContent }} />
           )
           : element.type === 'shape' && element.decorationComponentIds.length > 0
             ? <span>{content}</span>

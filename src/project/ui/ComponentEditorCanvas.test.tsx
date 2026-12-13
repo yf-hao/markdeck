@@ -63,6 +63,7 @@ describe('ComponentEditorCanvas', () => {
         selectedShapeId={component.shapes[0]?.id ?? ''}
         onSelectShape={() => {}}
         onShapeChange={() => {}}
+        onAddShape={() => {}}
       />,
     )
 
@@ -72,9 +73,10 @@ describe('ComponentEditorCanvas', () => {
     expect(markup).toContain('class="shape-component-canvas-preview-text"')
     expect(markup).toContain('touch-action:none')
     expect(markup).toContain('aria-label="拖动调整预览偏移"')
+    expect(markup).toContain('aria-label="添加形状到预览画布"')
     expect(markup).toContain('style="left:0%;top:0%;width:50%;height:50%"')
     expect(markup).toContain('在内容中应用此形状组合')
-    expect(markup).toContain('拖动形状或右上角把手调整整体预览；按住 Option/Alt 拖动形状移动当前形状')
+    expect(markup).toContain('使用工具菜单添加形状；拖动形状或右上角把手调整整体预览；按住 Option/Alt 拖动形状移动当前形状')
     expect(markup.match(/layout-resize-handle/g)).toHaveLength(8)
     expect(markup).toContain('aria-label="调整矩形大小：左上"')
     expect(markup).toContain('left:0%;top:0%;width:100%;height:100%')
@@ -184,5 +186,47 @@ describe('ComponentEditorCanvas', () => {
     expect(markup).toContain('left:0%;top:0%;width:200%;height:200%')
     expect(markup).toContain('left:100%;top:100%;width:30%;height:40%')
     expect(markup).toContain('overflow:visible')
+  })
+
+  it('shows preview text inside the explicitly selected rectangle, independent of shape selection', () => {
+    const component = createDefaultReusableComponent('shape', 'text-host-preview', '文字承载预览')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const firstShape = component.shapes[0]
+    if (!firstShape || firstShape.type !== 'rectangle') throw new Error('Expected a rectangle.')
+    const textShape = { ...firstShape, id: 'text-shape', x: 50, y: 50 }
+    component.shapes.push(textShape)
+    component.textShapeId = textShape.id
+
+    const markup = renderToStaticMarkup(
+      <ComponentEditorCanvas
+        component={component}
+        theme={defaultTheme}
+        selectedShapeId={firstShape.id}
+        onSelectShape={() => {}}
+        onShapeChange={() => {}}
+      />,
+    )
+
+    expect(markup).toContain(
+      'class="shape-component-canvas-preview-text" style="left:50%;top:50%;width:50%;height:50%"',
+    )
+  })
+
+  it('omits preview text when no rectangle is selected to display it', () => {
+    const component = createDefaultReusableComponent('shape', 'no-text-preview', '无文字预览')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    component.textShapeId = null
+
+    const markup = renderToStaticMarkup(
+      <ComponentEditorCanvas
+        component={component}
+        theme={defaultTheme}
+        selectedShapeId={component.shapes[0]?.id ?? null}
+        onSelectShape={() => {}}
+        onShapeChange={() => {}}
+      />,
+    )
+
+    expect(markup).not.toContain('shape-component-canvas-preview-text')
   })
 })

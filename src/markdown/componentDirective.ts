@@ -38,6 +38,18 @@ function setComponentProperties(
   }
 }
 
+function wrapShapeComponentContent(node: NodeRecord): void {
+  const children = Array.isArray(node.children) ? node.children.filter(isNodeRecord) : []
+  node.children = [{
+    type: 'paragraph',
+    data: {
+      hName: 'div',
+      hProperties: { className: ['reusable-component-text'] },
+    },
+    children,
+  }]
+}
+
 function getComponentClasses(
   component: ReusableComponent,
   instanceClass: string,
@@ -86,6 +98,9 @@ function visitComponentNodes(value: unknown, context: ComponentDirectiveContext)
     } else {
       const instanceClass = `reusable-component-instance-${context.instanceCounter.value++}`
       const selector = `.${instanceClass}`
+      if (component.type === 'shape' && !isInlineShapeComponent) {
+        wrapShapeComponentContent(value)
+      }
       context.styles.push(isInlineShapeComponent
         ? renderComponentStyles(component, selector, undefined, undefined, true)
         : renderComponentStyles(component, selector))
@@ -113,7 +128,7 @@ export function createComponentSanitizeSchema(): Options {
       ...defaultSchema.attributes,
       div: [
         ...(defaultSchema.attributes?.div ?? []),
-        ['className', /^reusable-component(?:-(?:list|table|shape|overflow|instance-\d+))?$/],
+        ['className', /^reusable-component(?:-(?:list|table|shape|overflow|text|instance-\d+))?$/],
       ],
       span: [
         ...(defaultSchema.attributes?.span ?? []),

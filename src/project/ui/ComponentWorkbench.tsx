@@ -1,5 +1,11 @@
 import { useState } from 'react'
-import type { ReusableComponent, ReusableComponentType } from '../domain/reusableComponent'
+import {
+  createDefaultShapeElement,
+  shapeComponentMaxShapes,
+  type ReusableComponent,
+  type ReusableComponentType,
+  type ShapeElement,
+} from '../domain/reusableComponent'
 import type { PresentationTheme } from '../domain/theme'
 import { ComponentEditorCanvas } from './ComponentEditorCanvas'
 import { ComponentInspector } from './ComponentInspector'
@@ -73,6 +79,27 @@ export function ComponentWorkbench({
     onDraftChange(component)
   }
 
+  const addShape = (type: ShapeElement['type']) => {
+    if (draft?.type !== 'shape' || draft.shapes.length >= shapeComponentMaxShapes) return
+    const positionIndex = draft.shapes.length - 1
+    const column = positionIndex % 5
+    const row = Math.floor(positionIndex / 5) % 4
+    const id = `shape-${draft.shapes.length + 1}-${crypto.randomUUID()}`
+    const defaultShape = createDefaultShapeElement(type, id)
+    const shape = defaultShape.type === 'rectangle'
+      ? { ...defaultShape, x: 10 + column * 10, y: 10 + row * 10 }
+      : {
+        ...defaultShape,
+        x1: 15 + column * 8,
+        y1: 30 + row * 10,
+        x2: 65 + column * 8,
+        y2: 30 + row * 10,
+      }
+
+    updateDraft({ ...draft, shapes: [...draft.shapes, shape] })
+    setSelectedShapeId(id)
+  }
+
   const create = async (type: ReusableComponentType) => {
     try {
       const component = await onCreate(type)
@@ -142,6 +169,7 @@ export function ComponentWorkbench({
         onPreviewOffsetChange={updatePreviewOffset}
         onSelectShape={setSelectedShapeId}
         onShapeChange={updateDraft}
+        onAddShape={addShape}
       />
       <ComponentInspector
         component={draft}

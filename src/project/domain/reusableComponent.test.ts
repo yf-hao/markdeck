@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createDefaultShapeElement,
   createDefaultReusableComponent,
+  getShapeComponentTextShapeId,
   getShapeComponentBounds,
   reusableComponentSchema,
   updateListComponentItemStyle,
@@ -33,6 +34,7 @@ describe('reusable component schema', () => {
     expect(component).toMatchObject({
       type: 'shape',
       layout: { widthPercent: 100, paddingEm: 0.5 },
+      textShapeId: 'shape-1',
       shapes: [{
         id: 'shape-1',
         type: 'rectangle',
@@ -89,6 +91,33 @@ describe('reusable component schema', () => {
       ...component,
       textColor: 'red',
     }).success).toBe(false)
+  })
+
+  it('allows component text on only a rectangle and defaults legacy groups to their first rectangle', () => {
+    const component = createDefaultReusableComponent('shape', 'text-host', '文字承载形状')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const rectangle = component.shapes[0]
+    if (!rectangle || rectangle.type !== 'rectangle') throw new Error('Expected a rectangle.')
+    const line = createDefaultShapeElement('line', 'line-1')
+
+    expect(reusableComponentSchema.safeParse({
+      ...component,
+      shapes: [...component.shapes, line],
+      textShapeId: null,
+    }).success).toBe(true)
+    expect(reusableComponentSchema.safeParse({
+      ...component,
+      shapes: [...component.shapes, line],
+      textShapeId: line.id,
+    }).success).toBe(false)
+    expect(reusableComponentSchema.safeParse({
+      ...component,
+      textShapeId: 'missing-shape',
+    }).success).toBe(false)
+
+    const legacyComponent = { ...component }
+    delete legacyComponent.textShapeId
+    expect(getShapeComponentTextShapeId(legacyComponent)).toBe(rectangle.id)
   })
 
   it('creates rectangles at the origin and lines across the canvas center', () => {
