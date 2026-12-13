@@ -296,7 +296,10 @@ Paragraph content.
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
     const textShape = component.shapes[0]
     if (!textShape || textShape.type !== 'rectangle') throw new Error('Expected a rectangle.')
-    component.shapes[0] = { ...textShape, x: 20, y: 30 }
+    component.shapes = [
+      { ...textShape, x: 20, y: 80 },
+      { ...textShape, id: 'decoration', x: 0, y: 70, width: 40, height: 10 },
+    ]
     const presentation = await parsePresentation(
       ':component[selected text]{type="shape" id="inline-shape"}',
       [component],
@@ -304,13 +307,19 @@ Paragraph content.
     const html = presentation.slides.at(-1)?.html ?? ''
 
     expect(html).toContain(
-      '<span class="reusable-component reusable-component-shape reusable-component-instance-0 reusable-component-inline"><span class="reusable-component-text">selected text</span></span>',
+      '<span class="reusable-component reusable-component-shape reusable-component-instance-0 reusable-component-inline reusable-component-overflow"><span class="reusable-component-text">selected text</span></span>',
     )
     expect(html).toContain(
-      '.reusable-component-instance-0>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;margin-left:20cqw;margin-top:30cqh;width:max-content;height:auto;',
+      '.reusable-component-instance-0>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;left:20cqw;top:10cqh;width:max-content;max-width:100%;height:auto;',
     )
     expect(html).toContain(
-      '.reusable-component-instance-0::before{content:"";position:absolute;left:0;top:0;width:200cqw;height:200cqh;',
+      '.reusable-component-instance-0{position:relative;isolation:isolate;display:inline;box-sizing:border-box;vertical-align:baseline;overflow:visible;',
+    )
+    expect(html).toContain(
+      '.reusable-component-instance-0::before{content:"";position:absolute;left:0;top:0;width:40cqw;height:11cqh;',
+    )
+    expect(html).toContain(
+      '.reusable-component-instance-0::after{content:"";position:absolute;left:0;top:0;width:40cqw;height:11cqh;',
     )
     expect(html).toContain('data:image/svg+xml')
     expect(presentation.componentIssues).toEqual([])

@@ -104,14 +104,14 @@ describe('shape component renderer', () => {
     expect(styles).toContain('.hidden-text>.reusable-component-text{display:none}')
   })
 
-  it('fits inline text to its rectangle and keeps other shapes on a fixed artboard', () => {
+  it('wraps inline text in one background box and positions shapes on a local artboard', () => {
     const component = createDefaultReusableComponent('shape', 'inline-shape', '行内形状')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
     const textShape = component.shapes[0]
     if (!textShape || textShape.type !== 'rectangle') throw new Error('Expected a rectangle.')
     component.shapes = [
-      { ...textShape, id: 'text-box', x: 20, y: 30 },
-      { ...textShape, id: 'decoration', x: 0, y: 0, width: 40, height: 20 },
+      { ...textShape, id: 'text-box', x: 20, y: 80 },
+      { ...textShape, id: 'decoration', x: 0, y: 70, width: 40, height: 10 },
     ]
     component.textShapeId = 'text-box'
     component.textColor = '#123456'
@@ -120,15 +120,23 @@ describe('shape component renderer', () => {
     const image = styles.match(/background-image:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1]
     const svg = decodeURIComponent((image ?? '').replace('data:image/svg+xml,', ''))
 
-    expect(styles).toContain('.inline-shape{position:relative;isolation:isolate;display:inline-block')
+    expect(styles).toContain('.inline-shape{position:relative;isolation:isolate;display:inline;')
     expect(styles).toContain('color:#123456;')
     expect(styles).toContain('vertical-align:baseline;overflow:visible')
-    expect(styles).toContain('.inline-shape::before{content:"";position:absolute;left:0;top:0;width:200cqw;height:200cqh')
+    expect(styles).not.toContain('min-width:')
+    expect(styles).not.toContain('min-height:')
+    expect(styles).toContain('.inline-shape::before{content:"";position:absolute;left:0;top:0;width:40cqw;height:11cqh')
     expect(styles).toContain(
-      '.inline-shape>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;margin-left:20cqw;margin-top:30cqh;width:max-content;height:auto;',
+      '.inline-shape::after{content:"";position:absolute;left:0;top:0;width:40cqw;height:11cqh;z-index:2;pointer-events:none;outline:2px solid var(--theme-accent,#2874e8);outline-offset:3px;opacity:0}',
     )
-    expect(svg).toContain('<rect x="0" y="0" width="40" height="20"')
-    expect(svg).not.toContain('<rect x="20" y="30"')
+    expect(styles).toContain(
+      '.inline-shape>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;left:20cqw;top:10cqh;width:max-content;max-width:100%;height:auto;',
+    )
+    expect(styles).toContain('overflow-wrap:anywhere;')
+    expect(styles).not.toContain('box-decoration-break')
+    expect(svg).toContain('viewBox="0 70 40 11"')
+    expect(svg).toContain('<rect x="0" y="70" width="40" height="10"')
+    expect(svg).not.toContain('<rect x="20" y="80"')
   })
 
   it('keeps the inline shape background while hiding text when no rectangle is selected', () => {

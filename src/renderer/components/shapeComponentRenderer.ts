@@ -8,6 +8,13 @@ import {
   type ShapeElement,
 } from '../../project/domain/reusableComponent'
 
+interface ShapeArtboardBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 function renderShape(shape: ShapeElement): string {
   if (shape.type === 'rectangle') {
     return `<rect x="${shape.x}" y="${shape.y}" width="${shape.width}" height="${shape.height}" rx="${shape.radius}" fill="${shape.fillColor}" fill-opacity="${shape.fillOpacity / 100}" opacity="${shape.opacity / 100}"/>`
@@ -15,11 +22,64 @@ function renderShape(shape: ShapeElement): string {
   return `<line x1="${shape.x1}" y1="${shape.y1}" x2="${shape.x2}" y2="${shape.y2}" stroke="${shape.strokeColor}" stroke-width="${shape.strokeWidth}" stroke-linecap="round" opacity="${shape.opacity / 100}"/>`
 }
 
-function renderShapeImage(component: ShapeComponent, excludedShapeId?: string): string {
+function renderShapeImage(
+  component: ShapeComponent,
+  excludedShapeId?: string,
+  bounds?: ShapeArtboardBounds,
+): string {
   const extent = shapeComponentRenderMax - shapeComponentCoordinateMin
+  const viewBox = bounds ?? {
+    x: shapeComponentCoordinateMin,
+    y: shapeComponentCoordinateMin,
+    width: extent,
+    height: extent,
+  }
   const shapes = component.shapes.filter((shape) => shape.id !== excludedShapeId)
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${shapeComponentCoordinateMin} ${shapeComponentCoordinateMin} ${extent} ${extent}" preserveAspectRatio="none">${shapes.map(renderShape).join('')}</svg>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}" preserveAspectRatio="none">${shapes.map(renderShape).join('')}</svg>`
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
+}
+
+function getInlineArtboardBounds(
+  shapes: ShapeElement[],
+  textShapeId: string | null,
+): ShapeArtboardBounds {
+  let minX = Number.POSITIVE_INFINITY
+  let minY = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let maxY = Number.NEGATIVE_INFINITY
+
+  const includeBounds = (left: number, top: number, right: number, bottom: number) => {
+    minX = Math.min(minX, left)
+    minY = Math.min(minY, top)
+    maxX = Math.max(maxX, right)
+    maxY = Math.max(maxY, bottom)
+  }
+
+  for (const shape of shapes) {
+    if (shape.id === textShapeId) {
+      if (shape.type === 'rectangle') includeBounds(shape.x, shape.y, shape.x + 1, shape.y + 1)
+      continue
+    }
+
+    if (shape.type === 'rectangle') {
+      includeBounds(shape.x, shape.y, shape.x + shape.width, shape.y + shape.height)
+    } else {
+      const strokeRadius = shape.strokeWidth / 2
+      includeBounds(
+        Math.min(shape.x1, shape.x2) - strokeRadius,
+        Math.min(shape.y1, shape.y2) - strokeRadius,
+        Math.max(shape.x1, shape.x2) + strokeRadius,
+        Math.max(shape.y1, shape.y2) + strokeRadius,
+      )
+    }
+  }
+
+  return {
+    x: minX,
+    y: minY,
+    width: Math.max(1, maxX - minX),
+    height: Math.max(1, maxY - minY),
+  }
 }
 
 function getFillColor(shape: ShapeElement & { type: 'rectangle' }): string {
@@ -72,18 +132,19 @@ export function renderShapeComponentInline(
       shape.id === textShapeId && shape.type === 'rectangle'
     ),
   )
-  const image = renderShapeImage(component, textShape?.id)
-  const extent = shapeComponentRenderMax - shapeComponentCoordinateMin
+  const bounds = getInlineArtboardBounds(component.shapes, textShape?.id ?? null)
+  const image = renderShapeImage(component, textShape?.id, bounds)
   const textColorStyle = !textShape
     ? 'color:transparent;'
     : component.textColor ? `color:${component.textColor};` : ''
   const textContentStyle = textShape
-    ? `${selector}>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;margin-left:${textShape.x}cqw;margin-top:${textShape.y}cqh;width:max-content;height:auto;box-sizing:border-box;overflow-wrap:anywhere;padding:${component.layout.paddingEm}em;background-color:${getFillColor(textShape)};border-radius:${textShape.radius}%}`
+    ? `${selector}>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;left:${textShape.x - bounds.x}cqw;top:${textShape.y - bounds.y}cqh;width:max-content;max-width:100%;height:auto;box-sizing:border-box;overflow-wrap:anywhere;padding:${component.layout.paddingEm}em;background-color:${getFillColor(textShape)};border-radius:${textShape.radius}%}`
     : ''
   const fallbackPadding = textShape ? '' : 'padding:0.1em 0.2em;'
 
-  return `${selector}{position:relative;isolation:isolate;display:inline-block;box-sizing:border-box;${textColorStyle}vertical-align:baseline;overflow:visible;${fallbackPadding}}
-${selector}::before{content:"";position:absolute;left:0;top:0;width:${extent}cqw;height:${extent}cqh;z-index:0;pointer-events:none;background-image:url("${image}");background-repeat:no-repeat;background-size:100% 100%}
+  return `${selector}{position:relative;isolation:isolate;display:inline;box-sizing:border-box;${textColorStyle}vertical-align:baseline;overflow:visible;${fallbackPadding}}
+${selector}::before{content:"";position:absolute;left:0;top:0;width:${bounds.width}cqw;height:${bounds.height}cqh;z-index:0;pointer-events:none;background-image:url("${image}");background-repeat:no-repeat;background-size:100% 100%}
+${selector}::after{content:"";position:absolute;left:0;top:0;width:${bounds.width}cqw;height:${bounds.height}cqh;z-index:2;pointer-events:none;outline:2px solid var(--theme-accent,#2874e8);outline-offset:3px;opacity:0}
 ${textContentStyle}`
 }
 

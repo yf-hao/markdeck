@@ -126,6 +126,16 @@
   outline-offset: 3px;
 }
 
+.has-content-selection .layout-element-content [data-markdeck-id]:hover:has(.reusable-component-inline),
+.has-content-selection .layout-element-content [data-markdeck-id].is-content-selected:has(.reusable-component-inline) {
+  outline: none;
+}
+
+.has-content-selection .layout-element-content [data-markdeck-id]:hover:has(.reusable-component-inline) .reusable-component-inline::after,
+.has-content-selection .layout-element-content [data-markdeck-id].is-content-selected:has(.reusable-component-inline) .reusable-component-inline::after {
+  opacity: 1;
+}
+
 .layout-element-content [data-markdeck-id].has-motion-background {
   position: relative;
   left: var(--markdeck-motion-offset-x, 0%);
