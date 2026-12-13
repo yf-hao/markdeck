@@ -25,23 +25,48 @@ function getStringAttribute(node: NodeRecord, name: string): string | undefined 
   return typeof value === 'string' ? value : undefined
 }
 
-function setContainerProperties(node: NodeRecord, classNames: string[]): void {
+function setComponentProperties(
+  node: NodeRecord,
+  classNames: string[],
+  elementName = 'div',
+): void {
   const data = isNodeRecord(node.data) ? node.data : {}
   node.data = {
     ...data,
-    hName: 'div',
+    hName: elementName,
     hProperties: { className: classNames },
   }
 }
 
+function getComponentClasses(
+  component: ReusableComponent,
+  instanceClass: string,
+  inline = false,
+): string[] {
+  const classNames = [
+    'reusable-component',
+    `reusable-component-${component.type}`,
+    instanceClass,
+  ]
+  if (inline) classNames.push('reusable-component-inline')
+  if (component.type === 'shape' && shapeComponentHasOverflow(component)) {
+    classNames.push('reusable-component-overflow')
+  }
+  return classNames
+}
+
 function visitComponentNodes(value: unknown, context: ComponentDirectiveContext): void {
   if (!isNodeRecord(value)) return
-  if (value.type === 'containerDirective' && value.name === 'component') {
+  const isContainerComponent = value.type === 'containerDirective' && value.name === 'component'
+  const isInlineShapeComponent = value.type === 'textDirective' && value.name === 'component'
+  if (isContainerComponent || isInlineShapeComponent) {
     const componentId = getStringAttribute(value, 'id')
     const requestedType = getStringAttribute(value, 'type')
     const component = componentId ? context.components.get(componentId) : undefined
     const children = Array.isArray(value.children) ? value.children.filter(isNodeRecord) : []
-    const hasExpectedContent = component?.type === 'list'
+    const hasExpectedContent = isInlineShapeComponent
+      ? component?.type === 'shape' && children.length > 0
+      : component?.type === 'list'
       ? children.some((child) => child.type === 'list')
       : component?.type === 'table'
         ? children.some((child) => child.type === 'table')
@@ -51,26 +76,24 @@ function visitComponentNodes(value: unknown, context: ComponentDirectiveContext)
 
     if (!componentId || !requestedType) {
       context.issues.push('组件指令缺少有效的 type 或 id，已使用默认样式。')
-      setContainerProperties(value, ['reusable-component'])
+      setComponentProperties(value, ['reusable-component'], isInlineShapeComponent ? 'span' : 'div')
     } else if (!component) {
       context.issues.push(`找不到组件“${componentId}”，已使用默认样式。`)
-      setContainerProperties(value, ['reusable-component'])
+      setComponentProperties(value, ['reusable-component'], isInlineShapeComponent ? 'span' : 'div')
     } else if (component.type !== requestedType || !hasExpectedContent) {
       context.issues.push(`组件“${component.name}”与内容类型不匹配，已使用默认样式。`)
-      setContainerProperties(value, ['reusable-component'])
+      setComponentProperties(value, ['reusable-component'], isInlineShapeComponent ? 'span' : 'div')
     } else {
       const instanceClass = `reusable-component-instance-${context.instanceCounter.value++}`
       const selector = `.${instanceClass}`
-      context.styles.push(renderComponentStyles(component, selector))
-      const classNames = [
-        'reusable-component',
-        `reusable-component-${component.type}`,
-        instanceClass,
-      ]
-      if (component.type === 'shape' && shapeComponentHasOverflow(component)) {
-        classNames.push('reusable-component-overflow')
-      }
-      setContainerProperties(value, classNames)
+      context.styles.push(isInlineShapeComponent
+        ? renderComponentStyles(component, selector, undefined, undefined, true)
+        : renderComponentStyles(component, selector))
+      setComponentProperties(
+        value,
+        getComponentClasses(component, instanceClass, isInlineShapeComponent),
+        isInlineShapeComponent ? 'span' : 'div',
+      )
     }
   }
 
@@ -91,6 +114,10 @@ export function createComponentSanitizeSchema(): Options {
       div: [
         ...(defaultSchema.attributes?.div ?? []),
         ['className', /^reusable-component(?:-(?:list|table|shape|overflow|instance-\d+))?$/],
+      ],
+      span: [
+        ...(defaultSchema.attributes?.span ?? []),
+        ['className', /^reusable-component(?:-(?:list|table|shape|overflow|inline|instance-\d+))?$/],
       ],
     },
   }

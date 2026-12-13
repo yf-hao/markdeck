@@ -69,9 +69,53 @@ describe('ComponentEditorCanvas', () => {
     expect(markup).toContain('形状组合预览')
     expect(markup).toContain('data:image/svg+xml')
     expect(markup).toContain('aria-label="形状预览编辑画布"')
-    expect(markup).toContain('拖动形状移动、控点缩放；可移出原画布作装饰')
+    expect(markup).toContain('class="shape-component-canvas-preview-text"')
+    expect(markup).toContain('style="left:25%;top:25%;width:50%;height:50%"')
+    expect(markup).toContain('在内容中应用此形状组合')
+    expect(markup).toContain('拖动形状移动；示例文字随矩形移动；可移至画布底部')
     expect(markup.match(/layout-resize-handle/g)).toHaveLength(8)
     expect(markup).toContain('aria-label="调整矩形大小：左上"')
+  })
+
+  it('positions preview text with the rectangle at the body-region edge', () => {
+    const component = createDefaultReusableComponent('shape', 'moved-preview', '移动预览')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const firstShape = component.shapes[0]
+    if (!firstShape || firstShape.type !== 'rectangle') throw new Error('Expected a base rectangle.')
+    component.shapes[0] = { ...firstShape, y: 100 }
+
+    const markup = renderToStaticMarkup(
+      <ComponentEditorCanvas
+        component={component}
+        theme={defaultTheme}
+        selectedShapeId={firstShape.id}
+        onSelectShape={() => {}}
+        onShapeChange={() => {}}
+      />,
+    )
+
+    expect(markup).toContain('style="left:25%;top:100%;width:50%;height:50%"')
+  })
+
+  it('uses the body region as the origin for 100-percent rectangle positions', () => {
+    const component = createDefaultReusableComponent('shape', 'edge-position', '边界位置')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+    const firstShape = component.shapes[0]
+    if (!firstShape || firstShape.type !== 'rectangle') throw new Error('Expected a base rectangle.')
+    component.shapes[0] = { ...firstShape, x: 100, y: 100 }
+
+    const markup = renderToStaticMarkup(
+      <ComponentEditorCanvas
+        component={component}
+        theme={defaultTheme}
+        selectedShapeId={firstShape.id}
+        onSelectShape={() => {}}
+        onShapeChange={() => {}}
+      />,
+    )
+
+    expect(markup).toContain('<rect x="100" y="100" width="50" height="50"')
+    expect(markup).toContain('style="left:100%;top:100%;width:50%;height:50%"')
   })
 
   it('keeps overflow shapes visible without scaling the original artboard', () => {
@@ -82,8 +126,8 @@ describe('ComponentEditorCanvas', () => {
     component.shapes.push({
       ...baseShape,
       id: 'outside',
-      x: 120,
-      y: -20,
+      x: 100,
+      y: 100,
       width: 30,
       height: 40,
     })
@@ -98,8 +142,9 @@ describe('ComponentEditorCanvas', () => {
       />,
     )
 
-    expect(markup).toContain('viewBox="0 0 100 100"')
-    expect(markup).toContain('left:120%;top:-20%;width:30%;height:40%')
+    expect(markup).toContain('viewBox="0 0 200 200"')
+    expect(markup).toContain('left:0%;top:0%;width:200%;height:200%')
+    expect(markup).toContain('left:100%;top:100%;width:30%;height:40%')
     expect(markup).toContain('overflow:visible')
   })
 })

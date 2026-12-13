@@ -8,8 +8,9 @@ const markerImageDataUrlSchema = z
   .max(7_000_000)
   .regex(/^data:image\/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/)
 
-export const shapeComponentCoordinateMin = -100
-export const shapeComponentCoordinateMax = 200
+export const shapeComponentCoordinateMin = 0
+export const shapeComponentCoordinateMax = 100
+export const shapeComponentRenderMax = shapeComponentCoordinateMax * 2
 
 export const reusableComponentIdSchema = z
   .string()
@@ -106,8 +107,8 @@ const shapeRectangleSchema = z.object({
   type: z.literal('rectangle'),
   x: z.number().min(shapeComponentCoordinateMin).max(shapeComponentCoordinateMax).default(0),
   y: z.number().min(shapeComponentCoordinateMin).max(shapeComponentCoordinateMax).default(0),
-  width: z.number().min(1).max(shapeComponentCoordinateMax - shapeComponentCoordinateMin).default(100),
-  height: z.number().min(1).max(shapeComponentCoordinateMax - shapeComponentCoordinateMin).default(100),
+  width: z.number().min(1).max(shapeComponentCoordinateMax - shapeComponentCoordinateMin).default(50),
+  height: z.number().min(1).max(shapeComponentCoordinateMax - shapeComponentCoordinateMin).default(50),
   fillColor: hexColorSchema.default('#2563c9'),
   fillOpacity: z.number().int().min(0).max(100).default(16),
   strokeColor: hexColorSchema.default('#2563c9'),
@@ -115,14 +116,14 @@ const shapeRectangleSchema = z.object({
   strokeWidth: z.number().min(0).max(10).default(0),
   radius: z.number().min(0).max(50).default(2),
 }).strict().superRefine((rectangle, context) => {
-  if (rectangle.x + rectangle.width > shapeComponentCoordinateMax) {
+  if (rectangle.x + rectangle.width > shapeComponentRenderMax) {
     context.addIssue({
       code: 'custom',
       path: ['width'],
       message: '矩形不能超出形状组合的最大范围。',
     })
   }
-  if (rectangle.y + rectangle.height > shapeComponentCoordinateMax) {
+  if (rectangle.y + rectangle.height > shapeComponentRenderMax) {
     context.addIssue({
       code: 'custom',
       path: ['height'],
@@ -154,6 +155,10 @@ const shapeComponentSchema = z.object({
   shapes: z.array(shapeElementSchema).min(1).max(24).prefault([{
     id: 'shape-1',
     type: 'rectangle',
+    x: 25,
+    y: 25,
+    width: 50,
+    height: 50,
   }]).superRefine((shapes, context) => {
     const ids = new Set<string>()
     for (const [index, shape] of shapes.entries()) {
@@ -186,6 +191,15 @@ export type TableComponent = z.infer<typeof tableComponentSchema>
 export type ReusableComponent = z.infer<typeof reusableComponentSchema>
 export type ReusableComponentType = ReusableComponent['type']
 
+export function createDefaultShapeElement(
+  type: ShapeElement['type'],
+  id: string,
+): ShapeElement {
+  return shapeElementSchema.parse(type === 'rectangle'
+    ? { id, type, x: 25, y: 25, width: 50, height: 50 }
+    : { id, type, x1: 25, y1: 50, x2: 75, y2: 50 })
+}
+
 export interface ShapeComponentBounds {
   x: number
   y: number
@@ -194,10 +208,10 @@ export interface ShapeComponentBounds {
 }
 
 export function getShapeComponentBounds(shapes: readonly ShapeElement[]): ShapeComponentBounds {
-  let minX = 0
-  let minY = 0
-  let maxX = 100
-  let maxY = 100
+  let minX = shapeComponentCoordinateMin
+  let minY = shapeComponentCoordinateMin
+  let maxX = shapeComponentCoordinateMax
+  let maxY = shapeComponentCoordinateMax
   for (const shape of shapes) {
     if (shape.type === 'rectangle') {
       minX = Math.min(minX, shape.x)
@@ -216,10 +230,10 @@ export function getShapeComponentBounds(shapes: readonly ShapeElement[]): ShapeC
 
 export function shapeComponentHasOverflow(component: ShapeComponent): boolean {
   const bounds = getShapeComponentBounds(component.shapes)
-  return bounds.x < 0
-    || bounds.y < 0
-    || bounds.x + bounds.width > 100
-    || bounds.y + bounds.height > 100
+  return bounds.x < shapeComponentCoordinateMin
+    || bounds.y < shapeComponentCoordinateMin
+    || bounds.x + bounds.width > shapeComponentCoordinateMax
+    || bounds.y + bounds.height > shapeComponentCoordinateMax
 }
 
 export function createDefaultReusableComponent(
@@ -227,7 +241,9 @@ export function createDefaultReusableComponent(
   id: string,
   name: string,
 ): ReusableComponent {
-  return reusableComponentSchema.parse({ type, id, name })
+  return reusableComponentSchema.parse(type === 'shape'
+    ? { type, id, name, shapes: [createDefaultShapeElement('rectangle', 'shape-1')] }
+    : { type, id, name })
 }
 
 export function updateListComponentItemStyle(

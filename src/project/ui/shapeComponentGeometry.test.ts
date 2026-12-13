@@ -41,14 +41,14 @@ const line: ShapeLine = {
 }
 
 describe('shape component geometry', () => {
-  it('moves rectangles inside the expanded component coordinate bounds', () => {
+  it('moves rectangles up to the body-region edge independently of their size', () => {
     expect(moveRectangle(rectangle, 90, 90)).toMatchObject({
       x: 100,
-      y: 110,
+      y: 100,
       width: 30,
       height: 25,
     })
-    expect(moveRectangle(rectangle, 120, 0).x).toBe(130)
+    expect(moveRectangle(rectangle, 120, 0).x).toBe(shapeComponentCoordinateMax)
     expect(moveRectangle(rectangle, -120, 0).x).toBe(shapeComponentCoordinateMin)
     expect(moveRectangle({ ...rectangle, x: 80 }, 0, 0)).toMatchObject({
       x: 80,
@@ -66,24 +66,24 @@ describe('shape component geometry', () => {
     expect(resizeRectangle(rectangle, 'se', 100, 100)).toMatchObject({
       x: 10,
       y: 20,
-      width: 130,
-      height: 125,
+      width: 100,
+      height: 100,
     })
     expect(resizeRectangle(rectangle, 'e', 100, 0)).toMatchObject({
       x: 10,
-      width: 130,
+      width: 100,
       height: 25,
     })
   })
 
-  it('moves lines and individual endpoints within the expanded bounds', () => {
+  it('moves lines and individual endpoints within the component bounds', () => {
     expect(moveLine(line, 50, 50)).toMatchObject({
-      x1: 60,
-      y1: 70,
-      x2: 140,
-      y2: 130,
+      x1: 20,
+      y1: 40,
+      x2: 100,
+      y2: 100,
     })
-    expect(moveLineEndpoint(line, 'start', -150, 200)).toMatchObject({
+    expect(moveLineEndpoint(line, 'start', -150, 500)).toMatchObject({
       x1: shapeComponentCoordinateMin,
       y1: shapeComponentCoordinateMax,
       x2: 90,

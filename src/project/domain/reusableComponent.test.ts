@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  createDefaultShapeElement,
   createDefaultReusableComponent,
   getShapeComponentBounds,
   reusableComponentSchema,
@@ -32,7 +33,15 @@ describe('reusable component schema', () => {
     expect(component).toMatchObject({
       type: 'shape',
       layout: { widthPercent: 100, paddingEm: 0.5 },
-      shapes: [{ id: 'shape-1', type: 'rectangle', fillOpacity: 16 }],
+      shapes: [{
+        id: 'shape-1',
+        type: 'rectangle',
+        x: 25,
+        y: 25,
+        width: 50,
+        height: 50,
+        fillOpacity: 16,
+      }],
     })
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
     const firstShape = component.shapes[0]
@@ -55,15 +64,31 @@ describe('reusable component schema', () => {
     }).success).toBe(false)
     expect(reusableComponentSchema.safeParse({
       ...component,
-      shapes: [
-        firstShape,
-        { ...firstShape, id: 'outside', x: 120, y: -20, width: 40, height: 30 },
-      ],
+      shapes: [{ ...firstShape, x: 50, y: 50, width: 50, height: 50 }],
     }).success).toBe(true)
     expect(reusableComponentSchema.safeParse({
       ...component,
-      shapes: [{ ...firstShape, x: 151 }],
+      shapes: [{ ...firstShape, x: 100, y: 100, width: 50, height: 50 }],
+    }).success).toBe(true)
+    expect(reusableComponentSchema.safeParse({
+      ...component,
+      shapes: [{ ...firstShape, x: 101, width: 50 }],
     }).success).toBe(false)
+  })
+
+  it('creates new rectangles and lines around the center of the component canvas', () => {
+    expect(createDefaultShapeElement('rectangle', 'new-rectangle')).toMatchObject({
+      x: 25,
+      y: 25,
+      width: 50,
+      height: 50,
+    })
+    expect(createDefaultShapeElement('line', 'new-line')).toMatchObject({
+      x1: 25,
+      y1: 50,
+      x2: 75,
+      y2: 50,
+    })
   })
 
   it('expands shape component bounds to include decorations outside the base artboard', () => {
@@ -73,14 +98,14 @@ describe('reusable component schema', () => {
     if (!firstShape) throw new Error('Expected a default shape.')
     const shapes = [
       firstShape,
-      { ...firstShape, id: 'outside', x: 120, y: -20, width: 40, height: 30 },
+      { ...firstShape, id: 'outside', x: 100, y: 80, width: 40, height: 30 },
     ]
 
     expect(getShapeComponentBounds(shapes)).toEqual({
       x: 0,
-      y: -20,
-      width: 160,
-      height: 120,
+      y: 0,
+      width: 140,
+      height: 110,
     })
   })
 

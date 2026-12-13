@@ -8,7 +8,7 @@ function getSampleHtml(component: ReusableComponent): string {
   if (component.type === 'list') {
     return '<ul><li><p>第一条示例内容</p></li><li><p>第二条示例内容</p></li><li><p>第三条示例内容</p></li></ul>'
   }
-  if (component.type === 'shape') return '<p>在内容中应用此形状组合</p>'
+  if (component.type === 'shape') return ''
 
   return '<table><thead><tr><th>标题</th><th>说明</th><th>备注</th></tr></thead><tbody><tr><td>第一行</td><td>自动套用样式</td><td>Markdown 数据</td></tr><tr><td>第二行</td><td>自动套用样式</td><td>Markdown 数据</td></tr><tr><td>第三行</td><td>自动套用样式</td><td>Markdown 数据</td></tr></tbody></table>'
 }
@@ -109,6 +109,7 @@ export function ComponentEditorCanvas({
       <ShapeComponentInteractionLayer
         component={component}
         selectedShapeId={selectedShapeId ?? component.shapes[0]?.id ?? ''}
+        previewText="在内容中应用此形状组合"
         onSelectShape={onSelectShape}
         onUpdateShape={(shape) => onShapeChange({
           ...component,
@@ -121,8 +122,8 @@ export function ComponentEditorCanvas({
   return (
     <section className="component-editor-canvas" aria-label="组件预览画布">
       <div className="component-canvas-heading">
-        <span>样式预览</span>
-        <small>{component.type === 'shape' ? '拖动形状移动、控点缩放；可移出原画布作装饰' : '示例内容仅用于预览'}</small>
+        <span>{component.type === 'shape' ? '形状组合预览' : '样式预览'}</span>
+        <small>{component.type === 'shape' ? '拖动形状移动；示例文字随矩形移动；可移至画布底部' : '示例内容仅用于预览'}</small>
       </div>
       <div className="component-preview-sheet">
         <SlideView

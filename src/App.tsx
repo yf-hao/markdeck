@@ -26,7 +26,11 @@ import {
 } from 'lucide-react'
 import type { ContentBlock, Presentation, Slide } from './core/model'
 import { createMarkdownPageBreakInsertion } from './markdown/pageBreak'
-import { wrapInComponentDirective } from './markdown/componentMarkup'
+import {
+  shouldApplyShapeComponentInline,
+  wrapInComponentDirective,
+  wrapInInlineShapeDirective,
+} from './markdown/componentMarkup'
 import { parsePresentation } from './markdown/parsePresentation'
 import { formatHeadingNumber } from './markdown/headingNumbering'
 import { createPlainTextContentReplacement, getPlainTextContentEdit } from './markdown/contentEditing'
@@ -299,7 +303,14 @@ function App() {
     if (!activeEditorTool && !isShapeMenuOpen) return
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !editorToolsRef.current?.contains(event.target)) {
+      const target = event.target
+      const isContentComponentOption = target instanceof Element
+        && target.closest('.editor-content-component-select')
+      if (
+        target instanceof Node
+        && !editorToolsRef.current?.contains(target)
+        && !isContentComponentOption
+      ) {
         setActiveEditorTool(null)
         setIsShapeMenuOpen(false)
       }
@@ -642,7 +653,7 @@ function App() {
 
   const applyComponentToSelection = (componentId: string) => {
     const editor = editorViewRef.current
-    const component = components.find((item) => item.id === componentId)
+    const component = previewComponents.find((item) => item.id === componentId)
     if (!editor) {
       setDiagnostic('Markdown 编辑器尚未就绪。')
       return
@@ -652,19 +663,38 @@ function App() {
       return
     }
     const selection = editor.state.selection.main
-    const selectedContent = editor.state.doc.sliceString(selection.from, selection.to).trim()
+    const selectedContentSource = editor.state.doc.sliceString(selection.from, selection.to)
+    const selectedContent = selectedContentSource.trim()
     if (selection.empty || !selectedContent) {
       setDiagnostic('请先在 Markdown 编辑器中选中要应用组件的内容。')
       return
     }
 
+    const firstLine = editor.state.doc.lineAt(selection.from)
+    const lastLine = editor.state.doc.lineAt(selection.to)
+    const isInlineShapeSelection = shouldApplyShapeComponentInline(
+      component,
+      selectedContentSource,
+      firstLine.number === lastLine.number,
+    )
+    const replacement = isInlineShapeSelection
+      ? wrapInInlineShapeDirective(component, selectedContentSource)
+      : wrapInComponentDirective(component, selectedContent)
+    const updatedMarkdown = [
+      editor.state.doc.sliceString(0, selection.from),
+      replacement,
+      editor.state.doc.sliceString(selection.to),
+    ].join('')
+
     editor.dispatch({
       changes: {
         from: selection.from,
         to: selection.to,
-        insert: wrapInComponentDirective(component, selectedContent),
+        insert: replacement,
       },
+      selection: { anchor: selection.from + replacement.length },
     })
+    saveDraft(updatedMarkdown)
     editor.focus()
     setDiagnostic('')
   }
@@ -1977,14 +2007,15 @@ function App() {
                             <div className="editor-tools-section-title"><Boxes size={14} /><span>内容组件</span></div>
                             <ThemedSelect
                               ariaLabel="选择组件并应用"
+                              contentClassName="editor-content-component-select"
                               value=""
-                              placeholder={components.length === 0 ? '暂无可用组件' : '选择组件并应用'}
-                              options={components.map((component) => ({
+                              placeholder={previewComponents.length === 0 ? '暂无可用组件' : '选择组件并应用'}
+                              options={previewComponents.map((component) => ({
                                 value: component.id,
                                 label: `${getReusableComponentTypeLabel(component.type)} · ${component.name}`,
                               }))}
                               onValueChange={applyComponentToSelection}
-                              disabled={components.length === 0}
+                              disabled={previewComponents.length === 0}
                             />
                           </>
                         ) : (

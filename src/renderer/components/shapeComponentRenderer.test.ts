@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultReusableComponent } from '../../project/domain/reusableComponent'
-import { renderShapeComponent, renderShapeComponentDecoration } from './shapeComponentRenderer'
+import {
+  renderShapeComponent,
+  renderShapeComponentDecoration,
+  renderShapeComponentInline,
+} from './shapeComponentRenderer'
 
 describe('shape component renderer', () => {
   it('renders grouped rectangles and lines as a scoped SVG background', () => {
@@ -42,12 +46,23 @@ describe('shape component renderer', () => {
     expect(styles).toContain('pointer-events:none')
     expect(hostRule).not.toContain('left:')
     expect(hostRule).not.toContain('width:')
-    expect(styles).toContain('left:-100%;top:-100%;width:300%;height:300%')
+    expect(styles).toContain('left:0%;top:0%;width:200%;height:200%')
     expect(image).toBeDefined()
     expect(decodeURIComponent((image ?? '').replace('data:image/svg+xml,', ''))).toContain('<rect')
   })
 
-  it('keeps the original artboard scale when shapes extend beyond it', () => {
+  it('renders shape combinations as inline text backgrounds', () => {
+    const component = createDefaultReusableComponent('shape', 'inline-shape', '行内形状')
+    if (component.type !== 'shape') throw new Error('Expected a shape component.')
+
+    const styles = renderShapeComponentInline(component, '.inline-shape')
+
+    expect(styles).toContain('.inline-shape{position:relative;isolation:isolate;display:inline-block')
+    expect(styles).toContain('background-image:url("data:image/svg+xml,')
+    expect(styles).toContain('background-position:left top;background-size:200% 200%')
+  })
+
+  it('renders shapes within the component artboard scale', () => {
     const component = createDefaultReusableComponent('shape', 'overflow-group', '溢出形状')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
     const baseShape = component.shapes[0]
@@ -55,8 +70,8 @@ describe('shape component renderer', () => {
     component.shapes.push({
       ...baseShape,
       id: 'outside',
-      x: 120,
-      y: -20,
+      x: 100,
+      y: 100,
       width: 30,
       height: 40,
     })
@@ -65,8 +80,8 @@ describe('shape component renderer', () => {
     const image = styles.match(/background-image:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1]
     const svg = decodeURIComponent((image ?? '').replace('data:image/svg+xml,', ''))
 
-    expect(svg).toContain('viewBox="-100 -100 300 300"')
-    expect(svg).toContain('<rect x="120" y="-20"')
-    expect(styles).toContain('left:-100%;top:-100%;width:300%;height:300%')
+    expect(svg).toContain('viewBox="0 0 200 200"')
+    expect(svg).toContain('<rect x="100" y="100"')
+    expect(styles).toContain('left:0%;top:0%;width:200%;height:200%')
   })
 })

@@ -28,7 +28,40 @@ describe('shape graphic instance layer', () => {
     )
     expect(markup).toContain('data-slide-id="stable-slide-id"')
     expect(markup).toContain('left:10%;top:20%;width:40%;height:30%')
+    expect(markup).toContain('left:25%;top:25%;width:50%;height:50%')
     expect(markup).toContain('独立文字')
+  })
+
+  it('keeps page text anchored to its rectangle when shared geometry moves', () => {
+    if (shape.type !== 'shape') throw new Error('Expected shape component')
+    const movedShape = {
+      ...shape,
+      shapes: shape.shapes.map((item) => (
+        item.type === 'rectangle' ? { ...item, x: 100, y: 100 } : item
+      )),
+    }
+    const markup = renderToStaticMarkup(
+      <ShapeGraphicInstanceLayer
+        slideId="stable-slide-id"
+        components={[movedShape]}
+        instances={[{
+          id: 'eb77668e-8e95-47fb-a688-f5916f91a82b',
+          componentId: movedShape.id,
+          x: 10,
+          y: 20,
+          width: 40,
+          height: 30,
+          zIndex: 0,
+          textBindings: [{ shapeId: shape.shapes[0]!.id, text: '随形状移动' }],
+        }]}
+        textColor="#ffffff"
+        fontFamily="sans-serif"
+      />,
+    )
+
+    expect(markup).toContain('left:100%;top:100%;width:50%;height:50%')
+    expect(markup).toContain('viewBox="0 0 200 200"')
+    expect(markup).toContain('随形状移动')
   })
 
   it('skips missing or non-shape definitions instead of rendering invalid instances', () => {

@@ -1,5 +1,7 @@
 import { useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import {
+  shapeComponentCoordinateMin,
+  shapeComponentRenderMax,
   type ShapeComponent,
   type ShapeElement,
 } from '../domain/reusableComponent'
@@ -29,11 +31,13 @@ interface PointerDrag {
   mode: DragMode
   lastClientX: number
   lastClientY: number
+  bounds: DOMRect
 }
 
 interface ShapeComponentInteractionLayerProps {
   component: ShapeComponent
   selectedShapeId: string
+  previewText: string
   onSelectShape: (id: string) => void
   onUpdateShape: (shape: ShapeElement) => void
 }
@@ -41,12 +45,16 @@ interface ShapeComponentInteractionLayerProps {
 export function ShapeComponentInteractionLayer({
   component,
   selectedShapeId,
+  previewText,
   onSelectShape,
   onUpdateShape,
 }: ShapeComponentInteractionLayerProps) {
-  const svgRef = useRef<SVGSVGElement>(null)
+  const layerRef = useRef<HTMLDivElement>(null)
   const drag = useRef<PointerDrag | null>(null)
   const selectedShape = component.shapes.find(({ id }) => id === selectedShapeId)
+  const textShape = selectedShape?.type === 'rectangle'
+    ? selectedShape
+    : component.shapes.find((shape) => shape.type === 'rectangle')
 
   const startDrag = (
     shape: ShapeElement,
@@ -55,10 +63,9 @@ export function ShapeComponentInteractionLayer({
   ) => {
     event.preventDefault()
     event.stopPropagation()
-    const svg = svgRef.current
-    if (!svg) return
-    const rect = svg.getBoundingClientRect()
-    if (rect.width === 0 || rect.height === 0) return
+    const layer = layerRef.current
+    const bounds = layer?.getBoundingClientRect()
+    if (!layer || !bounds || bounds.width === 0 || bounds.height === 0) return
 
     onSelectShape(shape.id)
     drag.current = {
@@ -67,19 +74,17 @@ export function ShapeComponentInteractionLayer({
       mode,
       lastClientX: event.clientX,
       lastClientY: event.clientY,
+      bounds,
     }
-    event.currentTarget.setPointerCapture(event.pointerId)
+    layer.setPointerCapture(event.pointerId)
   }
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const activeDrag = drag.current
-    const svg = svgRef.current
-    if (!activeDrag || activeDrag.pointerId !== event.pointerId || !svg) return
+    if (!activeDrag || activeDrag.pointerId !== event.pointerId) return
 
-    const rect = svg.getBoundingClientRect()
-    if (rect.width === 0 || rect.height === 0) return
-    const deltaX = ((event.clientX - activeDrag.lastClientX) / rect.width) * 100
-    const deltaY = ((event.clientY - activeDrag.lastClientY) / rect.height) * 100
+    const deltaX = ((event.clientX - activeDrag.lastClientX) / activeDrag.bounds.width) * 100
+    const deltaY = ((event.clientY - activeDrag.lastClientY) / activeDrag.bounds.height) * 100
 
     let updatedShape: ShapeElement
     if (activeDrag.shape.type === 'rectangle') {
@@ -125,11 +130,20 @@ export function ShapeComponentInteractionLayer({
     zIndex: 2,
     width: '100%',
     height: '100%',
-    pointerEvents: 'none',
+    pointerEvents: 'auto',
+  }
+  const extent = shapeComponentRenderMax - shapeComponentCoordinateMin
+  const interactionSvgStyle: CSSProperties = {
+    position: 'absolute',
+    left: `${shapeComponentCoordinateMin}%`,
+    top: `${shapeComponentCoordinateMin}%`,
+    width: `${extent}%`,
+    height: `${extent}%`,
   }
 
   return (
     <div
+      ref={layerRef}
       className="shape-component-interaction-layer"
       style={interactionLayerStyle}
       role="group"
@@ -139,10 +153,10 @@ export function ShapeComponentInteractionLayer({
       onPointerCancel={finishDrag}
     >
       <svg
-        ref={svgRef}
         className="shape-component-interaction-hits"
-        viewBox="0 0 100 100"
+        viewBox={`${shapeComponentCoordinateMin} ${shapeComponentCoordinateMin} ${extent} ${extent}`}
         preserveAspectRatio="none"
+        style={interactionSvgStyle}
         aria-hidden="true"
       >
         {component.shapes.map((shape) => shape.type === 'rectangle' ? (
@@ -172,6 +186,19 @@ export function ShapeComponentInteractionLayer({
           />
         ))}
       </svg>
+      {textShape && (
+        <span
+          className="shape-component-canvas-preview-text"
+          style={{
+            left: `${textShape.x}%`,
+            top: `${textShape.y}%`,
+            width: `${textShape.width}%`,
+            height: `${textShape.height}%`,
+          }}
+        >
+          {previewText}
+        </span>
+      )}
       {selectedShape?.type === 'rectangle' && (
         <SelectionOperationBox
           className="shape-component-operation-box"

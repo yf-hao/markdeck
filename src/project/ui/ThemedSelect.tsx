@@ -14,6 +14,7 @@ interface ThemedSelectProps<Value extends string> {
   onValueChange: (value: Value) => void
   placeholder?: string
   disabled?: boolean
+  contentClassName?: string
 }
 
 export function ThemedSelect<Value extends string>({
@@ -23,6 +24,7 @@ export function ThemedSelect<Value extends string>({
   onValueChange,
   placeholder,
   disabled = false,
+  contentClassName,
 }: ThemedSelectProps<Value>) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -50,7 +52,9 @@ export function ThemedSelect<Value extends string>({
       </Select.Trigger>
       <Select.Portal container={portalContainer}>
         <Select.Content
-          className="inspector-select-content"
+          className={contentClassName
+            ? `inspector-select-content ${contentClassName}`
+            : 'inspector-select-content'}
           position="popper"
           sideOffset={4}
           collisionPadding={8}

@@ -2,7 +2,7 @@ import { Minus, Plus, Square, Trash2 } from 'lucide-react'
 import {
   shapeComponentCoordinateMax,
   shapeComponentCoordinateMin,
-  shapeElementSchema,
+  createDefaultShapeElement,
   type ShapeComponent,
   type ShapeElement,
 } from '../domain/reusableComponent'
@@ -83,7 +83,7 @@ export function ShapeComponentEditor({
   const addShape = (type: ShapeElement['type']) => {
     if (component.shapes.length >= 24) return
     const id = addShapeId(component.shapes.length)
-    const shape = shapeElementSchema.parse({ id, type })
+    const shape = createDefaultShapeElement(type, id)
     onChange({ ...component, shapes: [...component.shapes, shape] })
     onSelectShape(id)
   }
@@ -150,12 +150,12 @@ export function ShapeComponentEditor({
                   label="左侧"
                   value={selectedShape.x}
                   min={shapeComponentCoordinateMin}
-                  max={shapeComponentCoordinateMax - selectedShape.width}
+                  max={shapeComponentCoordinateMax}
                   onChange={(x) => updateShape({
                     ...selectedShape,
                     x: Math.max(
                       shapeComponentCoordinateMin,
-                      Math.min(shapeComponentCoordinateMax - selectedShape.width, x),
+                      Math.min(shapeComponentCoordinateMax, x),
                     ),
                   })}
                 />
@@ -163,33 +163,36 @@ export function ShapeComponentEditor({
                   label="顶部"
                   value={selectedShape.y}
                   min={shapeComponentCoordinateMin}
-                  max={shapeComponentCoordinateMax - selectedShape.height}
+                  max={shapeComponentCoordinateMax}
                   onChange={(y) => updateShape({
                     ...selectedShape,
                     y: Math.max(
                       shapeComponentCoordinateMin,
-                      Math.min(shapeComponentCoordinateMax - selectedShape.height, y),
+                      Math.min(shapeComponentCoordinateMax, y),
                     ),
                   })}
                 />
+                <small className="shape-component-coordinate-hint">
+                  位置以正文区左上角为原点；100% 时矩形左上角到达右下边界，超出正文区的部分仍显示，超出页面的部分会被裁切。
+                </small>
                 <PercentField
                   label="宽度"
                   value={selectedShape.width}
                   min={1}
-                  max={shapeComponentCoordinateMax - selectedShape.x}
+                  max={shapeComponentCoordinateMax}
                   onChange={(width) => updateShape({
                     ...selectedShape,
-                    width: Math.max(1, Math.min(shapeComponentCoordinateMax - selectedShape.x, width)),
+                    width: Math.max(1, Math.min(shapeComponentCoordinateMax, width)),
                   })}
                 />
                 <PercentField
                   label="高度"
                   value={selectedShape.height}
                   min={1}
-                  max={shapeComponentCoordinateMax - selectedShape.y}
+                  max={shapeComponentCoordinateMax}
                   onChange={(height) => updateShape({
                     ...selectedShape,
-                    height: Math.max(1, Math.min(shapeComponentCoordinateMax - selectedShape.y, height)),
+                    height: Math.max(1, Math.min(shapeComponentCoordinateMax, height)),
                   })}
                 />
                 <ThemeColorPicker

@@ -253,6 +253,20 @@ Paragraph content.
     expect(presentation.componentIssues).toEqual([])
   })
 
+  it('applies a reusable shape group to inline selected text', async () => {
+    const component = createDefaultReusableComponent('shape', 'inline-shape', '行内形状')
+    const presentation = await parsePresentation(
+      ':component[selected text]{type="shape" id="inline-shape"}',
+      [component],
+    )
+    const html = presentation.slides.at(-1)?.html ?? ''
+
+    expect(html).toContain('<span class="reusable-component reusable-component-shape reusable-component-instance-0 reusable-component-inline">selected text</span>')
+    expect(html).toContain('.reusable-component-instance-0{position:relative')
+    expect(html).toContain('data:image/svg+xml')
+    expect(presentation.componentIssues).toEqual([])
+  })
+
   it('keeps content visible and reports a missing reusable component', async () => {
     const presentation = await parsePresentation(`:::component{type="list" id="missing"}
 - Visible item

@@ -1,5 +1,10 @@
 import { useRef, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
-import type { ReusableComponent, ShapeElement } from '../project/domain/reusableComponent'
+import {
+  shapeComponentCoordinateMin,
+  shapeComponentRenderMax,
+  type ReusableComponent,
+  type ShapeElement,
+} from '../project/domain/reusableComponent'
 import type { ShapeGraphicInstance } from '../project/domain/shapeGraphic'
 import {
   rectangleOperationBoxHandles,
@@ -225,8 +230,14 @@ export function ShapeGraphicInstanceLayer({
           >
             <svg
               className="shape-graphic-instance-art"
-              viewBox="-100 -100 300 300"
+              viewBox={`${shapeComponentCoordinateMin} ${shapeComponentCoordinateMin} ${shapeComponentRenderMax - shapeComponentCoordinateMin} ${shapeComponentRenderMax - shapeComponentCoordinateMin}`}
               preserveAspectRatio="none"
+              style={{
+                left: `${shapeComponentCoordinateMin}%`,
+                top: `${shapeComponentCoordinateMin}%`,
+                width: `${shapeComponentRenderMax - shapeComponentCoordinateMin}%`,
+                height: `${shapeComponentRenderMax - shapeComponentCoordinateMin}%`,
+              }}
               aria-hidden="true"
             >
               {component.shapes.map(getShapeSvg)}

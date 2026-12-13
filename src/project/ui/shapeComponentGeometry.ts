@@ -18,8 +18,8 @@ function constrainRectangle(rectangle: ShapeRectangle): ShapeRectangle {
   const height = clamp(rectangle.height, 1, maximumSize)
   return {
     ...rectangle,
-    x: clamp(rectangle.x, shapeComponentCoordinateMin, shapeComponentCoordinateMax - width),
-    y: clamp(rectangle.y, shapeComponentCoordinateMin, shapeComponentCoordinateMax - height),
+    x: clamp(rectangle.x, shapeComponentCoordinateMin, shapeComponentCoordinateMax),
+    y: clamp(rectangle.y, shapeComponentCoordinateMin, shapeComponentCoordinateMax),
     width,
     height,
   }
@@ -36,12 +36,12 @@ export function moveRectangle(
     x: clamp(
       boundedRectangle.x + deltaX,
       shapeComponentCoordinateMin,
-      shapeComponentCoordinateMax - boundedRectangle.width,
+      shapeComponentCoordinateMax,
     ),
     y: clamp(
       boundedRectangle.y + deltaY,
       shapeComponentCoordinateMin,
-      shapeComponentCoordinateMax - boundedRectangle.height,
+      shapeComponentCoordinateMax,
     ),
   }
 }
@@ -58,19 +58,27 @@ export function resizeRectangle(
   const bottom = y + height
 
   if (handle.includes('w')) {
-    x = clamp(x + deltaX, shapeComponentCoordinateMin, right - 1)
+    x = clamp(
+      x + deltaX,
+      Math.max(shapeComponentCoordinateMin, right - shapeComponentCoordinateMax),
+      right - 1,
+    )
     width = right - x
   }
   if (handle.includes('e')) {
-    width = clamp(width + deltaX, 1, shapeComponentCoordinateMax - x)
+    width = clamp(width + deltaX, 1, shapeComponentCoordinateMax - shapeComponentCoordinateMin)
   }
 
   if (handle.includes('n')) {
-    y = clamp(y + deltaY, shapeComponentCoordinateMin, bottom - 1)
+    y = clamp(
+      y + deltaY,
+      Math.max(shapeComponentCoordinateMin, bottom - shapeComponentCoordinateMax),
+      bottom - 1,
+    )
     height = bottom - y
   }
   if (handle.includes('s')) {
-    height = clamp(height + deltaY, 1, shapeComponentCoordinateMax - y)
+    height = clamp(height + deltaY, 1, shapeComponentCoordinateMax - shapeComponentCoordinateMin)
   }
 
   return { ...boundedRectangle, x, y, width, height }

@@ -190,10 +190,10 @@ fn validate_shape_component(
         match shape.get("type").and_then(serde_json::Value::as_str) {
             Some("rectangle") => {
                 for (key, minimum, maximum) in [
-                    ("x", -100.0, 200.0),
-                    ("y", -100.0, 200.0),
-                    ("width", 1.0, 300.0),
-                    ("height", 1.0, 300.0),
+                    ("x", 0.0, 100.0),
+                    ("y", 0.0, 100.0),
+                    ("width", 1.0, 100.0),
+                    ("height", 1.0, 100.0),
                     ("strokeWidth", 0.0, 10.0),
                     ("radius", 0.0, 50.0),
                 ] {
@@ -209,7 +209,7 @@ fn validate_shape_component(
             }
             Some("line") => {
                 for key in ["x1", "y1", "x2", "y2"] {
-                    validate_number(shape, key, -100.0, 200.0, false)?;
+                    validate_number(shape, key, 0.0, 100.0, false)?;
                 }
                 validate_number(shape, "strokeWidth", 0.0, 10.0, false)?;
                 validate_shape_color(shape, "strokeColor")?;
@@ -904,6 +904,19 @@ mod tests {
     }
 
     #[test]
+    fn validates_shapes_at_the_body_edge_and_allows_their_extent_to_overflow() {
+        let mut component = valid_shape_component();
+        component["shapes"][0]["x"] = json!(100);
+        component["shapes"][0]["width"] = json!(50);
+        component["shapes"][0]["y"] = json!(100);
+        component["shapes"][0]["height"] = json!(50);
+        assert!(validate_component(&component).is_ok());
+
+        component["shapes"][0]["x"] = json!(101);
+        assert!(validate_component(&component).is_err());
+    }
+
+    #[test]
     fn validates_and_persists_shape_components() {
         let shape = valid_shape_component();
         assert_eq!(validate_component(&shape), Ok("shape-group"));
@@ -920,15 +933,15 @@ mod tests {
         );
 
         let mut overflow_decoration = shape.clone();
-        overflow_decoration["shapes"][0]["x"] = json!(120);
-        overflow_decoration["shapes"][0]["y"] = json!(-20);
+        overflow_decoration["shapes"][0]["x"] = json!(100);
+        overflow_decoration["shapes"][0]["y"] = json!(80);
         overflow_decoration["shapes"][0]["width"] = json!(60);
-        overflow_decoration["shapes"][1]["x1"] = json!(-50);
-        overflow_decoration["shapes"][1]["y2"] = json!(150);
+        overflow_decoration["shapes"][1]["x1"] = json!(0);
+        overflow_decoration["shapes"][1]["y2"] = json!(100);
         assert!(validate_component(&overflow_decoration).is_ok());
 
         let mut out_of_range_rectangle = shape.clone();
-        out_of_range_rectangle["shapes"][0]["x"] = json!(180);
+        out_of_range_rectangle["shapes"][0]["x"] = json!(101);
         out_of_range_rectangle["shapes"][0]["width"] = json!(30);
         assert!(validate_component(&out_of_range_rectangle).is_err());
 
