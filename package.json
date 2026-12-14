@@ -6,7 +6,7 @@
   "packageManager": "pnpm@10.12.1",
   "scripts": {
     "prepare-fonts": "node scripts/prepare-fonts.mjs",
-    "predev": "node scripts/prepare-fonts.mjs && node scripts/prepare-katex-fonts.mjs",
+    "predev": "node scripts/prepare-fonts.mjs && node scripts/prepare-katex-fonts.mjs && vite optimize",
     "dev": "vite",
     "prebuild": "node scripts/prepare-fonts.mjs && node scripts/prepare-katex-fonts.mjs",
     "build": "tsc -b && vite build",
