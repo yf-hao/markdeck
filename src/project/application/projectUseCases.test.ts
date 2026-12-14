@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ProjectGateway } from '../domain/project'
-import { createProject, saveProjectDocument, saveProjectShapeGraphics } from './projectUseCases'
+import {
+  createProject,
+  saveProjectDocument,
+  saveProjectMotionDocument,
+  saveProjectShapeGraphics,
+} from './projectUseCases'
 
 const unexpectedGatewayCall = async (): Promise<never> => {
   throw new Error('Unexpected project gateway call')
@@ -14,6 +19,7 @@ describe('project use cases', () => {
       saveDocument: vi.fn().mockResolvedValue(undefined),
       saveTheme: vi.fn().mockResolvedValue(undefined),
       saveShapeGraphics: vi.fn().mockResolvedValue(undefined),
+      saveMotionDocument: vi.fn().mockResolvedValue(undefined),
       saveAsset: vi.fn().mockResolvedValue({ path: 'assets/logo.png', dataUrl: 'data:image/png;base64,AA==' }),
       activateTheme: vi.fn().mockResolvedValue(null),
       createTheme: vi.fn().mockResolvedValue(null),
@@ -34,6 +40,7 @@ describe('project use cases', () => {
       saveDocument: vi.fn().mockResolvedValue(undefined),
       saveTheme: vi.fn().mockResolvedValue(undefined),
       saveShapeGraphics: vi.fn().mockResolvedValue(undefined),
+      saveMotionDocument: vi.fn().mockResolvedValue(undefined),
       saveAsset: vi.fn().mockResolvedValue({ path: 'assets/logo.png', dataUrl: 'data:image/png;base64,AA==' }),
       activateTheme: vi.fn().mockResolvedValue(null),
       createTheme: vi.fn().mockResolvedValue(null),
@@ -53,6 +60,7 @@ describe('project use cases', () => {
       saveDocument: vi.fn().mockResolvedValue(undefined),
       saveTheme: vi.fn().mockResolvedValue(undefined),
       saveShapeGraphics: vi.fn().mockResolvedValue(undefined),
+      saveMotionDocument: vi.fn().mockResolvedValue(undefined),
       saveAsset: vi.fn().mockResolvedValue({ path: 'assets/logo.png', dataUrl: 'data:image/png;base64,AA==' }),
       activateTheme: vi.fn().mockResolvedValue(null),
       createTheme: vi.fn().mockResolvedValue(null),
@@ -73,6 +81,7 @@ describe('project use cases', () => {
       saveDocument: vi.fn().mockResolvedValue(undefined),
       saveTheme: vi.fn().mockResolvedValue(undefined),
       saveShapeGraphics: vi.fn().mockResolvedValue(undefined),
+      saveMotionDocument: vi.fn().mockResolvedValue(undefined),
       saveAsset: vi.fn().mockResolvedValue({ path: 'assets/logo.png', dataUrl: 'data:image/png;base64,AA==' }),
       activateTheme: vi.fn().mockResolvedValue(null),
       createTheme: vi.fn().mockResolvedValue(null),
@@ -84,5 +93,28 @@ describe('project use cases', () => {
     await saveProjectShapeGraphics(gateway, 'schemaVersion: 1\nslides: {}\n')
 
     expect(gateway.saveShapeGraphics).toHaveBeenCalledWith('schemaVersion: 1\nslides: {}\n')
+  })
+
+  it('delegates motion document persistence to the project gateway', async () => {
+    const gateway: ProjectGateway = {
+      createProject: vi.fn().mockResolvedValue(null),
+      openProject: vi.fn().mockResolvedValue(null),
+      saveDocument: vi.fn().mockResolvedValue(undefined),
+      saveTheme: vi.fn().mockResolvedValue(undefined),
+      saveShapeGraphics: vi.fn().mockResolvedValue(undefined),
+      saveMotionDocument: vi.fn().mockResolvedValue(undefined),
+      saveAsset: vi.fn().mockResolvedValue({ path: 'assets/logo.png', dataUrl: 'data:image/png;base64,AA==' }),
+      activateTheme: vi.fn().mockResolvedValue(null),
+      createTheme: vi.fn().mockResolvedValue(null),
+      deleteTheme: vi.fn(unexpectedGatewayCall),
+      duplicateTheme: vi.fn(unexpectedGatewayCall),
+      renameTheme: vi.fn(unexpectedGatewayCall),
+    }
+
+    await saveProjectMotionDocument(gateway, 'schemaVersion: 1\nslides: {}\ncontentPositions: {}\n')
+
+    expect(gateway.saveMotionDocument).toHaveBeenCalledWith(
+      'schemaVersion: 1\nslides: {}\ncontentPositions: {}\n',
+    )
   })
 })

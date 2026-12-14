@@ -16,6 +16,7 @@ mod commands;
 
 const DEFAULT_DOCUMENT: &str = "# 新建演示文稿\n\n## 第一部分\n\n在这里开始编写 Markdown 内容。\n\n## 第二部分\n\n使用二级标题创建新的演示页面。\n";
 const DEFAULT_SHAPE_GRAPHICS: &str = "schemaVersion: 1\nslides: {}\n";
+const DEFAULT_MOTION_DOCUMENT: &str = "schemaVersion: 1\nslides: {}\ncontentPositions: {}\n";
 const DEFAULT_THEME: &str = r##"schemaVersion: 1
 name: classroom
 colors:
@@ -49,6 +50,7 @@ struct ProjectSnapshot {
     content: String,
     theme: String,
     shape_graphics: String,
+    motion_document: String,
     assets: HashMap<String, String>,
     themes: Vec<ProjectThemeEntry>,
 }
@@ -105,12 +107,23 @@ struct ShapeGraphicTextBinding {
     text: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MotionDocument {
+    schema_version: u32,
+    #[serde(default)]
+    slides: HashMap<String, serde_yaml::Value>,
+    #[serde(default)]
+    content_positions: HashMap<String, serde_yaml::Value>,
+}
+
 pub(crate) struct OpenProject {
     pub(crate) root: PathBuf,
     manifest: ProjectManifest,
     saved_content: String,
     saved_theme: String,
     saved_shape_graphics: String,
+    saved_motion_document: String,
     saved_manifest: String,
 }
 
@@ -245,6 +258,26 @@ fn validate_shape_graphics_document(source: &str) -> Result<(), String> {
                     return Err("形状绑定文字不能超过 500 个字符。".to_string());
                 }
             }
+        }
+    }
+    Ok(())
+}
+
+fn validate_motion_document(source: &str) -> Result<(), String> {
+    let document: MotionDocument =
+        serde_yaml::from_str(source).map_err(|error| format!("动效 YAML 无效：{error}"))?;
+    if document.schema_version != 1 {
+        return Err("不支持动效文档格式版本。".to_string());
+    }
+    if document.slides.len() > 500 {
+        return Err("动效文档不能包含超过 500 张幻灯片。".to_string());
+    }
+    if document.content_positions.len() > 500 {
+        return Err("动效位置文档不能包含超过 500 张幻灯片。".to_string());
+    }
+    for slide_id in document.slides.keys().chain(document.content_positions.keys()) {
+        if !is_graphic_identifier(slide_id, 128) {
+            return Err("动效文档包含无效的幻灯片 ID。".to_string());
         }
     }
     Ok(())
@@ -455,6 +488,19 @@ fn load_project(root: PathBuf) -> Result<(OpenProject, ProjectSnapshot), String>
         Err(error) => return Err(format!("无法检查页面图形文件：{error}")),
     };
     validate_shape_graphics_document(&shape_graphics)?;
+    let motion_document_path = root.join("motion.yaml");
+    let motion_document = match fs::symlink_metadata(&motion_document_path) {
+        Ok(metadata) if metadata.file_type().is_file() => {
+            let path = resolve_existing_project_file(&root, "motion.yaml")?;
+            fs::read_to_string(path).map_err(|error| format!("无法读取动效文件：{error}"))?
+        }
+        Ok(_) => return Err("动效路径不是普通文件。".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            DEFAULT_MOTION_DOCUMENT.to_string()
+        }
+        Err(error) => return Err(format!("无法检查动效文件：{error}")),
+    };
+    validate_motion_document(&motion_document)?;
     let assets = read_project_assets(&root, &theme)?;
     let themes = read_project_themes(&root)?;
     let snapshot = ProjectSnapshot {
@@ -462,6 +508,7 @@ fn load_project(root: PathBuf) -> Result<(OpenProject, ProjectSnapshot), String>
         content: content.clone(),
         theme: theme.clone(),
         shape_graphics: shape_graphics.clone(),
+        motion_document: motion_document.clone(),
         assets,
         themes,
     };
@@ -472,6 +519,7 @@ fn load_project(root: PathBuf) -> Result<(OpenProject, ProjectSnapshot), String>
             saved_content: content,
             saved_theme: theme,
             saved_shape_graphics: shape_graphics,
+            saved_motion_document: motion_document,
             saved_manifest: manifest_text,
         },
         snapshot,
@@ -509,6 +557,8 @@ fn write_new_project(root: &Path, name: &str) -> Result<(), String> {
             .map_err(|error| format!("无法创建默认 Markdown 文档：{error}"))?;
         fs::write(staging.join("graphics.yaml"), DEFAULT_SHAPE_GRAPHICS)
             .map_err(|error| format!("无法创建页面图形文件：{error}"))?;
+        fs::write(staging.join("motion.yaml"), DEFAULT_MOTION_DOCUMENT)
+            .map_err(|error| format!("无法创建动效文件：{error}"))?;
         fs::write(staging.join("themes/classroom.yaml"), DEFAULT_THEME)
             .map_err(|error| format!("无法创建默认主题：{error}"))?;
         fs::write(staging.join("layouts/cover.yaml"), DEFAULT_LAYOUT)
@@ -1414,6 +1464,41 @@ fn save_project_shape_graphics(
 }
 
 #[tauri::command]
+fn save_project_motion_document(
+    runtime: State<'_, ProjectRuntime>,
+    motion_document: String,
+) -> Result<(), String> {
+    validate_motion_document(&motion_document)?;
+
+    let mut current = runtime
+        .0
+        .lock()
+        .map_err(|_| "项目状态暂时不可用。".to_string())?;
+    let project = current
+        .as_mut()
+        .ok_or_else(|| "当前没有打开的项目。".to_string())?;
+    let path = project.root.join("motion.yaml");
+    let disk_motion_document = match fs::symlink_metadata(&path) {
+        Ok(metadata) if metadata.file_type().is_file() => {
+            let existing = resolve_existing_project_file(&project.root, "motion.yaml")?;
+            fs::read_to_string(existing).map_err(|error| format!("无法检查动效文件：{error}"))?
+        }
+        Ok(_) => return Err("动效路径不是普通文件。".to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            DEFAULT_MOTION_DOCUMENT.to_string()
+        }
+        Err(error) => return Err(format!("无法检查动效文件：{error}")),
+    };
+    if disk_motion_document != project.saved_motion_document {
+        return Err("动效文件已被其他程序修改。请先重新打开项目，再继续编辑。".to_string());
+    }
+
+    write_atomic_text(&path, &motion_document)?;
+    project.saved_motion_document = motion_document;
+    Ok(())
+}
+
+#[tauri::command]
 fn save_project_theme(runtime: State<'_, ProjectRuntime>, theme: String) -> Result<(), String> {
     validate_theme_yaml(&theme)?;
     let theme_value: serde_yaml::Value =
@@ -1542,8 +1627,8 @@ fn save_project_asset(
 mod tests {
     use super::{
         BASE64, DEFAULT_THEME, load_project, validate_image_bytes, validate_project_name,
-        validate_relative_path, validate_shape_graphics_document, validate_theme_yaml,
-        write_new_project,
+        validate_motion_document, validate_relative_path, validate_shape_graphics_document,
+        validate_theme_yaml, write_new_project,
     };
     use base64::Engine;
 
@@ -1572,7 +1657,12 @@ mod tests {
         assert!(parent.path().join("课程演示/exports").is_dir());
         assert!(parent.path().join("课程演示/components").is_dir());
         assert!(parent.path().join("课程演示/graphics.yaml").is_file());
+        assert!(parent.path().join("课程演示/motion.yaml").is_file());
         assert_eq!(snapshot.shape_graphics, "schemaVersion: 1\nslides: {}\n");
+        assert_eq!(
+            snapshot.motion_document,
+            "schemaVersion: 1\nslides: {}\ncontentPositions: {}\n"
+        );
         assert!(snapshot.themes[0].content.contains("name: classroom"));
     }
 
@@ -1586,6 +1676,21 @@ mod tests {
             .is_err()
         );
         assert!(validate_shape_graphics_document("schemaVersion: 2\nslides: {}\n").is_err());
+    }
+
+    #[test]
+    fn validates_motion_document_version_and_page_ids() {
+        assert!(validate_motion_document(
+            "schemaVersion: 1\nslides: {}\ncontentPositions: {}\n"
+        )
+        .is_ok());
+        assert!(validate_motion_document("schemaVersion: 2\nslides: {}\n").is_err());
+        assert!(
+            validate_motion_document(
+                "schemaVersion: 1\nslides:\n  ../outside:\n    steps: []\n"
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1924,6 +2029,7 @@ pub fn run() {
             duplicate_project_theme,
             rename_project_theme,
             save_project_document,
+            save_project_motion_document,
             save_project_shape_graphics,
             save_project_theme,
             save_project_asset

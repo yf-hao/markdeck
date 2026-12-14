@@ -3,6 +3,11 @@ import { createBrowserProjectGateway } from './browserProjectGateway'
 import { defaultTheme, serializeTheme } from '../domain/theme'
 import { createDefaultReusableComponent } from '../domain/reusableComponent'
 import { serializeShapeGraphicDocument } from '../domain/shapeGraphic'
+import {
+  createEmptyMotionDocument,
+  motionDocumentSchema,
+  serializeMotionDocument,
+} from '../domain/motion'
 
 class MemoryFileHandle {
   contents: string | Blob = ''
@@ -84,6 +89,7 @@ describe('browser project gateway', () => {
     const opened = await gateway.openProject()
     expect(opened?.content).toBe(created?.content)
     expect(opened?.shapeGraphics).toContain('schemaVersion: 1')
+    expect(opened?.motionDocument).toContain('contentPositions: {}')
 
     await gateway.saveDocument('# Saved in browser')
     const document = projectDirectory?.files.get('lesson.md')
@@ -117,10 +123,14 @@ describe('browser project gateway', () => {
     const projectDirectory = parent.directories.get('旧项目')
     if (!projectDirectory) throw new Error('project directory missing')
     await projectDirectory.removeEntry('graphics.yaml')
+    await projectDirectory.removeEntry('motion.yaml')
 
     const reader = createBrowserProjectGateway(async () => projectDirectory)
     const reopened = await reader.openProject()
     expect(reopened?.shapeGraphics).toBe('schemaVersion: 1\nslides: {}\n')
+    expect(reopened?.motionDocument).toBe(
+      serializeMotionDocument(createEmptyMotionDocument()),
+    )
   })
 
   it('does not replace a project directory with the same name', async () => {
@@ -212,6 +222,35 @@ describe('browser project gateway', () => {
     if (!graphicsFile) throw new Error('shape graphics file missing')
     graphicsFile.contents = 'schemaVersion: 1\nslides: {}\n'
     await expect(gateway.saveShapeGraphics(serialized)).rejects.toThrow('其他程序修改')
+  })
+
+  it('persists motion documents and rejects external motion-file edits', async () => {
+    const parent = new MemoryDirectoryHandle()
+    const gateway = createBrowserProjectGateway(async () => parent)
+    await gateway.createProject('动效项目')
+    const targetId = 'a4d3e825-2af0-42bc-bec1-a76295a550d1'
+    const serialized = serializeMotionDocument(motionDocumentSchema.parse({
+    schemaVersion: 1,
+    slides: {
+      'slide-1': {
+        steps: [{
+          id: '47d855f2-d0b4-4a34-86af-1f938a2df5bf',
+          effect: 'fade-in',
+          targets: [{ kind: 'content-block', id: targetId }],
+        }],
+      },
+    },
+    }))
+
+    await gateway.saveMotionDocument(serialized)
+    const reader = createBrowserProjectGateway(async () => parent.directories.get('动效项目') ?? null)
+    const reopened = await reader.openProject()
+    expect(reopened?.motionDocument).toBe(serialized)
+
+    const motionFile = parent.directories.get('动效项目')?.files.get('motion.yaml')
+    if (!motionFile) throw new Error('motion file missing')
+    motionFile.contents = serializeMotionDocument(createEmptyMotionDocument())
+    await expect(gateway.saveMotionDocument(serialized)).rejects.toThrow('其他程序修改')
   })
 
   it('treats a missing component directory as empty and persists component changes', async () => {

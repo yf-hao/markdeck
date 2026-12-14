@@ -42,6 +42,10 @@ import {
 import { parsePresentation } from './markdown/parsePresentation'
 import { formatHeadingNumber } from './markdown/headingNumbering'
 import {
+  updateContentBlockSelection,
+  updateMotionTargetSelection,
+} from './renderer/contentBlockSelection'
+import {
   createContentBlockDuplicateInsertion,
   createPlainTextContentReplacement,
   duplicateContentBlockSource,
@@ -58,10 +62,12 @@ import {
   createProject,
   openProject,
   saveProjectDocument,
+  saveProjectMotionDocument,
   saveProjectShapeGraphics,
   saveProjectTheme,
 } from './project/application/projectUseCases'
 import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
+import { readBrowserMotionDraft, saveBrowserMotionDraft } from './project/adapters/browserMotionDraft'
 import { isDesktopApp, tauriProjectGateway } from './project/adapters/tauriProjectGateway'
 import { tauriComponentRepository } from './project/adapters/tauriComponentRepository'
 import {
@@ -84,6 +90,8 @@ import {
   createEmptyMotionDocument,
   hasContentBlockMotionTarget,
   motionDocumentSchema,
+  parseMotionDocument,
+  serializeMotionDocument,
   motionStepSchema,
   motionEffectIds,
   type ContentBlockPosition,
@@ -154,13 +162,34 @@ interface PlaybackPosition {
 const noMotionSteps: MotionDocument['slides'][string]['steps'] = []
 const noMotionDecorations: Record<string, MotionDecoration> = {}
 
-function readInitialDraft(): { markdown: string; error: string } {
+function readInitialDraft(): {
+  markdown: string
+  motionDocument: MotionDocument
+  error: string
+} {
+  let markdown = defaultMarkdown
   try {
-    return { markdown: localStorage.getItem('markdeck.lesson') ?? defaultMarkdown, error: '' }
+    markdown = localStorage.getItem('markdeck.lesson') ?? defaultMarkdown
   } catch (error) {
     return {
-      markdown: defaultMarkdown,
+      markdown,
+      motionDocument: createEmptyMotionDocument(),
       error: error instanceof Error ? `无法读取浏览器草稿：${error.message}` : '无法读取浏览器草稿。',
+    }
+  }
+  try {
+    return {
+      markdown,
+      motionDocument: readBrowserMotionDraft(localStorage),
+      error: '',
+    }
+  } catch (error) {
+    return {
+      markdown,
+      motionDocument: createEmptyMotionDocument(),
+      error: error instanceof Error
+        ? `无法读取浏览器动效草稿：${error.message}`
+        : '无法读取浏览器动效草稿。',
     }
   }
 }
@@ -223,13 +252,18 @@ function App() {
   const [contentIssues, setContentIssues] = useState<string[]>([])
   const [activeSlideIndex, setActiveSlideIndex] = useState(0)
   const [selectedContentBlockId, setSelectedContentBlockId] = useState<string | null>(null)
+  const [contentBlockSelection, setContentBlockSelection] = useState<{
+    slideId: string | null
+    ids: Set<string>
+  }>({ slideId: null, ids: new Set() })
   const [motionSelection, setMotionSelection] = useState<{
     slideId: string | null
     ids: Set<string>
   }>({ slideId: null, ids: new Set() })
   const [contentMode, setContentMode] = useState<ContentMode>('basic')
   const [isContentModeMenuOpen, setIsContentModeMenuOpen] = useState(false)
-  const [motionDocument, setMotionDocument] = useState<MotionDocument>(createEmptyMotionDocument)
+  const [motionDocument, setMotionDocument] = useState<MotionDocument>(initialDraft.motionDocument)
+  const [savedMotionDocument, setSavedMotionDocument] = useState<MotionDocument>(createEmptyMotionDocument)
   const [motionEffect, setMotionEffect] = useState<MotionEffectId>('fade-in')
   const [contentEditDraft, setContentEditDraft] = useState<ContentEditDraft | null>(null)
   const [slideViewMode, setSlideViewMode] = useState<'list' | 'thumbnails'>('list')
@@ -263,6 +297,7 @@ function App() {
   const playbackTransitionRef = useRef(false)
   const playbackEpochRef = useRef(0)
   const playbackPositionRef = useRef(playbackPosition)
+  const motionDraftSerializedRef = useRef(JSON.stringify(initialDraft.motionDocument))
   const updatePlaybackPosition = useCallback((position: PlaybackPosition) => {
     playbackPositionRef.current = position
     setPlaybackPosition(position)
@@ -286,10 +321,12 @@ function App() {
   const isThemeDirty = JSON.stringify(theme) !== JSON.stringify(savedTheme)
   const hasComponentDrafts = Object.keys(componentDrafts).length > 0
   const isShapeGraphicsDirty = JSON.stringify(shapeGraphics) !== JSON.stringify(savedShapeGraphics)
+  const isMotionDirty = JSON.stringify(motionDocument) !== JSON.stringify(savedMotionDocument)
   const isDirty = project !== null && (
     markdownText !== savedMarkdown
     || isThemeDirty
     || isShapeGraphicsDirty
+    || isMotionDirty
     || hasComponentDrafts
   )
 
@@ -385,6 +422,23 @@ function App() {
     }
   }
 
+  useEffect(() => {
+    if (project) return
+    const serializedState = JSON.stringify(motionDocument)
+    if (serializedState === motionDraftSerializedRef.current) return
+    try {
+      saveBrowserMotionDraft(localStorage, motionDocument)
+      motionDraftSerializedRef.current = serializedState
+      setStorageDiagnostic('')
+    } catch (error) {
+      setStorageDiagnostic(
+        error instanceof Error
+          ? `无法保存浏览器动效草稿：${error.message}`
+          : '无法保存浏览器动效草稿。',
+      )
+    }
+  }, [motionDocument, project])
+
   const uploadThemeAsset = async (file: File) => {
     if (!project) throw new Error('请先打开或创建项目，再上传主题图片。')
     if (file.size > 10 * 1024 * 1024) throw new Error('图片大小不能超过 10 MB。')
@@ -414,6 +468,7 @@ function App() {
   const installProjectSnapshot = async (snapshot: ProjectSnapshot) => {
     const loadedTheme = parseTheme(snapshot.theme)
     const loadedShapeGraphics = parseShapeGraphicDocument(snapshot.shapeGraphics)
+    const loadedMotionDocument = parseMotionDocument(snapshot.motionDocument)
     const loadedComponents = await listReusableComponents(componentRepository)
     setProject(snapshot)
     setMarkdownText(snapshot.content)
@@ -424,8 +479,9 @@ function App() {
     setComponentDrafts({})
     setShapeGraphics(loadedShapeGraphics)
     setSavedShapeGraphics(loadedShapeGraphics)
+    setMotionDocument(loadedMotionDocument)
+    setSavedMotionDocument(loadedMotionDocument)
     setSelectedShapeGraphicInstanceId(null)
-    setMotionDocument(createEmptyMotionDocument())
     setMotionSelection({ slideId: null, ids: new Set() })
   }
 
@@ -496,6 +552,16 @@ function App() {
           ? { ...current, shapeGraphics: serializedShapeGraphics }
           : current)
       }
+      if (isMotionDirty) {
+        const serializedMotionDocument = serializeMotionDocument(motionDocument)
+        await saveProjectMotionDocument(projectGateway, serializedMotionDocument)
+        const savedMotionDocumentValue = parseMotionDocument(serializedMotionDocument)
+        setMotionDocument(savedMotionDocumentValue)
+        setSavedMotionDocument(savedMotionDocumentValue)
+        setProject((current) => current
+          ? { ...current, motionDocument: serializedMotionDocument }
+          : current)
+      }
       if (componentDraftsToSave.length > 0) {
         for (const component of componentDraftsToSave) {
           const currentComponent = components.find((item) => item.id === component.id)
@@ -536,6 +602,8 @@ function App() {
     componentRepository,
     components,
     isDirty,
+    isMotionDirty,
+    motionDocument,
     isShapeGraphicsDirty,
     isThemeDirty,
     markdownText,
@@ -718,6 +786,7 @@ function App() {
 
   const clearContentSelection = () => {
     setSelectedContentBlockId(null)
+    setContentBlockSelection({ slideId: activeSlide?.id ?? null, ids: new Set() })
     setMotionSelection({ slideId: activeSlide?.id ?? null, ids: new Set() })
   }
 
@@ -982,7 +1051,10 @@ function App() {
     if (index >= 0) navigateToIndex(index)
   }
 
-  const selectContentBlock = (block: NonNullable<Slide['contentBlocks']>[number]) => {
+  const selectContentBlock = (
+    block: NonNullable<Slide['contentBlocks']>[number],
+    additive = false,
+  ) => {
     const editor = editorViewRef.current
     if (!editor) {
       setDiagnostic('Markdown 编辑器尚未就绪，无法定位源码。')
@@ -993,10 +1065,25 @@ function App() {
       return
     }
     setEditingDecoration(null)
-    setSelectedContentBlockId(block.id)
+    const sameSlide = contentBlockSelection.slideId === activeSlide?.id
+    const currentIds = sameSlide ? contentBlockSelection.ids : new Set<string>()
+    const nextIds = updateContentBlockSelection(currentIds, block.id, additive)
+    const currentPrimaryId = sameSlide ? selectedContentBlockId : null
+    const nextPrimaryId = nextIds.has(block.id)
+      ? block.id
+      : currentPrimaryId && nextIds.has(currentPrimaryId)
+        ? currentPrimaryId
+        : nextIds.values().next().value ?? null
+    setContentBlockSelection({ slideId: activeSlide?.id ?? null, ids: nextIds })
+    setSelectedContentBlockId(nextPrimaryId)
+    const selectedBlock = activeSlide?.contentBlocks?.find(({ id }) => id === nextPrimaryId)
+    const editorSelectionBlock = selectedBlock ?? block
     editor.dispatch({
-      selection: { anchor: block.sourceRange.start, head: block.sourceRange.end },
-      effects: EditorView.scrollIntoView(block.sourceRange.start, { y: 'center' }),
+      selection: {
+        anchor: editorSelectionBlock.sourceRange.start,
+        head: selectedBlock ? selectedBlock.sourceRange.end : editorSelectionBlock.sourceRange.start,
+      },
+      effects: EditorView.scrollIntoView(editorSelectionBlock.sourceRange.start, { y: 'center' }),
     })
     editor.focus()
     setDiagnostic('')
@@ -1013,14 +1100,14 @@ function App() {
     }
   }
 
-  const toggleMotionTarget = (block: ContentBlock) => {
+  const selectMotionTarget = (block: ContentBlock, additive = false) => {
     setEditingDecoration(null)
-    setMotionSelection((current) => {
-      const next = new Set(current.slideId === activeSlide?.id ? current.ids : [])
-      if (next.has(block.id)) next.delete(block.id)
-      else next.add(block.id)
-      return { slideId: activeSlide?.id ?? null, ids: next }
-    })
+    setMotionSelection((current) => updateMotionTargetSelection(
+      current,
+      activeSlide?.id ?? null,
+      block.id,
+      additive,
+    ))
     setDiagnostic('')
   }
 
@@ -1107,8 +1194,10 @@ function App() {
       }
       setMotionDocument(nextDocument)
       setEditingDecoration(null)
-      if (contentMode === 'basic') setSelectedContentBlockId(ids[0] ?? null)
-      else setMotionSelection({ slideId: slide.id, ids: new Set(ids) })
+      if (contentMode === 'basic') {
+        setSelectedContentBlockId(ids[0] ?? null)
+        setContentBlockSelection({ slideId: slide.id, ids: new Set(ids) })
+      } else setMotionSelection({ slideId: slide.id, ids: new Set(ids) })
       setIsShapeMenuOpen(false)
       setDiagnostic('')
     } catch (error) {
@@ -1159,11 +1248,15 @@ function App() {
     }
   }
 
-  const updateContentBlockPosition = (blockId: string, position: ContentBlockPosition) => {
+  const updateContentBlockPositions = (
+    updates: Readonly<Record<string, ContentBlockPosition>>,
+  ) => {
     if (!activeSlide) return
     const positions = { ...(motionDocument.contentPositions[activeSlide.id] ?? {}) }
-    if (position.offsetX === 0 && position.offsetY === 0) delete positions[blockId]
-    else positions[blockId] = position
+    for (const [blockId, position] of Object.entries(updates)) {
+      if (position.offsetX === 0 && position.offsetY === 0) delete positions[blockId]
+      else positions[blockId] = position
+    }
     const contentPositions = { ...motionDocument.contentPositions }
     if (Object.keys(positions).length === 0) delete contentPositions[activeSlide.id]
     else contentPositions[activeSlide.id] = positions
@@ -1314,6 +1407,7 @@ function App() {
       return
     }
     setSelectedContentBlockId(block.id)
+    setContentBlockSelection({ slideId: activeSlide?.id ?? null, ids: new Set([block.id]) })
     setDiagnostic('')
     setContentEditDraft({
       range: block.sourceRange,
@@ -1356,6 +1450,7 @@ function App() {
       editor.focus()
       setContentEditDraft(null)
       setSelectedContentBlockId(null)
+      setContentBlockSelection({ slideId: activeSlide?.id ?? null, ids: new Set() })
       setDiagnostic('')
     } catch (error) {
       setDiagnostic(error instanceof Error ? error.message : '无法写回预览编辑内容。')
@@ -1440,7 +1535,12 @@ function App() {
       const persistentId = duplicate.match(
         /<!--\s*markdeck:element\s+id="([^"]+)"\s*-->/,
       )?.[1]
-      setSelectedContentBlockId(persistentId ?? `source-${insertion.duplicateStart}`)
+      const selectedBlockId = persistentId ?? `source-${insertion.duplicateStart}`
+      setSelectedContentBlockId(selectedBlockId)
+      setContentBlockSelection({
+        slideId: activeSlide?.id ?? null,
+        ids: new Set([selectedBlockId]),
+      })
       setDiagnostic('')
     } catch (error) {
       event.preventDefault()
@@ -1540,58 +1640,10 @@ function App() {
     updatePlaybackPosition,
   ])
 
-  const reversePlayback = useCallback(async () => {
-    if (!activeSlide || !presentation || playbackTransitionRef.current) return
-    if (playbackStepIndex >= 0) {
-      const prepared = motionPlaybackRef.current
-      if (prepared?.slideId !== activeSlide.id || !prepared.playback) {
-        setDiagnostic(prepared?.error ?? '当前幻灯片的动效尚未准备好。')
-        return
-      }
-
-      const epoch = ++playbackEpochRef.current
-      playbackTransitionRef.current = true
-      try {
-        await prepared.playback.reverseStep(playbackStepIndex)
-        if (playbackEpochRef.current === epoch) {
-          updatePlaybackPosition({
-            slideId: activeSlide.id,
-            stepIndex: playbackStepIndex - 1,
-            restoreSteps: false,
-          })
-          setDiagnostic('')
-        }
-      } catch (error) {
-        if (
-          playbackEpochRef.current === epoch
-          && !(error instanceof DOMException && error.name === 'AbortError')
-        ) {
-          setDiagnostic(error instanceof Error ? error.message : '动效回退失败。')
-        }
-      } finally {
-        if (playbackEpochRef.current === epoch) playbackTransitionRef.current = false
-      }
-      return
-    }
-
-    const previousIndex = activeSlideIndex - 1
-    const previousSlide = presentation.slides[previousIndex]
-    if (!previousSlide) return
-    const previousStepCount = motionDocument.slides[previousSlide.id]?.steps.length ?? 0
-    setActiveSlideIndex(previousIndex)
-    updatePlaybackPosition({
-      slideId: previousSlide.id,
-      stepIndex: previousStepCount - 1,
-      restoreSteps: previousStepCount > 0,
-    })
-  }, [
-    activeSlide,
-    activeSlideIndex,
-    motionDocument,
-    playbackStepIndex,
-    presentation,
-    updatePlaybackPosition,
-  ])
+  const previousPlaybackPage = useCallback(() => {
+    if (!presentation || activeSlideIndex <= 0 || playbackTransitionRef.current) return
+    navigate(-1)
+  }, [activeSlideIndex, navigate, presentation])
 
   const exportHtml = async () => {
     if (!presentation) return
@@ -1605,7 +1657,7 @@ function App() {
         project?.assets ?? {},
         previewComponents,
         shapeGraphics,
-        motionDocument.contentPositions,
+        motionDocument,
       )
       setDiagnostic('已导出 MarkDeck 演示包。')
     } catch (error) {
@@ -1646,18 +1698,25 @@ function App() {
     }
 
     const position = playbackPositionRef.current
-    if (
-      position.slideId === activeSlide.id
+    const lastStepIndex = position.slideId === activeSlide.id
       && position.restoreSteps
       && position.stepIndex >= 0
-    ) {
+      ? Math.min(position.stepIndex, activeMotionSteps.length - 1)
+      : activeMotionSteps.length - 1
+    if (lastStepIndex >= 0) {
       const epoch = ++playbackEpochRef.current
       playbackTransitionRef.current = true
       void (async () => {
         try {
-          await playback.playThrough(position.stepIndex)
-          if (playbackEpochRef.current === epoch) {
-            updatePlaybackPosition({ ...position, restoreSteps: false })
+          for (let index = 0; index <= lastStepIndex; index += 1) {
+            await playback.playStep(index)
+            if (playbackEpochRef.current === epoch) {
+              updatePlaybackPosition({
+                slideId: activeSlide.id,
+                stepIndex: index,
+                restoreSteps: false,
+              })
+            }
           }
         } catch (error) {
           if (
@@ -1693,7 +1752,7 @@ function App() {
         void advancePlayback()
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault()
-        void reversePlayback()
+        previousPlaybackPage()
       } else if (event.key === 'Home') {
         navigateToIndex(0)
       } else if (event.key === 'End') {
@@ -1709,7 +1768,7 @@ function App() {
     isPlaying,
     navigateToIndex,
     presentation?.slides.length,
-    reversePlayback,
+    previousPlaybackPage,
   ])
 
   if (isPlaying && activeSlide && presentation) {
@@ -1744,11 +1803,11 @@ function App() {
         <div className="presentation-controls" aria-label="演示步骤控制">
           <button
             type="button"
-            aria-label="上一步"
-            disabled={playbackStepIndex < 0 && activeSlideIndex <= 0}
-            onClick={() => { void reversePlayback() }}
+            aria-label="上一页"
+            disabled={activeSlideIndex <= 0}
+            onClick={previousPlaybackPage}
           >
-            <ChevronLeft size={17} /> 上一步
+            <ChevronLeft size={17} /> 上一页
           </button>
           <span aria-live="polite">
             {activeMotionSteps.length > 0
@@ -1820,6 +1879,7 @@ function App() {
             <button
               className="button button-secondary"
               type="button"
+              aria-label="下一页"
               disabled={!isDirty || isSaving}
               onClick={() => void saveCurrentProject()}
               title="保存项目 (⌘/Ctrl+S)"
@@ -2219,7 +2279,7 @@ function App() {
             {contentMode === 'motion' && (
               <div className="motion-workbench">
                 <p className="motion-workbench-intro">
-                  点击右侧预览中的内容块来多选目标，再创建一个点击触发步骤。首次添加会为内容块写入稳定 UUID 锚点。
+                  单击右侧预览中的内容块可单选目标；按住 Shift 点击可加选或取消目标，再创建点击触发步骤。首次添加会为内容块写入稳定 UUID 锚点。
                 </p>
                 <section className="motion-workbench-section" aria-label="步骤效果">
                   <h3>新步骤效果</h3>
@@ -2282,7 +2342,7 @@ function App() {
                   )}
                 </section>
                 <p className="motion-workbench-note" role="status">
-                  动效暂存于当前编辑会话；应用内预演已接入，项目持久化和 HTML 导出仍待实现。
+                  动效会随项目保存；浏览器草稿会自动保存，重开后可继续编辑。
                 </p>
               </div>
             )}
@@ -2350,7 +2410,7 @@ function App() {
               </button>
             </div>
             {contentMode === 'motion' && (
-              <span className="motion-preview-hint">点击内容块以选择动效目标</span>
+              <span className="motion-preview-hint">点击单选；按住 Shift 点击可加选或取消</span>
             )}
             <span className="preview-theme">演示主题：{theme.name}</span>
             <button
@@ -2375,17 +2435,21 @@ function App() {
                 contentBlockDecorations={activeMotionDecorations}
                 contentBlockPositions={activeContentBlockPositions}
                 onUpdateContentDecoration={updateContentDecoration}
-                onUpdateContentBlockPosition={contentMode === 'basic' ? updateContentBlockPosition : undefined}
+                onUpdateContentBlockPositions={contentMode === 'basic' ? updateContentBlockPositions : undefined}
                 onClearContentSelection={clearContentSelection}
                 onNavigate={navigateTo}
                 selectedContentBlockId={contentMode === 'basic' ? selectedContentBlockId : null}
-                selectedContentBlockIds={contentMode === 'motion' ? selectedMotionTargetIds : undefined}
+                selectedContentBlockIds={contentMode === 'motion'
+                  ? selectedMotionTargetIds
+                  : contentMode === 'basic' && contentBlockSelection.slideId === activeSlide.id
+                    ? contentBlockSelection.ids
+                    : undefined}
                 shapeGraphicInstances={activeShapeGraphicInstances}
                 selectedShapeGraphicInstanceId={selectedShapeGraphicInstanceId}
                 interactiveShapeGraphics={contentMode === 'basic'}
                 onSelectShapeGraphicInstance={setSelectedShapeGraphicInstanceId}
                 onUpdateShapeGraphicInstance={updateActiveShapeGraphicInstance}
-                onSelectContentBlock={contentMode === 'basic' ? selectContentBlock : toggleMotionTarget}
+                onSelectContentBlock={contentMode === 'basic' ? selectContentBlock : selectMotionTarget}
                 onEditContentBlock={contentMode === 'basic' ? editContentBlock : undefined}
                 onEditContentDecoration={editContentDecoration}
               />

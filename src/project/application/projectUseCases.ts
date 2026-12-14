@@ -27,6 +27,13 @@ export function saveProjectShapeGraphics(
   return gateway.saveShapeGraphics(shapeGraphics)
 }
 
+export function saveProjectMotionDocument(
+  gateway: ProjectGateway,
+  motionDocument: string,
+): Promise<void> {
+  return gateway.saveMotionDocument(motionDocument)
+}
+
 export function deleteProjectTheme(gateway: ProjectGateway, path: string): Promise<ProjectSnapshot> {
   return gateway.deleteTheme(path)
 }

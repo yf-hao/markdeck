@@ -61,9 +61,12 @@ interface SlideViewProps {
   onUpdateShapeGraphicInstance?: (instance: ShapeGraphicInstance) => void
   onUpdateContentDecoration?: (blockId: string, decoration: MotionDecoration) => void
   onUpdateContentBlockPosition?: (blockId: string, position: ContentBlockPosition) => void
+  onUpdateContentBlockPositions?: (
+    positions: Readonly<Record<string, ContentBlockPosition>>,
+  ) => void
   onClearContentSelection?: () => void
   onEditContentDecoration?: (blockId: string) => void
-  onSelectContentBlock?: (block: ContentBlock) => void
+  onSelectContentBlock?: (block: ContentBlock, additive: boolean) => void
   onEditContentBlock?: (block: ContentBlock) => void
   selectedElementId?: string
   selectedElementIds?: Set<string>
@@ -134,11 +137,11 @@ interface ContentDecorationInteraction {
 
 interface ContentBlockPositionInteraction {
   pointerId: number
-  blockId: string
+  blockIds: string[]
   startX: number
   startY: number
   parentBounds: DOMRect
-  original: ContentBlockPosition
+  originalPositions: Record<string, ContentBlockPosition>
   moved: boolean
 }
 
@@ -341,6 +344,7 @@ export function SlideView({
   onUpdateShapeGraphicInstance,
   onUpdateContentDecoration,
   onUpdateContentBlockPosition,
+  onUpdateContentBlockPositions,
   onClearContentSelection,
   onEditContentDecoration,
   onSelectContentBlock,
@@ -370,8 +374,7 @@ export function SlideView({
     decoration: MotionDecoration
   } | null>(null)
   const [contentPositionPreview, setContentPositionPreview] = useState<{
-    blockId: string
-    position: ContentBlockPosition
+    [blockId: string]: ContentBlockPosition
   } | null>(null)
 
   useEffect(() => {
@@ -382,9 +385,9 @@ export function SlideView({
       const decoration = decorationPreview && blockId === decorationPreview.blockId
         ? decorationPreview.decoration
         : blockId ? contentBlockDecorations?.[blockId] : undefined
-      const position = contentPositionPreview && contentPositionPreview.blockId === blockId
-        ? contentPositionPreview.position
-        : blockId ? contentBlockPositions?.[blockId] : undefined
+      const position = blockId
+        ? contentPositionPreview?.[blockId] ?? contentBlockPositions?.[blockId]
+        : undefined
       element.classList.toggle(
         'is-content-selected',
         blockId === selectedContentBlockId
@@ -562,7 +565,7 @@ export function SlideView({
   }
 
   const handleContentBlockPositionPointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {
-    if (!onUpdateContentBlockPosition || event.button !== 0) return false
+    if ((!onUpdateContentBlockPositions && !onUpdateContentBlockPosition) || event.button !== 0) return false
     const target = event.target instanceof Element
       ? event.target.closest<HTMLElement>('[data-markdeck-id]')
       : null
@@ -574,26 +577,37 @@ export function SlideView({
 
     const parentBounds = target.parentElement?.getBoundingClientRect()
     if (!parentBounds || parentBounds.width === 0 || parentBounds.height === 0) return false
+    const blockIds = selectedContentBlockIds?.has(blockId)
+      ? [...selectedContentBlockIds]
+      : [blockId]
+    const originalPositions: Record<string, ContentBlockPosition> = {}
+    for (const selectedBlockId of blockIds) {
+      originalPositions[selectedBlockId] = contentBlockPositions?.[selectedBlockId]
+        ?? { offsetX: 0, offsetY: 0 }
+    }
     contentBlockPositionInteraction.current = {
       pointerId: event.pointerId,
-      blockId,
+      blockIds,
       startX: event.clientX,
       startY: event.clientY,
       parentBounds,
-      original: contentBlockPositions?.[blockId] ?? { offsetX: 0, offsetY: 0 },
+      originalPositions,
       moved: false,
     }
     target.setPointerCapture(event.pointerId)
     return true
   }
 
-  const getUpdatedContentBlockPosition = (
+  const getUpdatedContentBlockPositions = (
     active: ContentBlockPositionInteraction,
     event: ReactPointerEvent<HTMLElement>,
-  ): ContentBlockPosition => {
+  ): Record<string, ContentBlockPosition> => {
     const deltaX = ((event.clientX - active.startX) / active.parentBounds.width) * 100
     const deltaY = ((event.clientY - active.startY) / active.parentBounds.height) * 100
-    return moveContentBlockPosition(active.original, deltaX, deltaY)
+    return Object.fromEntries(active.blockIds.map((blockId) => [
+      blockId,
+      moveContentBlockPosition(active.originalPositions[blockId] ?? { offsetX: 0, offsetY: 0 }, deltaX, deltaY),
+    ]))
   }
 
   const updateContentBlockPositionInteraction = (event: ReactPointerEvent<HTMLElement>) => {
@@ -601,10 +615,7 @@ export function SlideView({
     if (!active || active.pointerId !== event.pointerId) return
     if (!active.moved && Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < 2) return
     active.moved = true
-    setContentPositionPreview({
-      blockId: active.blockId,
-      position: getUpdatedContentBlockPosition(active, event),
-    })
+    setContentPositionPreview(getUpdatedContentBlockPositions(active, event))
     event.preventDefault()
   }
 
@@ -615,10 +626,13 @@ export function SlideView({
     const active = contentBlockPositionInteraction.current
     if (!active || active.pointerId !== event.pointerId) return
     if (!canceled && active.moved) {
-      onUpdateContentBlockPosition?.(
-        active.blockId,
-        getUpdatedContentBlockPosition(active, event),
-      )
+      const positions = getUpdatedContentBlockPositions(active, event)
+      if (onUpdateContentBlockPositions) onUpdateContentBlockPositions(positions)
+      else {
+        Object.entries(positions).forEach(([blockId, position]) => {
+          onUpdateContentBlockPosition?.(blockId, position)
+        })
+      }
       suppressContentBlockClick.current = true
     }
     contentBlockPositionInteraction.current = null
@@ -1111,7 +1125,7 @@ export function SlideView({
           if (!(target instanceof Element) || target.closest('a,button,input,textarea,select')) return
           const targetId = target.closest<HTMLElement>('[data-markdeck-id]')?.dataset.markdeckId
           const contentBlock = slide.contentBlocks?.find((block) => block.id === targetId)
-          if (contentBlock) onSelectContentBlock(contentBlock)
+          if (contentBlock) onSelectContentBlock(contentBlock, event.shiftKey)
           else onClearContentSelection?.()
         } else if (interactive && event.target === event.currentTarget) {
           // 点击空白区域时取消选择

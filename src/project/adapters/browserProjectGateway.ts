@@ -11,6 +11,11 @@ import {
 } from '../domain/project'
 import { parseTheme } from '../domain/theme'
 import { parseShapeGraphicDocument } from '../domain/shapeGraphic'
+import {
+  createEmptyMotionDocument,
+  parseMotionDocument,
+  serializeMotionDocument,
+} from '../domain/motion'
 import { createBrowserComponentRepository } from './browserComponentRepository'
 import type { ComponentRepository } from '../domain/componentRepository'
 
@@ -47,11 +52,13 @@ interface BrowserOpenProject {
   savedContent: string
   savedTheme: string
   savedShapeGraphics: string
+  savedMotionDocument: string
   savedManifest: string
 }
 
 const defaultDocument = '# 新建演示文稿\n\n## 第一部分\n\n在这里开始编写 Markdown 内容。\n\n## 第二部分\n\n使用二级标题创建新的演示页面。\n'
 const defaultShapeGraphics = 'schemaVersion: 1\nslides: {}\n'
+const defaultMotionDocument = serializeMotionDocument(createEmptyMotionDocument())
 
 function getErrorName(error: unknown): string {
   return error instanceof DOMException ? error.name : ''
@@ -214,6 +221,8 @@ async function loadProject(root: BrowserDirectoryHandle): Promise<BrowserOpenPro
   const theme = await readProjectText(root, manifest.defaultTheme)
   const shapeGraphics = await readOptionalProjectText(root, 'graphics.yaml', defaultShapeGraphics)
   parseShapeGraphicDocument(shapeGraphics)
+  const motionDocument = await readOptionalProjectText(root, 'motion.yaml', defaultMotionDocument)
+  parseMotionDocument(motionDocument)
   const assets = await loadProjectAssets(root, theme)
   const themes = await loadProjectThemes(root)
   const snapshot = projectSnapshotSchema.parse({
@@ -221,6 +230,7 @@ async function loadProject(root: BrowserDirectoryHandle): Promise<BrowserOpenPro
     content,
     theme,
     shapeGraphics,
+    motionDocument,
     assets,
     themes,
   })
@@ -230,6 +240,7 @@ async function loadProject(root: BrowserDirectoryHandle): Promise<BrowserOpenPro
     savedContent: content,
     savedTheme: theme,
     savedShapeGraphics: shapeGraphics,
+    savedMotionDocument: motionDocument,
     savedManifest: manifestText,
     snapshot,
   }
@@ -271,6 +282,7 @@ async function createProjectFiles(root: BrowserDirectoryHandle, name: string): P
   await writeProjectText(root, 'project.yaml', stringifyYaml(manifest))
   await writeProjectText(root, 'lesson.md', defaultDocument)
   await writeProjectText(root, 'graphics.yaml', defaultShapeGraphics)
+  await writeProjectText(root, 'motion.yaml', defaultMotionDocument)
   await writeProjectText(root, 'themes/classroom.yaml', `schemaVersion: 1
 name: classroom
 colors:
@@ -466,6 +478,29 @@ export function createBrowserProjectGateway(
       }
       await writeProjectText(currentProject.root, 'graphics.yaml', shapeGraphics)
       currentProject.savedShapeGraphics = shapeGraphics
+    },
+
+    async saveMotionDocument(motionDocument) {
+      if (!currentProject) throw new Error('当前没有打开的项目。')
+      parseMotionDocument(motionDocument)
+      const currentMotionDocument = await readOptionalProjectText(
+        currentProject.root,
+        'motion.yaml',
+        defaultMotionDocument,
+      )
+      if (currentMotionDocument !== currentProject.savedMotionDocument) {
+        throw new Error('动效文件已被其他程序修改。请先重新打开项目，再继续编辑。')
+      }
+      const latestMotionDocument = await readOptionalProjectText(
+        currentProject.root,
+        'motion.yaml',
+        defaultMotionDocument,
+      )
+      if (latestMotionDocument !== currentProject.savedMotionDocument) {
+        throw new Error('动效文件已被其他程序修改。请先重新打开项目，再继续编辑。')
+      }
+      await writeProjectText(currentProject.root, 'motion.yaml', motionDocument)
+      currentProject.savedMotionDocument = motionDocument
     },
 
     async activateTheme(path) {

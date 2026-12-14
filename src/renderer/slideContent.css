@@ -114,6 +114,8 @@
 
 .has-content-selection .layout-element-content [data-markdeck-id] {
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .has-content-selection .layout-element-content [data-markdeck-id]:hover {
@@ -145,8 +147,8 @@
 
 .layout-element-content [data-markdeck-id].has-motion-background {
   position: relative;
-  left: var(--markdeck-motion-offset-x, 0%);
-  top: var(--markdeck-motion-offset-y, 0%);
+  left: calc(var(--markdeck-content-offset-x, 0%) + var(--markdeck-motion-offset-x, 0%));
+  top: calc(var(--markdeck-content-offset-y, 0%) + var(--markdeck-motion-offset-y, 0%));
   box-sizing: border-box;
   width: var(--markdeck-motion-width, 100%);
   min-height: var(--markdeck-motion-height, 0%);

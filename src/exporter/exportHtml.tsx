@@ -3,12 +3,18 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { Presentation } from '../core/model'
 import { defaultTheme, getThemeCss, type PresentationTheme } from '../project/domain/theme'
 import type { ReusableComponent } from '../project/domain/reusableComponent'
-import type { ContentBlockPosition } from '../project/domain/motion'
+import {
+  createEmptyMotionDocument,
+  motionDocumentSchema,
+  type MotionDocument,
+} from '../project/domain/motion'
 import {
   createEmptyShapeGraphicDocument,
   type ShapeGraphicDocument,
 } from '../project/domain/shapeGraphic'
 import { SlideView } from '../renderer/SlideView'
+import { getWaapiKeyframes } from '../renderer/motion/waapiMotionEngine'
+import { validateMotionTargets } from '../renderer/motion/slideMotionPlayback'
 import slideContentCss from '../renderer/slideContent.css?raw'
 
 export interface ExportAssets {
@@ -28,6 +34,7 @@ body{min-height:100vh;display:flex;flex-direction:column}
 .player-main{flex:1;display:grid;place-items:center;padding:24px}
 .slide{display:none;width:min(94vw,calc((100vh - 112px)*16/9));aspect-ratio:16/9;overflow:auto;background:var(--slide-background,#fff);color:var(--slide-foreground,#172033);box-shadow:0 24px 80px #0006;padding:0;font-size:clamp(16px,2vw,28px)}
 .slide.active{display:flex;flex-direction:column;justify-content:center}
+.player-main>.slide:not(.active){display:none}
 .player-controls{height:64px;display:flex;align-items:center;justify-content:center;gap:16px}
 .player-controls button:disabled{opacity:.45;cursor:default}
 html:fullscreen,html:fullscreen body{width:100%;height:100%;overflow:hidden;margin:0;padding:0}
@@ -51,6 +58,23 @@ function escapeHtml(text: string): string {
   })
 }
 
+function colorWithOpacity(color: string, opacity: number): string {
+  const match = color.match(/^#([0-9a-f]{6})$/i)
+  if (!match?.[1]) throw new Error(`无效的动效背景颜色：${color}`)
+  const value = Number.parseInt(match[1], 16)
+  const red = value >> 16
+  const green = (value >> 8) & 255
+  const blue = value & 255
+  return `rgba(${red}, ${green}, ${blue}, ${opacity / 100})`
+}
+
+function serializeInlineScriptData(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+}
+
 function embedKatexFonts(css: string, fonts: Record<string, string>): string {
   const withWoff2 = css.replace(/url\(fonts\/([^)]+\.woff2)\)/g, (_url, filename: string) => {
     const dataUri = fonts[filename]
@@ -67,12 +91,33 @@ export function buildExportHtml(
   projectAssets: Record<string, string> = {},
   components: ReusableComponent[] = [],
   shapeGraphics: ShapeGraphicDocument = createEmptyShapeGraphicDocument(),
-  contentBlockPositions: Readonly<Record<string, Readonly<Record<string, ContentBlockPosition>>>> = {},
+  motionDocument: MotionDocument = createEmptyMotionDocument(),
 ): string {
-  const serializedContentBlockPositions = JSON.stringify(contentBlockPositions)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026')
+  const validatedMotionDocument = motionDocumentSchema.parse(motionDocument)
+  const motionBySlide = Object.fromEntries(presentation.slides.map((slide) => {
+    const motion = validatedMotionDocument.slides[slide.id] ?? { steps: [], decorations: {} }
+    validateMotionTargets(slide, motion.steps, motion.decorations)
+    return [slide.id, {
+      steps: motion.steps.map((step) => ({
+        ...step,
+        keyframes: getWaapiKeyframes(step),
+      })),
+      decorations: Object.fromEntries(Object.entries(motion.decorations).map(([blockId, decoration]) => [
+        blockId,
+        {
+          ...decoration,
+          backgroundColor: colorWithOpacity(
+            decoration.customColor ?? theme.colors[decoration.colorToken],
+            decoration.opacity,
+          ),
+        },
+      ])),
+    }]
+  }))
+  const serializedContentBlockPositions = serializeInlineScriptData(
+    validatedMotionDocument.contentPositions,
+  )
+  const serializedMotionBySlide = serializeInlineScriptData(motionBySlide)
   const fontFaceCss = `
 @font-face {
   font-family: 'Microsoft YaHei';
@@ -115,6 +160,7 @@ export function buildExportHtml(
 (() => {
   const slides = [...document.querySelectorAll('.slide')];
   const contentBlockPositions = ${serializedContentBlockPositions};
+  const motionBySlide = ${serializedMotionBySlide};
   slides.forEach((slide) => {
     const positions = contentBlockPositions[slide.dataset.id];
     if (!positions) return;
@@ -127,32 +173,183 @@ export function buildExportHtml(
       block.style.setProperty('--markdeck-content-offset-y', position.offsetY + '%');
     });
   });
+  const prepareSlidePlayback = (slide) => {
+    const config = motionBySlide[slide.dataset.id] || { steps: [], decorations: {} };
+    const elements = new Map([...slide.querySelectorAll('[data-markdeck-id]')].map((element) => [element.dataset.markdeckId, element]));
+    Object.entries(config.decorations).forEach(([blockId, decoration]) => {
+      const element = elements.get(blockId);
+      if (!element) return;
+      element.classList.add('has-motion-background');
+      element.style.setProperty('--markdeck-motion-background', decoration.backgroundColor);
+      element.style.setProperty('--markdeck-motion-offset-x', decoration.offsetX + '%');
+      element.style.setProperty('--markdeck-motion-offset-y', decoration.offsetY + '%');
+      element.style.setProperty('--markdeck-motion-width', decoration.widthPercent + '%');
+      element.style.setProperty('--markdeck-motion-height', decoration.minHeightPercent + '%');
+      element.style.setProperty('--markdeck-motion-padding', decoration.paddingEm + 'em');
+    });
+
+    const firstTargetStep = new Map();
+    config.steps.forEach((step, index) => {
+      step.targets.forEach((target) => {
+        if (!firstTargetStep.has(target.id)) firstTargetStep.set(target.id, index);
+      });
+    });
+    const activeAnimations = new Set();
+    const createAnimation = (step, element) => {
+      const animation = element.animate(step.keyframes, {
+        duration: step.durationMs,
+        delay: step.delayMs,
+        easing: step.easing,
+        fill: 'both',
+      });
+      animation.pause();
+      animation.currentTime = 0;
+      activeAnimations.add(animation);
+      return animation;
+    };
+    const entryAnimations = new Map();
+    config.steps.forEach((step, index) => {
+      if (step.effect === 'emphasis') return;
+      const handles = new Map();
+      step.targets.forEach((target) => {
+        if (firstTargetStep.get(target.id) !== index) return;
+        const element = elements.get(target.id);
+        if (!element) throw new Error('无法在导出页面中找到动效目标：' + target.id);
+        handles.set(target.id, createAnimation(step, element));
+      });
+      if (handles.size > 0) entryAnimations.set(index, handles);
+    });
+    return {
+      steps: config.steps,
+      elements,
+      entryAnimations,
+      activeAnimations,
+      createAnimation,
+      cancel() {
+        activeAnimations.forEach((animation) => animation.cancel());
+        activeAnimations.clear();
+      },
+    };
+  };
+  const runStep = async (playback, index) => {
+    const step = playback.steps[index];
+    if (!step) throw new Error('动效步骤 ' + (index + 1) + ' 不存在。');
+    const entryHandles = playback.entryAnimations.get(index);
+    const transientAnimations = [];
+    const animations = [];
+    step.targets.forEach((target) => {
+      let animation = entryHandles && entryHandles.get(target.id);
+      if (!animation) {
+        const element = playback.elements.get(target.id);
+        if (!element) throw new Error('无法在导出页面中找到动效目标：' + target.id);
+        animation = playback.createAnimation(step, element);
+        transientAnimations.push(animation);
+      }
+      animation.currentTime = 0;
+      animation.playbackRate = 1;
+      animation.play();
+      animations.push(animation);
+    });
+    try {
+      await Promise.all(animations.map((animation) => animation.finished));
+    } finally {
+      transientAnimations.forEach((animation) => {
+        animation.cancel();
+        playback.activeAnimations.delete(animation);
+      });
+    }
+  };
   const count = document.getElementById('page-count');
   const previous = document.getElementById('previous');
   const next = document.getElementById('next');
   const status = document.getElementById('player-status');
   let current = 0;
-  const show = (index) => {
+  let stepIndex = -1;
+  let transitioning = false;
+  let currentPlayback = null;
+  const updateCount = () => {
+    const stepCount = currentPlayback ? currentPlayback.steps.length : 0;
+    const stepStatus = stepCount > 0 ? ' · 动效 ' + Math.max(0, stepIndex + 1) + ' / ' + stepCount : '';
+    count.textContent = '第 ' + (current + 1) + ' / ' + slides.length + ' 页' + stepStatus;
+    previous.disabled = transitioning || (current === 0 && stepIndex < 0);
+    next.disabled = transitioning || (
+      current === slides.length - 1
+      && stepIndex >= stepCount - 1
+    );
+  };
+  const show = async (index, restoreStep = -1) => {
+    currentPlayback && currentPlayback.cancel();
     current = Math.max(0, Math.min(index, slides.length - 1));
     slides.forEach((slide, i) => slide.classList.toggle('active', i === current));
-    count.textContent = (current + 1) + ' / ' + slides.length;
-    previous.disabled = current === 0;
-    next.disabled = current === slides.length - 1;
+    stepIndex = -1;
+    try {
+      currentPlayback = prepareSlidePlayback(slides[current]);
+      status.textContent = '';
+    } catch (error) {
+      currentPlayback = null;
+      status.textContent = error instanceof Error ? error.message : '无法准备当前页动效。';
+    }
+    updateCount();
+    if (!currentPlayback) return;
+    const lastStep = restoreStep < 0
+      ? currentPlayback.steps.length - 1
+      : Math.min(restoreStep, currentPlayback.steps.length - 1);
+    if (lastStep < 0) return;
+    transitioning = true;
+    updateCount();
+    try {
+      for (let index = 0; index <= lastStep; index += 1) {
+        await runStep(currentPlayback, index);
+        stepIndex = index;
+        updateCount();
+      }
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : '动效恢复失败。';
+    } finally {
+      transitioning = false;
+      updateCount();
+    }
   };
-  previous.addEventListener('click', () => show(current - 1));
-  next.addEventListener('click', () => show(current + 1));
+  const advance = async () => {
+    if (transitioning) return;
+    if (currentPlayback && stepIndex + 1 < currentPlayback.steps.length) {
+      transitioning = true;
+      updateCount();
+      try {
+        await runStep(currentPlayback, stepIndex + 1);
+        stepIndex += 1;
+        status.textContent = '';
+      } catch (error) {
+        status.textContent = error instanceof Error ? error.message : '动效播放失败。';
+      } finally {
+        transitioning = false;
+        updateCount();
+      }
+    } else if (current < slides.length - 1) {
+      await show(current + 1);
+    }
+  };
+  const goPrevious = async () => {
+    if (transitioning || current <= 0) return;
+    const previousSlide = slides[current - 1];
+    if (!previousSlide) return;
+    const previousSteps = motionBySlide[previousSlide.dataset.id]?.steps.length ?? 0;
+    await show(current - 1, previousSteps - 1);
+  };
+  previous.addEventListener('click', () => { void goPrevious(); });
+  next.addEventListener('click', () => { void advance(); });
   document.querySelectorAll('[data-slide]').forEach((button) => {
     button.addEventListener('click', () => {
       const target = slides.findIndex((slide) => slide.dataset.id === button.dataset.slide);
-      if (target >= 0) show(target);
+      if (target >= 0 && !transitioning) void show(target);
     });
   });
   document.addEventListener('keydown', (event) => {
     if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input,textarea,select'))) return;
-    if (event.key === 'ArrowRight' || event.code === 'Space') { event.preventDefault(); show(current + 1); }
-    if (event.key === 'ArrowLeft') { event.preventDefault(); show(current - 1); }
-    if (event.key === 'Home') show(0);
-    if (event.key === 'End') show(slides.length - 1);
+    if (event.key === 'ArrowRight' || event.code === 'Space') { event.preventDefault(); void advance(); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); void goPrevious(); }
+    if (event.key === 'Home' && !transitioning) void show(0);
+    if (event.key === 'End' && !transitioning) void show(slides.length - 1);
   }, true);
   document.getElementById('fullscreen').addEventListener('click', () => {
     if (document.fullscreenElement) {
@@ -182,7 +379,7 @@ export function buildExportHtml(
       document.body.style.padding = '0';
     }
   });
-  show(0);
+  void show(0);
 })();
 </script>
 </body>
@@ -196,7 +393,7 @@ export async function buildPresentationArchive(
   projectAssets: Record<string, string> = {},
   components: ReusableComponent[] = [],
   shapeGraphics: ShapeGraphicDocument = createEmptyShapeGraphicDocument(),
-  contentBlockPositions: Readonly<Record<string, Readonly<Record<string, ContentBlockPosition>>>> = {},
+  motionDocument: MotionDocument = createEmptyMotionDocument(),
 ): Promise<Blob> {
   const zip = new JSZip()
   zip.file('index.html', buildExportHtml(
@@ -206,7 +403,7 @@ export async function buildPresentationArchive(
     projectAssets,
     components,
     shapeGraphics,
-    contentBlockPositions,
+    motionDocument,
   ))
   
   // 添加字体文件到 fonts 目录
@@ -228,7 +425,7 @@ export async function downloadPresentation(
   projectAssets: Record<string, string> = {},
   components: ReusableComponent[] = [],
   shapeGraphics: ShapeGraphicDocument = createEmptyShapeGraphicDocument(),
-  contentBlockPositions: Readonly<Record<string, Readonly<Record<string, ContentBlockPosition>>>> = {},
+  motionDocument: MotionDocument = createEmptyMotionDocument(),
 ): Promise<void> {
   const response = await fetch(`${import.meta.env.BASE_URL}generated/export-assets.json`)
   if (!response.ok) {
@@ -242,7 +439,7 @@ export async function downloadPresentation(
     projectAssets,
     components,
     shapeGraphics,
-    contentBlockPositions,
+    motionDocument,
   )
   const url = URL.createObjectURL(archive)
   const anchor = document.createElement('a')

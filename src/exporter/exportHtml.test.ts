@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import JSZip from 'jszip'
 import { buildExportHtml, buildPresentationArchive } from './exportHtml'
@@ -6,6 +7,7 @@ import type { Presentation } from '../core/model'
 import { defaultTheme } from '../project/domain/theme'
 import { createDefaultReusableComponent } from '../project/domain/reusableComponent'
 import { createEmptyShapeGraphicDocument } from '../project/domain/shapeGraphic'
+import { createEmptyMotionDocument, motionDocumentSchema } from '../project/domain/motion'
 import { parsePresentation } from '../markdown/parsePresentation'
 
 afterEach(() => {
@@ -27,6 +29,13 @@ describe('buildExportHtml', () => {
           layout: 'single',
           html: '<p>方程</p>',
         },
+        {
+          id: 'slide-focus',
+          type: 'content',
+          title: '焦点页',
+          layout: 'focus',
+          html: '<p>尚未激活的焦点页</p>',
+        },
       ],
     }
 
@@ -36,9 +45,12 @@ describe('buildExportHtml', () => {
     expect(html).toContain('document.documentElement.requestFullscreen()')
     expect(html).toContain('data:font/woff2;base64,')
     expect(html).toContain('id="next"')
+    expect(html).toContain('id="previous" type="button">上一页')
     expect(html).toContain('html:fullscreen .player-controls{display:none}')
+    expect(html).toContain('.player-main>.slide:not(.active){display:none}')
     expect(html).toContain("event.code === 'Space'")
     expect(html).toContain('class="presentation-slide slide layout-canvas layout-content layout-single"')
+    expect(html).toContain('class="presentation-slide slide layout-canvas layout-content layout-focus"')
     expect(html).toContain('.toc-list button')
     expect(html).toContain('3.125cqw')
 
@@ -120,6 +132,10 @@ describe('buildExportHtml', () => {
       }],
     }
 
+    const motionDocument = motionDocumentSchema.parse({
+      ...createEmptyMotionDocument(),
+      contentPositions: { 'slide-1': { 'source-42': { offsetX: 24, offsetY: -10 } } },
+    })
     const html = buildExportHtml(
       presentation,
       assets,
@@ -127,13 +143,199 @@ describe('buildExportHtml', () => {
       {},
       [],
       createEmptyShapeGraphicDocument(),
-      { 'slide-1': { 'source-42': { offsetX: 24, offsetY: -10 } } },
+      motionDocument,
     )
 
     expect(html).toContain('data-markdeck-id="source-42"')
     expect(html).toContain('const contentBlockPositions = {"slide-1":{"source-42":{"offsetX":24,"offsetY":-10}}};')
     expect(html).toContain("block.classList.add('has-content-position')")
     expect(html).toContain("block.style.setProperty('--markdeck-content-offset-x', position.offsetX + '%')")
+  })
+
+  it('automatically plays slide motion on entry and returns to the previous page', async () => {
+    const assetFile = new URL('../../public/generated/export-assets.json', import.meta.url)
+    const assets = JSON.parse(await readFile(assetFile, 'utf8'))
+    const targetId = 'a4d3e825-2af0-42bc-bec1-a76295a550d1'
+    const presentation: Presentation = {
+      metadata: { title: '动效导出', theme: 'classroom', numberedHeadings: false },
+      outline: [],
+      slides: [{
+        id: 'slide-1',
+        type: 'content',
+        title: '动效导出',
+        layout: 'single',
+        html: `<p data-markdeck-id="${targetId}">依次显示的内容</p>`,
+        contentBlocks: [{
+          id: targetId,
+          kind: 'paragraph',
+          html: '',
+          sourceRange: { start: 0, end: 8 },
+        }],
+      }, {
+        id: 'slide-2',
+        type: 'content',
+        title: '下一页',
+        layout: 'single',
+        html: '<p>下一页内容</p>',
+      }],
+    }
+    const motionDocument = motionDocumentSchema.parse({
+      schemaVersion: 1,
+      slides: {
+        'slide-1': {
+          steps: [{
+            id: '47d855f2-d0b4-4a34-86af-1f938a2df5bf',
+            effect: 'fade-in',
+            targets: [{ kind: 'content-block', id: targetId }],
+            durationMs: 300,
+            delayMs: 0,
+            easing: 'ease-out',
+          }],
+          decorations: {
+            [targetId]: {
+              type: 'rectangle-background',
+              colorToken: 'accent',
+              opacity: 30,
+              offsetX: 0,
+              offsetY: 0,
+              widthPercent: 100,
+              minHeightPercent: 0,
+              paddingEm: 0.5,
+            },
+          },
+        },
+      },
+      contentPositions: {
+        'slide-1': {
+          [targetId]: { offsetX: 24, offsetY: -10 },
+        },
+      },
+    })
+
+    const html = buildExportHtml(
+      presentation,
+      assets,
+      defaultTheme,
+      {},
+      [],
+      createEmptyShapeGraphicDocument(),
+      motionDocument,
+    )
+
+    expect(html).toContain('"effect":"fade-in"')
+    expect(html).toContain('"keyframes":[{"opacity":0},{"opacity":1}]')
+    expect(html).toContain('animation.playbackRate = 1')
+    expect(html).toContain("element.classList.add('has-motion-background')")
+    expect(html).toContain("block.classList.add('has-content-position')")
+    expect(html).toContain('left: calc(var(--markdeck-content-offset-x, 0%) + var(--markdeck-motion-offset-x, 0%))')
+    expect(html).toContain('top: calc(var(--markdeck-content-offset-y, 0%) + var(--markdeck-motion-offset-y, 0%))')
+    expect(html).toContain("' · 动效 ' + Math.max")
+
+    const blockClasses = new Set<string>()
+    const blockStyles = new Map<string, string>()
+    const animations: Array<{
+      keyframes: Keyframe[]
+      playbackRate: number
+      plays: number
+    }> = []
+    const block = {
+      dataset: { markdeckId: targetId },
+      classList: {
+        add: (...classes: string[]) => classes.forEach((className) => blockClasses.add(className)),
+      },
+      style: {
+        setProperty: (name: string, value: string) => blockStyles.set(name, value),
+      },
+      animate: (keyframes: Keyframe[]) => {
+        const animation = {
+          keyframes,
+          playbackRate: 1,
+          plays: 0,
+          currentTime: 0,
+          pause: () => undefined,
+          play() {
+            this.plays += 1
+          },
+          cancel: () => undefined,
+          finished: Promise.resolve(),
+        }
+        animations.push(animation)
+        return animation
+      },
+    }
+    const slideClasses = new Set<string>()
+    const slide = {
+      dataset: { id: 'slide-1' },
+      classList: {
+        toggle: (className: string, enabled: boolean) => {
+          if (enabled) slideClasses.add(className)
+          else slideClasses.delete(className)
+        },
+      },
+      querySelectorAll: () => [block],
+    }
+    const nextSlideClasses = new Set<string>()
+    const nextSlide = {
+      dataset: { id: 'slide-2' },
+      classList: {
+        toggle: (className: string, enabled: boolean) => {
+          if (enabled) nextSlideClasses.add(className)
+          else nextSlideClasses.delete(className)
+        },
+      },
+      querySelectorAll: () => [],
+    }
+    const controls = new Map<string, {
+      disabled: boolean
+      textContent: string
+      addEventListener: (type: string, handler: () => void) => void
+      listeners: Map<string, () => void>
+    }>()
+    for (const id of ['page-count', 'previous', 'next', 'player-status', 'fullscreen']) {
+      const listeners = new Map<string, () => void>()
+      controls.set(id, {
+        disabled: false,
+        textContent: '',
+        addEventListener: (type, handler) => listeners.set(type, handler),
+        listeners,
+      })
+    }
+    const document = {
+      querySelectorAll: (selector: string) => selector === '.slide' ? [slide, nextSlide] : [],
+      getElementById: (id: string) => controls.get(id),
+      addEventListener: () => undefined,
+      documentElement: {},
+      body: { style: {} },
+    }
+    const script = html.match(/<script>\s*([\s\S]*?)\s*<\/script>/)?.[1]
+    if (!script) throw new Error('Expected the exported player script.')
+    runInNewContext(script, { document })
+
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(blockClasses).toContain('has-motion-background')
+    expect(blockStyles.get('--markdeck-motion-background')).toMatch(/^rgba\(/)
+    expect(animations[0]?.plays).toBe(1)
+    expect(controls.get('page-count')?.textContent).toContain('第 1 / 2 页')
+    expect(controls.get('page-count')?.textContent).toContain('动效 1 / 1')
+
+    const nextClick = controls.get('next')?.listeners.get('click')
+    if (!nextClick) throw new Error('Expected the next-step handler.')
+    nextClick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(slideClasses).not.toContain('active')
+    expect(nextSlideClasses).toContain('active')
+    expect(controls.get('page-count')?.textContent).toContain('第 2 / 2 页')
+
+    const previousClick = controls.get('previous')?.listeners.get('click')
+    if (!previousClick) throw new Error('Expected the previous-page handler.')
+    previousClick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(slideClasses).toContain('active')
+    expect(nextSlideClasses).not.toContain('active')
+    expect(animations).toHaveLength(2)
+    expect(animations[1]?.plays).toBe(1)
+    expect(controls.get('page-count')?.textContent).toContain('第 1 / 2 页')
+    expect(controls.get('page-count')?.textContent).toContain('动效 1 / 1')
   })
 
   it('includes generated reusable component styles in exported slides', async () => {
