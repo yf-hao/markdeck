@@ -111,7 +111,7 @@ export function renderShapeComponent(
     textShape ? textShape.y + textShape.height : 0,
   )
   const textContentStyle = textShape
-    ? `${selector}>.reusable-component-text{position:absolute;left:${textShape.x}%;top:${textShape.y}%;width:max-content;height:auto;box-sizing:border-box;overflow-wrap:anywhere;padding:${paddingEm}em;background-color:${getFillColor(textShape)};border-radius:${textShape.radius}%;z-index:1}
+    ? `${selector}>.reusable-component-text{position:absolute;left:${textShape.x}%;top:${textShape.y}%;width:max-content;max-width:${textShape.width}%;height:auto;box-sizing:border-box;overflow-wrap:anywhere;padding:${paddingEm}em;background-color:${getFillColor(textShape)};border-radius:${textShape.radius}%;z-index:1}
 ${selector}>.reusable-component-text>*:first-child{margin-top:0}
 ${selector}>.reusable-component-text>*:last-child{margin-bottom:0}`
     : `${selector}>.reusable-component-text{display:none}`
@@ -137,14 +137,19 @@ export function renderShapeComponentInline(
   const textColorStyle = !textShape
     ? 'color:transparent;'
     : component.textColor ? `color:${component.textColor};` : ''
-  const textContentStyle = textShape
-    ? `${selector}>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;left:${textShape.x - bounds.x}cqw;top:${textShape.y - bounds.y}cqh;width:max-content;max-width:100%;height:auto;box-sizing:border-box;overflow-wrap:anywhere;padding:${component.layout.paddingEm}em;background-color:${getFillColor(textShape)};border-radius:${textShape.radius}%}`
-    : ''
   const fallbackPadding = textShape ? '' : 'padding:0.1em 0.2em;'
+  const textOffsetX = textShape ? Math.max(0, textShape.x - bounds.x) : 0
+  const textOffsetY = textShape ? Math.max(0, textShape.y - bounds.y) : 0
+  const inlinePadding = textShape
+    ? `padding:${textOffsetY}cqh 0 0 ${textOffsetX}cqw;`
+    : fallbackPadding
+  const textContentStyle = textShape
+    ? `${selector}>.reusable-component-text{position:relative;display:block;z-index:1;width:fit-content;max-width:100%;height:auto;box-sizing:border-box;padding:${component.layout.paddingEm}em;background-color:${getFillColor(textShape)};border-radius:${textShape.radius}%}`
+    : ''
 
-  return `${selector}{position:relative;isolation:isolate;display:inline;box-sizing:border-box;${textColorStyle}vertical-align:baseline;overflow:visible;${fallbackPadding}}
-${selector}::before{content:"";position:absolute;left:0;top:0;width:${bounds.width}cqw;height:${bounds.height}cqh;z-index:0;pointer-events:none;background-image:url("${image}");background-repeat:no-repeat;background-size:100% 100%}
-${selector}::after{content:"";position:absolute;left:0;top:0;width:${bounds.width}cqw;height:${bounds.height}cqh;z-index:2;pointer-events:none;outline:2px solid var(--theme-accent,#2874e8);outline-offset:3px;opacity:0}
+  return `${selector}{position:relative;isolation:isolate;display:inline-block;box-sizing:border-box;max-width:100%;${textColorStyle}overflow:visible;${inlinePadding}}
+${selector}::before{content:"";position:absolute;left:0cqw;top:0cqh;width:${bounds.width}cqw;height:${bounds.height}cqh;z-index:0;pointer-events:none;background-image:url("${image}");background-repeat:no-repeat;background-size:100% 100%}
+${selector}::after{content:"";position:absolute;left:0cqw;top:0cqh;width:${bounds.width}cqw;height:${bounds.height}cqh;z-index:2;pointer-events:none;outline:2px solid var(--theme-accent,#2874e8);outline-offset:3px;opacity:0}
 ${textContentStyle}`
 }
 

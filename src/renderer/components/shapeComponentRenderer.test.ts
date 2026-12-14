@@ -88,7 +88,7 @@ describe('shape component renderer', () => {
 
     expect(styles).toContain('min-height:100%;padding:0')
     expect(styles).toContain(
-      '.text-region>.reusable-component-text{position:absolute;left:20%;top:30%;width:max-content;height:auto;box-sizing:border-box;overflow-wrap:anywhere;padding:0.5em;',
+      '.text-region>.reusable-component-text{position:absolute;left:20%;top:30%;width:max-content;max-width:40%;height:auto;box-sizing:border-box;overflow-wrap:anywhere;padding:0.5em;',
     )
     expect(styles).not.toContain('.text-region>.reusable-component-text{display:none}')
   })
@@ -104,7 +104,7 @@ describe('shape component renderer', () => {
     expect(styles).toContain('.hidden-text>.reusable-component-text{display:none}')
   })
 
-  it('wraps inline text in one background box and positions shapes on a local artboard', () => {
+  it('keeps inline text naturally wrapped while reserving its configured canvas offset', () => {
     const component = createDefaultReusableComponent('shape', 'inline-shape', '行内形状')
     if (component.type !== 'shape') throw new Error('Expected a shape component.')
     const textShape = component.shapes[0]
@@ -120,20 +120,24 @@ describe('shape component renderer', () => {
     const image = styles.match(/background-image:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1]
     const svg = decodeURIComponent((image ?? '').replace('data:image/svg+xml,', ''))
 
-    expect(styles).toContain('.inline-shape{position:relative;isolation:isolate;display:inline;')
+    expect(styles).toContain(
+      '.inline-shape{position:relative;isolation:isolate;display:inline-block;box-sizing:border-box;max-width:100%;color:#123456;overflow:visible;padding:10cqh 0 0 20cqw;',
+    )
     expect(styles).toContain('color:#123456;')
-    expect(styles).toContain('vertical-align:baseline;overflow:visible')
+    expect(styles).toContain('overflow:visible')
     expect(styles).not.toContain('min-width:')
     expect(styles).not.toContain('min-height:')
-    expect(styles).toContain('.inline-shape::before{content:"";position:absolute;left:0;top:0;width:40cqw;height:11cqh')
+    expect(styles).toContain('.inline-shape::before{content:"";position:absolute;left:0cqw;top:0cqh;width:40cqw;height:11cqh')
     expect(styles).toContain(
-      '.inline-shape::after{content:"";position:absolute;left:0;top:0;width:40cqw;height:11cqh;z-index:2;pointer-events:none;outline:2px solid var(--theme-accent,#2874e8);outline-offset:3px;opacity:0}',
+      '.inline-shape::after{content:"";position:absolute;left:0cqw;top:0cqh;width:40cqw;height:11cqh;z-index:2;pointer-events:none;outline:2px solid var(--theme-accent,#2874e8);outline-offset:3px;opacity:0}',
     )
     expect(styles).toContain(
-      '.inline-shape>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;left:20cqw;top:10cqh;width:max-content;max-width:100%;height:auto;',
+      '.inline-shape>.reusable-component-text{position:relative;display:block;z-index:1;width:fit-content;max-width:100%;height:auto;',
     )
-    expect(styles).toContain('overflow-wrap:anywhere;')
-    expect(styles).not.toContain('box-decoration-break')
+    expect(styles).not.toContain('>.reusable-component-text{position:relative;left:')
+    expect(styles).not.toContain('vertical-align:-')
+    expect(styles).not.toContain('max-width:50cqw')
+    expect(styles).not.toContain('overflow-wrap:anywhere')
     expect(svg).toContain('viewBox="0 70 40 11"')
     expect(svg).toContain('<rect x="0" y="70" width="40" height="10"')
     expect(svg).not.toContain('<rect x="20" y="80"')

@@ -269,7 +269,7 @@ Paragraph content.
       /<div class="reusable-component-text"><p(?: [^>]*)?>Paragraph content\.<\/p><\/div>/,
     )
     expect(html).toContain(
-      '.reusable-component-instance-0>.reusable-component-text{position:absolute;left:20%;top:30%;width:max-content;height:auto',
+      '.reusable-component-instance-0>.reusable-component-text{position:absolute;left:20%;top:30%;width:max-content;max-width:40%;height:auto',
     )
     expect(presentation.componentIssues).toEqual([])
   })
@@ -310,16 +310,16 @@ Paragraph content.
       '<span class="reusable-component reusable-component-shape reusable-component-instance-0 reusable-component-inline reusable-component-overflow"><span class="reusable-component-text">selected text</span></span>',
     )
     expect(html).toContain(
-      '.reusable-component-instance-0>.reusable-component-text{position:relative;display:inline-block;vertical-align:baseline;z-index:1;left:20cqw;top:10cqh;width:max-content;max-width:100%;height:auto;',
+      '.reusable-component-instance-0>.reusable-component-text{position:relative;display:block;z-index:1;width:fit-content;max-width:100%;height:auto;',
     )
     expect(html).toContain(
-      '.reusable-component-instance-0{position:relative;isolation:isolate;display:inline;box-sizing:border-box;vertical-align:baseline;overflow:visible;',
+      '.reusable-component-instance-0{position:relative;isolation:isolate;display:inline-block;box-sizing:border-box;max-width:100%;overflow:visible;padding:10cqh 0 0 20cqw;',
     )
     expect(html).toContain(
-      '.reusable-component-instance-0::before{content:"";position:absolute;left:0;top:0;width:40cqw;height:11cqh;',
+      '.reusable-component-instance-0::before{content:"";position:absolute;left:0cqw;top:0cqh;width:40cqw;height:11cqh;',
     )
     expect(html).toContain(
-      '.reusable-component-instance-0::after{content:"";position:absolute;left:0;top:0;width:40cqw;height:11cqh;',
+      '.reusable-component-instance-0::after{content:"";position:absolute;left:0cqw;top:0cqh;width:40cqw;height:11cqh;',
     )
     expect(html).toContain('data:image/svg+xml')
     expect(presentation.componentIssues).toEqual([])
