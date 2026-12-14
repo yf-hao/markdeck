@@ -105,6 +105,37 @@ describe('buildExportHtml', () => {
     expect(html).toContain('院系')
   })
 
+  it('applies moved content-block positions in the exported player', async () => {
+    const assetFile = new URL('../../public/generated/export-assets.json', import.meta.url)
+    const assets = JSON.parse(await readFile(assetFile, 'utf8'))
+    const presentation: Presentation = {
+      metadata: { title: '移动位置', theme: 'classroom', numberedHeadings: false },
+      outline: [],
+      slides: [{
+        id: 'slide-1',
+        type: 'content',
+        title: '移动位置',
+        layout: 'single',
+        html: '<p data-markdeck-id="source-42">复制的内容</p>',
+      }],
+    }
+
+    const html = buildExportHtml(
+      presentation,
+      assets,
+      defaultTheme,
+      {},
+      [],
+      createEmptyShapeGraphicDocument(),
+      { 'slide-1': { 'source-42': { offsetX: 24, offsetY: -10 } } },
+    )
+
+    expect(html).toContain('data-markdeck-id="source-42"')
+    expect(html).toContain('const contentBlockPositions = {"slide-1":{"source-42":{"offsetX":24,"offsetY":-10}}};')
+    expect(html).toContain("block.classList.add('has-content-position')")
+    expect(html).toContain("block.style.setProperty('--markdeck-content-offset-x', position.offsetX + '%')")
+  })
+
   it('includes generated reusable component styles in exported slides', async () => {
     const assetFile = new URL('../../public/generated/export-assets.json', import.meta.url)
     const assets = JSON.parse(await readFile(assetFile, 'utf8'))

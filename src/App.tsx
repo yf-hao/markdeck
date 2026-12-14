@@ -1605,6 +1605,7 @@ function App() {
         project?.assets ?? {},
         previewComponents,
         shapeGraphics,
+        motionDocument.contentPositions,
       )
       setDiagnostic('已导出 MarkDeck 演示包。')
     } catch (error) {
@@ -1737,6 +1738,7 @@ function App() {
           components={previewComponents}
           shapeGraphicInstances={shapeGraphics.slides[activeSlide.id]?.instances}
           contentBlockDecorations={activeMotionDecorations}
+          contentBlockPositions={activeContentBlockPositions}
           onNavigate={navigateTo}
         />
         <div className="presentation-controls" aria-label="演示步骤控制">

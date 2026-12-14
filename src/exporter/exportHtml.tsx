@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { Presentation } from '../core/model'
 import { defaultTheme, getThemeCss, type PresentationTheme } from '../project/domain/theme'
 import type { ReusableComponent } from '../project/domain/reusableComponent'
+import type { ContentBlockPosition } from '../project/domain/motion'
 import {
   createEmptyShapeGraphicDocument,
   type ShapeGraphicDocument,
@@ -66,7 +67,12 @@ export function buildExportHtml(
   projectAssets: Record<string, string> = {},
   components: ReusableComponent[] = [],
   shapeGraphics: ShapeGraphicDocument = createEmptyShapeGraphicDocument(),
+  contentBlockPositions: Readonly<Record<string, Readonly<Record<string, ContentBlockPosition>>>> = {},
 ): string {
+  const serializedContentBlockPositions = JSON.stringify(contentBlockPositions)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
   const fontFaceCss = `
 @font-face {
   font-family: 'Microsoft YaHei';
@@ -108,6 +114,19 @@ export function buildExportHtml(
 <script>
 (() => {
   const slides = [...document.querySelectorAll('.slide')];
+  const contentBlockPositions = ${serializedContentBlockPositions};
+  slides.forEach((slide) => {
+    const positions = contentBlockPositions[slide.dataset.id];
+    if (!positions) return;
+    const blocks = new Map([...slide.querySelectorAll('[data-markdeck-id]')].map((block) => [block.dataset.markdeckId, block]));
+    Object.entries(positions).forEach(([blockId, position]) => {
+      const block = blocks.get(blockId);
+      if (!block) return;
+      block.classList.add('has-content-position');
+      block.style.setProperty('--markdeck-content-offset-x', position.offsetX + '%');
+      block.style.setProperty('--markdeck-content-offset-y', position.offsetY + '%');
+    });
+  });
   const count = document.getElementById('page-count');
   const previous = document.getElementById('previous');
   const next = document.getElementById('next');
@@ -177,6 +196,7 @@ export async function buildPresentationArchive(
   projectAssets: Record<string, string> = {},
   components: ReusableComponent[] = [],
   shapeGraphics: ShapeGraphicDocument = createEmptyShapeGraphicDocument(),
+  contentBlockPositions: Readonly<Record<string, Readonly<Record<string, ContentBlockPosition>>>> = {},
 ): Promise<Blob> {
   const zip = new JSZip()
   zip.file('index.html', buildExportHtml(
@@ -186,6 +206,7 @@ export async function buildPresentationArchive(
     projectAssets,
     components,
     shapeGraphics,
+    contentBlockPositions,
   ))
   
   // 添加字体文件到 fonts 目录
@@ -207,6 +228,7 @@ export async function downloadPresentation(
   projectAssets: Record<string, string> = {},
   components: ReusableComponent[] = [],
   shapeGraphics: ShapeGraphicDocument = createEmptyShapeGraphicDocument(),
+  contentBlockPositions: Readonly<Record<string, Readonly<Record<string, ContentBlockPosition>>>> = {},
 ): Promise<void> {
   const response = await fetch(`${import.meta.env.BASE_URL}generated/export-assets.json`)
   if (!response.ok) {
@@ -220,6 +242,7 @@ export async function downloadPresentation(
     projectAssets,
     components,
     shapeGraphics,
+    contentBlockPositions,
   )
   const url = URL.createObjectURL(archive)
   const anchor = document.createElement('a')
