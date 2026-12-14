@@ -149,7 +149,7 @@ export function renderShapeComponentInline(
 
   return `${selector}{position:relative;isolation:isolate;display:inline-block;box-sizing:border-box;max-width:100%;${textColorStyle}overflow:visible;${inlinePadding}}
 ${selector}::before{content:"";position:absolute;left:0cqw;top:0cqh;width:${bounds.width}cqw;height:${bounds.height}cqh;z-index:0;pointer-events:none;background-image:url("${image}");background-repeat:no-repeat;background-size:100% 100%}
-${selector}::after{content:"";position:absolute;left:0cqw;top:0cqh;width:${bounds.width}cqw;height:${bounds.height}cqh;z-index:2;pointer-events:none;outline:2px solid var(--theme-accent,#2874e8);outline-offset:3px;opacity:0}
+${selector}::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;outline:2px solid var(--theme-accent,#2874e8);outline-offset:3px;opacity:0}
 ${textContentStyle}`
 }
 

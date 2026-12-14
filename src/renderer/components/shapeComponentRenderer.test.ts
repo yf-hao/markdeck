@@ -129,7 +129,7 @@ describe('shape component renderer', () => {
     expect(styles).not.toContain('min-height:')
     expect(styles).toContain('.inline-shape::before{content:"";position:absolute;left:0cqw;top:0cqh;width:40cqw;height:11cqh')
     expect(styles).toContain(
-      '.inline-shape::after{content:"";position:absolute;left:0cqw;top:0cqh;width:40cqw;height:11cqh;z-index:2;pointer-events:none;outline:2px solid var(--theme-accent,#2874e8);outline-offset:3px;opacity:0}',
+      '.inline-shape::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;outline:2px solid var(--theme-accent,#2874e8);outline-offset:3px;opacity:0}',
     )
     expect(styles).toContain(
       '.inline-shape>.reusable-component-text{position:relative;display:block;z-index:1;width:fit-content;max-width:100%;height:auto;',

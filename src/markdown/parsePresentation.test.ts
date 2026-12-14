@@ -319,7 +319,7 @@ Paragraph content.
       '.reusable-component-instance-0::before{content:"";position:absolute;left:0cqw;top:0cqh;width:40cqw;height:11cqh;',
     )
     expect(html).toContain(
-      '.reusable-component-instance-0::after{content:"";position:absolute;left:0cqw;top:0cqh;width:40cqw;height:11cqh;',
+      '.reusable-component-instance-0::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;outline:2px solid var(--theme-accent,#2874e8);outline-offset:3px;opacity:0}',
     )
     expect(html).toContain('data:image/svg+xml')
     expect(presentation.componentIssues).toEqual([])
