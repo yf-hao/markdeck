@@ -46,6 +46,7 @@ struct ProjectManifest {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ProjectSnapshot {
+    path: String,
     manifest: ProjectManifest,
     content: String,
     theme: String,
@@ -504,6 +505,7 @@ fn load_project(root: PathBuf) -> Result<(OpenProject, ProjectSnapshot), String>
     let assets = read_project_assets(&root, &theme)?;
     let themes = read_project_themes(&root)?;
     let snapshot = ProjectSnapshot {
+        path: root.to_string_lossy().into_owned(),
         manifest: manifest.clone(),
         content: content.clone(),
         theme: theme.clone(),
@@ -650,6 +652,20 @@ async fn open_project(
         .map_err(|_| "项目状态暂时不可用。".to_string())?;
     *current = Some(project);
     Ok(Some(snapshot))
+}
+
+#[tauri::command]
+fn open_recent_project(
+    runtime: State<'_, ProjectRuntime>,
+    path: String,
+) -> Result<ProjectSnapshot, String> {
+    let (project, snapshot) = load_project(PathBuf::from(path))?;
+    let mut current = runtime
+        .0
+        .lock()
+        .map_err(|_| "项目状态暂时不可用。".to_string())?;
+    *current = Some(project);
+    Ok(snapshot)
 }
 
 #[tauri::command]
@@ -2024,6 +2040,7 @@ pub fn run() {
             commands::components::delete_project_component,
             create_project,
             open_project,
+            open_recent_project,
             activate_project_theme,
             create_project_theme,
             delete_project_theme,

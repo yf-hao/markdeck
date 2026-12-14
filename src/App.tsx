@@ -126,7 +126,7 @@ import {
   updateShapeGraphicInstance,
 } from './project/application/shapeGraphicUseCases'
 import { ComponentWorkbench } from './project/ui/ComponentWorkbench'
-import { ProjectHome } from './project/ui/ProjectHome'
+import { ProjectHome, type RecentProject } from './project/ui/ProjectHome'
 import { ThemeColorPicker } from './project/ui/ThemeColorPicker'
 import { ThemedSelect } from './project/ui/ThemedSelect'
 import { ThemeEditor } from './project/ui/ThemeEditor'
@@ -182,6 +182,24 @@ interface PlaybackPosition {
 
 const noMotionSteps: MotionDocument['slides'][string]['steps'] = []
 const noMotionDecorations: Record<string, MotionDecoration> = {}
+const recentProjectsStorageKey = 'markdeck.recent-projects'
+
+function readRecentProjects(): RecentProject[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(recentProjectsStorageKey) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((item): item is RecentProject => (
+      typeof item === 'object'
+      && item !== null
+      && typeof item.path === 'string'
+      && typeof item.name === 'string'
+      && typeof item.lastOpenedAt === 'number'
+      && Number.isFinite(item.lastOpenedAt)
+    )).slice(0, 20)
+  } catch {
+    return []
+  }
+}
 
 function readInitialDraft(): {
   markdown: string
@@ -258,6 +276,7 @@ function App() {
   const [initialDraft] = useState(readInitialDraft)
   const [usingBrowserExample, setUsingBrowserExample] = useState(false)
   const [project, setProject] = useState<ProjectSnapshot | null>(null)
+  const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() => isDesktop ? readRecentProjects() : [])
   const [components, setComponents] = useState<ReusableComponent[]>([])
   const [componentDrafts, setComponentDrafts] = useState<Record<string, ReusableComponent>>({})
   const [savedMarkdown, setSavedMarkdown] = useState(initialDraft.markdown)
@@ -665,8 +684,33 @@ function App() {
     const snapshot = await createProject(projectGateway, name)
     if (!snapshot) return
     await installProjectSnapshot(snapshot)
+    rememberRecentProject(snapshot)
     setActivity('content')
     setShowProjectHome(false)
+  }
+
+  const rememberRecentProject = (snapshot: ProjectSnapshot) => {
+    if (!snapshot.path) return
+    const next = [
+      { path: snapshot.path, name: snapshot.manifest.name, lastOpenedAt: Date.now() },
+      ...recentProjects.filter((item) => item.path !== snapshot.path),
+    ].slice(0, 20)
+    setRecentProjects(next)
+    try {
+      localStorage.setItem(recentProjectsStorageKey, JSON.stringify(next))
+    } catch {
+      // Recent projects remain available for this session if storage is unavailable.
+    }
+  }
+
+  const removeRecentProject = (path: string) => {
+    const next = recentProjects.filter((item) => item.path !== path)
+    setRecentProjects(next)
+    try {
+      localStorage.setItem(recentProjectsStorageKey, JSON.stringify(next))
+    } catch {
+      // Keep the visible list updated even if storage is unavailable.
+    }
   }
 
   const performCreateProject = (name: string) => {
@@ -678,6 +722,18 @@ function App() {
       const snapshot = await openProject(projectGateway)
       if (!snapshot) return
       await installProjectSnapshot(snapshot)
+      rememberRecentProject(snapshot)
+      setActivity('content')
+      setShowProjectHome(false)
+    })
+  }
+
+  const performOpenRecentProject = (path: string) => {
+    requestProjectAction(async () => {
+      const snapshot = await projectGateway.openRecentProject?.(path)
+      if (!snapshot) throw new Error('当前项目存储不支持从最近项目打开。')
+      await installProjectSnapshot(snapshot)
+      rememberRecentProject(snapshot)
       setActivity('content')
       setShowProjectHome(false)
     })
@@ -1945,8 +2001,11 @@ function App() {
             ? '此浏览器不支持目录读写。请使用最新版 Chrome 或 Edge，并通过 localhost 或 HTTPS 打开。'
             : diagnostic}
           projectAccessAvailable={canManageProjects}
+          recentProjects={isDesktop ? recentProjects : []}
           onCreate={performCreateProject}
           onOpen={performOpenProject}
+          onOpenRecent={performOpenRecentProject}
+          onRemoveRecent={removeRecentProject}
           onContinueExample={!isDesktop ? () => setUsingBrowserExample(true) : undefined}
         />
         <button

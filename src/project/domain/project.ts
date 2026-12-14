@@ -52,6 +52,7 @@ export const projectThemeEntrySchema = z.object({
 })
 
 export const projectSnapshotSchema = z.object({
+  path: z.string().optional(),
   manifest: projectManifestSchema,
   content: z.string(),
   theme: z.string(),
@@ -68,6 +69,7 @@ export type ProjectThemeEntry = z.infer<typeof projectThemeEntrySchema>
 export interface ProjectGateway {
   createProject(name: string): Promise<ProjectSnapshot | null>
   openProject(): Promise<ProjectSnapshot | null>
+  openRecentProject?(path: string): Promise<ProjectSnapshot>
   saveDocument(content: string): Promise<void>
   saveTheme(theme: string): Promise<void>
   saveShapeGraphics(shapeGraphics: string): Promise<void>
