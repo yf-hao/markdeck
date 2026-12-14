@@ -35,9 +35,9 @@ describe('motion playback timeline', () => {
     expect(getAutomaticMotionPlaybackGroups(groups, 3)).toEqual([groups[2]])
   })
 
-  it('rejects a first step that has no predecessor to synchronize with', () => {
-    expect(() => buildMotionPlaybackGroups([
+  it('treats a leading sync step as an automatic first group', () => {
+    expect(buildMotionPlaybackGroups([
       step('47d855f2-d0b4-4a34-86af-1f938a2df5bf', 'sync'),
-    ])).toThrow('第一步没有可同步的前序步骤')
+    ])).toEqual([{ trigger: 'auto', stepIndexes: [0] }])
   })
 })

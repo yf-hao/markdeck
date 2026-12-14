@@ -13,7 +13,10 @@ export function buildMotionPlaybackGroups(
     if (step.trigger === 'sync') {
       const previousGroup = groups.at(-1)
       if (!previousGroup) {
-        throw new Error('第一步没有可同步的前序步骤。')
+        // Be defensive when loading hand-edited or older documents. A leading
+        // sync has no predecessor, so treat it as an automatic first group.
+        groups.push({ trigger: 'auto', stepIndexes: [index] })
+        continue
       }
       previousGroup.stepIndexes.push(index)
       continue
