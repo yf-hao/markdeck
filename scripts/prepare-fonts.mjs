@@ -136,7 +136,7 @@ ${variants}
     }
   }
 
-  // 生成 Tauri 版 CSS（使用 asset:// 协议）
+  // 生成 Tauri 版 CSS（使用站点根路径 /fonts/）
   let tauriCssContent = '/* Auto-generated @font-face rules for project fonts - Tauri Desktop App */\n'
   
   for (const font of uniqueFonts) {
@@ -148,7 +148,7 @@ ${variants}
       tauriCssContent += `
 @font-face {
   font-family: '${font.displayName}';
-  src: url('asset://fonts/${variant.file}') format('${format}');
+  src: url('/fonts/${variant.file}') format('${format}');
   font-weight: ${weight};
 }
 `.trim() + '\n'
