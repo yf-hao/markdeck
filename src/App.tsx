@@ -813,6 +813,7 @@ function App() {
     setSelectedContentBlockId(null)
     setContentBlockSelection({ slideId: activeSlide?.id ?? null, ids: new Set() })
     setMotionSelection({ slideId: activeSlide?.id ?? null, ids: new Set() })
+    setMotionStepSelection(null)
   }
 
   const insertPageBreak = () => {
@@ -1142,6 +1143,22 @@ function App() {
       block.id,
       additive,
     ))
+    setDiagnostic('')
+  }
+
+  const selectMotionStep = (stepId: string) => {
+    const slide = activeSlide
+    const step = activeMotionSteps.find((item) => item.id === stepId)
+    if (!slide || !step) return
+
+    setMotionStepSelection({ slideId: slide.id, stepId })
+    setMotionSelection({
+      slideId: slide.id,
+      ids: new Set(step.targets
+        .filter((target) => target.kind === 'content-block')
+        .map((target) => target.id)),
+    })
+    setEditingDecoration(null)
     setDiagnostic('')
   }
 
@@ -2430,11 +2447,7 @@ function App() {
                             className="motion-step-select"
                             aria-pressed={motionStepSelection?.slideId === activeSlide?.id
                               && motionStepSelection?.stepId === step.id}
-                            onClick={() => {
-                              if (activeSlide) {
-                                setMotionStepSelection({ slideId: activeSlide.id, stepId: step.id })
-                              }
-                            }}
+                            onClick={() => selectMotionStep(step.id)}
                           >
                             <strong>步骤 {index + 1} · {motionEffectLabels[step.effect]}</strong>
                             <small>{step.targets.length} 个目标 · {motionTriggerLabels[step.trigger]}</small>
