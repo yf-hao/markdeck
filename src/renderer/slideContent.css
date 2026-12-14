@@ -122,8 +122,15 @@
 }
 
 .has-content-selection .layout-element-content [data-markdeck-id].is-content-selected {
+  cursor: move;
   outline: 2px solid #2874e8;
   outline-offset: 3px;
+}
+
+.layout-element-content [data-markdeck-id].has-content-position {
+  position: relative;
+  left: var(--markdeck-content-offset-x, 0%);
+  top: var(--markdeck-content-offset-y, 0%);
 }
 
 .has-content-selection .layout-element-content [data-markdeck-id]:hover:has(.reusable-component-inline),

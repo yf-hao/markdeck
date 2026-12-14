@@ -553,7 +553,7 @@ describe('SlideView', () => {
       '<div class="layout-element-content"><div class="reusable-component-text"><ul><li>列表内容</li></ul></div></div>',
     )
     expect(markup).toContain(
-      '.layout-element[data-element-id="content-body"] .layout-element-content>.reusable-component-text{position:absolute;left:0%;top:0%;width:max-content;height:auto',
+      '.layout-element[data-element-id="content-body"] .layout-element-content>.reusable-component-text{position:absolute;left:0%;top:0%;width:max-content;max-width:50%;height:auto',
     )
     expect(markup).toContain(
       '.layout-element[data-element-id="content-body"] .layout-element-content>.reusable-component-text>ul',

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent as ReactClipboardEvent,
+} from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
 import { EditorView, scrollPastEnd } from '@codemirror/view'
@@ -33,7 +41,12 @@ import {
 } from './markdown/componentMarkup'
 import { parsePresentation } from './markdown/parsePresentation'
 import { formatHeadingNumber } from './markdown/headingNumbering'
-import { createPlainTextContentReplacement, getPlainTextContentEdit } from './markdown/contentEditing'
+import {
+  createContentBlockDuplicateInsertion,
+  createPlainTextContentReplacement,
+  duplicateContentBlockSource,
+  getPlainTextContentEdit,
+} from './markdown/contentEditing'
 import {
   insertContentAnchor,
   isContentAnchorId,
@@ -73,6 +86,7 @@ import {
   motionDocumentSchema,
   motionStepSchema,
   motionEffectIds,
+  type ContentBlockPosition,
   type MotionDecoration,
   type MotionDocument,
   type MotionEffectId,
@@ -118,6 +132,7 @@ const motionEffectLabels: Record<MotionEffectId, string> = {
   emphasis: '强调',
 }
 const noMotionTargets: ReadonlySet<string> = new Set()
+const noContentBlockPositions: Readonly<Record<string, ContentBlockPosition>> = {}
 
 const defaultPageBreakLayoutValue = '__markdeck_default_layout__'
 const pageBreakLayoutValuePrefix = 'layout:'
@@ -127,6 +142,7 @@ interface ContentEditDraft {
   expectedText: string
   prefix: string
   value: string
+  suffix: string
 }
 
 interface PlaybackPosition {
@@ -234,6 +250,7 @@ function App() {
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
   const [pendingProjectAction, setPendingProjectAction] = useState<(() => Promise<void>) | null>(null)
   const editorViewRef = useRef<EditorView | null>(null)
+  const copiedContentBlockSourceRef = useRef<string | null>(null)
   const editorToolsRef = useRef<HTMLDivElement | null>(null)
   const contentModeMenuRef = useRef<HTMLDivElement | null>(null)
   const contentModeButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -699,6 +716,11 @@ function App() {
     setDiagnostic('')
   }
 
+  const clearContentSelection = () => {
+    setSelectedContentBlockId(null)
+    setMotionSelection({ slideId: activeSlide?.id ?? null, ids: new Set() })
+  }
+
   const insertPageBreak = () => {
     const editor = editorViewRef.current
     if (!editor) {
@@ -910,6 +932,9 @@ function App() {
   const activeMotionDecorations = activeSlide
     ? motionDocument.slides[activeSlide.id]?.decorations ?? noMotionDecorations
     : noMotionDecorations
+  const activeContentBlockPositions = activeSlide
+    ? motionDocument.contentPositions[activeSlide.id] ?? noContentBlockPositions
+    : noContentBlockPositions
   const activeDecorationEditor = editingDecoration && editingDecoration.slideId === activeSlide?.id
     ? activeMotionDecorations[editingDecoration.blockId]
     : undefined
@@ -1134,6 +1159,25 @@ function App() {
     }
   }
 
+  const updateContentBlockPosition = (blockId: string, position: ContentBlockPosition) => {
+    if (!activeSlide) return
+    const positions = { ...(motionDocument.contentPositions[activeSlide.id] ?? {}) }
+    if (position.offsetX === 0 && position.offsetY === 0) delete positions[blockId]
+    else positions[blockId] = position
+    const contentPositions = { ...motionDocument.contentPositions }
+    if (Object.keys(positions).length === 0) delete contentPositions[activeSlide.id]
+    else contentPositions[activeSlide.id] = positions
+
+    try {
+      setMotionDocument(motionDocumentSchema.parse({
+        ...motionDocument,
+        contentPositions,
+      }))
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法移动所选内容。')
+    }
+  }
+
   const saveCurrentDecorationAsComponent = async () => {
     const slide = activeSlide
     const editor = editorViewRef.current
@@ -1276,6 +1320,7 @@ function App() {
       expectedText: source.slice(block.sourceRange.start, block.sourceRange.end),
       prefix: editable.prefix,
       value: editable.value,
+      suffix: editable.suffix,
     })
   }
 
@@ -1287,7 +1332,11 @@ function App() {
       return
     }
     try {
-      const replacement = createPlainTextContentReplacement(contentEditDraft.prefix, contentEditDraft.value)
+      const replacement = createPlainTextContentReplacement(
+        contentEditDraft.prefix,
+        contentEditDraft.value,
+        contentEditDraft.suffix,
+      )
       replaceContentSourceRange(
         editor.state.doc.toString(),
         contentEditDraft.range,
@@ -1310,6 +1359,92 @@ function App() {
       setDiagnostic('')
     } catch (error) {
       setDiagnostic(error instanceof Error ? error.message : '无法写回预览编辑内容。')
+    }
+  }
+
+  const handleContentBlockCopy = (event: ReactClipboardEvent<HTMLElement>) => {
+    const editor = editorViewRef.current
+    const target = event.target
+    if (
+      contentMode !== 'basic'
+      || contentEditDraft
+      || !editor
+      || !(target instanceof Node)
+      || !editor.dom.contains(target)
+    ) {
+      copiedContentBlockSourceRef.current = null
+      return
+    }
+
+    const block = activeSlide?.contentBlocks?.find(({ id }) => id === selectedContentBlockId)
+    const selection = editor.state.selection.main
+    if (
+      !block
+      || selection.empty
+      || selection.from !== block.sourceRange.start
+      || selection.to !== block.sourceRange.end
+    ) {
+      copiedContentBlockSourceRef.current = null
+      return
+    }
+
+    const source = editor.state.doc.sliceString(block.sourceRange.start, block.sourceRange.end)
+    copiedContentBlockSourceRef.current = source
+    event.clipboardData.setData('text/plain', source)
+    event.preventDefault()
+  }
+
+  const handleContentBlockPaste = (event: ReactClipboardEvent<HTMLElement>) => {
+    const editor = editorViewRef.current
+    const target = event.target
+    if (
+      contentMode !== 'basic'
+      || contentEditDraft
+      || !editor
+      || !(target instanceof Node)
+      || !editor.dom.contains(target)
+    ) return
+
+    const copiedSource = copiedContentBlockSourceRef.current
+    if (!copiedSource || event.clipboardData.getData('text/plain') !== copiedSource) return
+    const block = activeSlide?.contentBlocks?.find(({ id }) => id === selectedContentBlockId)
+    if (!block) return
+
+    const source = editor.state.doc.toString()
+    if (block.sourceRange.end > source.length) {
+      event.preventDefault()
+      setDiagnostic('内容源码范围已失效，请重新选择内容块后粘贴。')
+      return
+    }
+
+    try {
+      const duplicate = duplicateContentBlockSource(copiedSource)
+      const insertion = createContentBlockDuplicateInsertion(
+        source,
+        block.sourceRange.end,
+        duplicate,
+      )
+      event.preventDefault()
+      editor.dispatch({
+        changes: {
+          from: block.sourceRange.end,
+          to: block.sourceRange.end,
+          insert: insertion.insert,
+        },
+        selection: {
+          anchor: insertion.duplicateStart,
+          head: insertion.duplicateStart + duplicate.length,
+        },
+        effects: EditorView.scrollIntoView(insertion.duplicateStart, { y: 'center' }),
+      })
+      const persistentId = duplicate.match(
+        /<!--\s*markdeck:element\s+id="([^"]+)"\s*-->/,
+      )?.[1]
+      setSelectedContentBlockId(persistentId ?? `source-${insertion.duplicateStart}`)
+      setDiagnostic('')
+    } catch (error) {
+      event.preventDefault()
+      setDiagnostic(error instanceof Error ? error.message : '无法粘贴内容块副本。')
     }
   }
 
@@ -1660,7 +1795,11 @@ function App() {
   }
 
   return (
-    <main className={`app-shell appearance-${appearance}`}>
+    <main
+      className={`app-shell appearance-${appearance}`}
+      onCopyCapture={handleContentBlockCopy}
+      onPasteCapture={handleContentBlockPaste}
+    >
       <header className="topbar">
         <a className="brand" href="#" aria-label="MarkDeck 首页">
           <span className="brand-mark">M</span>
@@ -2232,7 +2371,10 @@ function App() {
                 assets={project?.assets}
                 components={previewComponents}
                 contentBlockDecorations={activeMotionDecorations}
+                contentBlockPositions={activeContentBlockPositions}
                 onUpdateContentDecoration={updateContentDecoration}
+                onUpdateContentBlockPosition={contentMode === 'basic' ? updateContentBlockPosition : undefined}
+                onClearContentSelection={clearContentSelection}
                 onNavigate={navigateTo}
                 selectedContentBlockId={contentMode === 'basic' ? selectedContentBlockId : null}
                 selectedContentBlockIds={contentMode === 'motion' ? selectedMotionTargetIds : undefined}

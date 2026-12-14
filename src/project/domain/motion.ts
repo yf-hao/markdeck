@@ -93,9 +93,19 @@ const motionSlideSchema = z.object({
   decorations: z.record(contentBlockIdSchema, motionDecorationSchema).default({}),
 }).strict()
 
+const contentBlockPositionSchema = z.object({
+  offsetX: z.number().min(-100).max(100).default(0),
+  offsetY: z.number().min(-100).max(100).default(0),
+}).strict()
+const contentPositionBlockIdSchema = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/)
+
 export const motionDocumentSchema = z.object({
   schemaVersion: z.literal(1),
   slides: z.record(slideIdSchema, motionSlideSchema).default({}),
+  contentPositions: z.record(
+    slideIdSchema,
+    z.record(contentPositionBlockIdSchema, contentBlockPositionSchema),
+  ).default({}),
 }).strict().superRefine((document, context) => {
   const slideIds = Object.keys(document.slides)
   if (slideIds.length > 500) {
@@ -128,6 +138,7 @@ export type MotionDecoration = z.infer<typeof motionDecorationSchema>
 export type MotionTarget = z.infer<typeof motionTargetSchema>
 export type MotionStep = z.infer<typeof motionStepSchema>
 export type MotionSlide = z.infer<typeof motionSlideSchema>
+export type ContentBlockPosition = z.infer<typeof contentBlockPositionSchema>
 export type MotionDocument = z.infer<typeof motionDocumentSchema>
 
 export function hasContentBlockMotionTarget(
@@ -142,7 +153,19 @@ export function hasContentBlockMotionTarget(
 }
 
 export function createEmptyMotionDocument(): MotionDocument {
-  return { schemaVersion: 1, slides: {} }
+  return { schemaVersion: 1, slides: {}, contentPositions: {} }
+}
+
+export function moveContentBlockPosition(
+  position: ContentBlockPosition,
+  deltaXPercent: number,
+  deltaYPercent: number,
+): ContentBlockPosition {
+  const clamp = (value: number) => Math.max(-100, Math.min(100, value))
+  return {
+    offsetX: clamp(position.offsetX + deltaXPercent),
+    offsetY: clamp(position.offsetY + deltaYPercent),
+  }
 }
 
 export function parseMotionDocument(source: string): MotionDocument {

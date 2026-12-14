@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createEmptyMotionDocument,
   hasContentBlockMotionTarget,
+  moveContentBlockPosition,
   motionDocumentSchema,
   parseMotionDocument,
   serializeMotionDocument,
@@ -20,6 +21,17 @@ function step(overrides: Record<string, unknown> = {}) {
 }
 
 describe('motion document', () => {
+  it('moves content positions by slide-relative percentages and clamps their range', () => {
+    expect(moveContentBlockPosition({ offsetX: 2, offsetY: -3 }, 12, 8)).toEqual({
+      offsetX: 14,
+      offsetY: 5,
+    })
+    expect(moveContentBlockPosition({ offsetX: 95, offsetY: -95 }, 20, -20)).toEqual({
+      offsetX: 100,
+      offsetY: -100,
+    })
+  })
+
   it('detects whether any step still depends on a content block anchor', () => {
     const document = motionDocumentSchema.parse({
       schemaVersion: 1,
@@ -54,6 +66,11 @@ describe('motion document', () => {
           },
         },
       },
+      contentPositions: {
+        'slide-1': {
+          'source-219': { offsetX: 8, offsetY: -4 },
+        },
+      },
     })
     const source = serializeMotionDocument(document)
     expect(parseMotionDocument(source)).toEqual({
@@ -82,6 +99,11 @@ describe('motion document', () => {
               paddingEm: 0.5,
             },
           },
+        },
+      },
+      contentPositions: {
+        'slide-1': {
+          'source-219': { offsetX: 8, offsetY: -4 },
         },
       },
     })

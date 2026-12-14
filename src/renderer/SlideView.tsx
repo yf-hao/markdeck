@@ -18,7 +18,11 @@ import {
   shapeComponentHasOverflow,
   type ReusableComponent,
 } from '../project/domain/reusableComponent'
-import type { MotionDecoration } from '../project/domain/motion'
+import {
+  moveContentBlockPosition,
+  type ContentBlockPosition,
+  type MotionDecoration,
+} from '../project/domain/motion'
 import type { ShapeGraphicInstance } from '../project/domain/shapeGraphic'
 import { getLineEndpoints, getLineGeometryAfterEndpointDrag } from '../project/domain/lineGeometry'
 import { getBackgroundImageStyle } from './backgroundImageStyle'
@@ -49,12 +53,15 @@ interface SlideViewProps {
   selectedContentBlockId?: string | null
   selectedContentBlockIds?: ReadonlySet<string>
   contentBlockDecorations?: Readonly<Record<string, MotionDecoration>>
+  contentBlockPositions?: Readonly<Record<string, ContentBlockPosition>>
   shapeGraphicInstances?: readonly ShapeGraphicInstance[]
   selectedShapeGraphicInstanceId?: string | null
   interactiveShapeGraphics?: boolean
   onSelectShapeGraphicInstance?: (instanceId: string | null) => void
   onUpdateShapeGraphicInstance?: (instance: ShapeGraphicInstance) => void
   onUpdateContentDecoration?: (blockId: string, decoration: MotionDecoration) => void
+  onUpdateContentBlockPosition?: (blockId: string, position: ContentBlockPosition) => void
+  onClearContentSelection?: () => void
   onEditContentDecoration?: (blockId: string) => void
   onSelectContentBlock?: (block: ContentBlock) => void
   onEditContentBlock?: (block: ContentBlock) => void
@@ -122,6 +129,16 @@ interface ContentDecorationInteraction {
   startY: number
   parentBounds: DOMRect
   original: MotionDecoration
+  moved: boolean
+}
+
+interface ContentBlockPositionInteraction {
+  pointerId: number
+  blockId: string
+  startX: number
+  startY: number
+  parentBounds: DOMRect
+  original: ContentBlockPosition
   moved: boolean
 }
 
@@ -316,12 +333,15 @@ export function SlideView({
   selectedContentBlockId,
   selectedContentBlockIds,
   contentBlockDecorations,
+  contentBlockPositions,
   shapeGraphicInstances = [],
   selectedShapeGraphicInstanceId,
   interactiveShapeGraphics = false,
   onSelectShapeGraphicInstance,
   onUpdateShapeGraphicInstance,
   onUpdateContentDecoration,
+  onUpdateContentBlockPosition,
+  onClearContentSelection,
   onEditContentDecoration,
   onSelectContentBlock,
   onEditContentBlock,
@@ -340,12 +360,18 @@ export function SlideView({
   const interaction = useRef<LayoutInteraction | null>(null)
   const marqueeInteraction = useRef<MarqueeInteraction | null>(null)
   const contentDecorationInteraction = useRef<ContentDecorationInteraction | null>(null)
+  const contentBlockPositionInteraction = useRef<ContentBlockPositionInteraction | null>(null)
   const suppressMarqueeClick = useRef(false)
+  const suppressContentBlockClick = useRef(false)
   const slideElementRef = useRef<HTMLElement | null>(null)
   const [marquee, setMarquee] = useState<SelectionMarquee | null>(null)
   const [decorationPreview, setDecorationPreview] = useState<{
     blockId: string
     decoration: MotionDecoration
+  } | null>(null)
+  const [contentPositionPreview, setContentPositionPreview] = useState<{
+    blockId: string
+    position: ContentBlockPosition
   } | null>(null)
 
   useEffect(() => {
@@ -356,12 +382,16 @@ export function SlideView({
       const decoration = decorationPreview && blockId === decorationPreview.blockId
         ? decorationPreview.decoration
         : blockId ? contentBlockDecorations?.[blockId] : undefined
+      const position = contentPositionPreview && contentPositionPreview.blockId === blockId
+        ? contentPositionPreview.position
+        : blockId ? contentBlockPositions?.[blockId] : undefined
       element.classList.toggle(
         'is-content-selected',
         blockId === selectedContentBlockId
           || selectedContentBlockIds?.has(blockId ?? '') === true,
       )
       element.classList.toggle('has-motion-background', decoration !== undefined)
+      element.classList.toggle('has-content-position', position !== undefined)
       if (decoration) {
         element.style.setProperty(
           '--markdeck-motion-background',
@@ -383,9 +413,18 @@ export function SlideView({
         element.style.removeProperty('--markdeck-motion-height')
         element.style.removeProperty('--markdeck-motion-padding')
       }
+      if (position) {
+        element.style.setProperty('--markdeck-content-offset-x', `${position.offsetX}%`)
+        element.style.setProperty('--markdeck-content-offset-y', `${position.offsetY}%`)
+      } else {
+        element.style.removeProperty('--markdeck-content-offset-x')
+        element.style.removeProperty('--markdeck-content-offset-y')
+      }
     })
   }, [
     contentBlockDecorations,
+    contentBlockPositions,
+    contentPositionPreview,
     decorationPreview,
     selectedContentBlockId,
     selectedContentBlockIds,
@@ -493,6 +532,7 @@ export function SlideView({
       : null
     const blockId = target?.dataset.markdeckId
     if (!target || !blockId || target.closest('a,button,input,textarea,select')) return false
+    if (onUpdateContentBlockPosition && target.querySelector('.reusable-component-inline')) return false
     const isSelected = blockId === selectedContentBlockId
       || selectedContentBlockIds?.has(blockId) === true
     const decoration = contentBlockDecorations?.[blockId]
@@ -519,6 +559,70 @@ export function SlideView({
     }
     target.setPointerCapture(event.pointerId)
     return true
+  }
+
+  const handleContentBlockPositionPointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!onUpdateContentBlockPosition || event.button !== 0) return false
+    const target = event.target instanceof Element
+      ? event.target.closest<HTMLElement>('[data-markdeck-id]')
+      : null
+    const blockId = target?.dataset.markdeckId
+    if (!target || !blockId || target.closest('a,button,input,textarea,select')) return false
+    const isSelected = blockId === selectedContentBlockId
+      || selectedContentBlockIds?.has(blockId) === true
+    if (!isSelected) return false
+
+    const parentBounds = target.parentElement?.getBoundingClientRect()
+    if (!parentBounds || parentBounds.width === 0 || parentBounds.height === 0) return false
+    contentBlockPositionInteraction.current = {
+      pointerId: event.pointerId,
+      blockId,
+      startX: event.clientX,
+      startY: event.clientY,
+      parentBounds,
+      original: contentBlockPositions?.[blockId] ?? { offsetX: 0, offsetY: 0 },
+      moved: false,
+    }
+    target.setPointerCapture(event.pointerId)
+    return true
+  }
+
+  const getUpdatedContentBlockPosition = (
+    active: ContentBlockPositionInteraction,
+    event: ReactPointerEvent<HTMLElement>,
+  ): ContentBlockPosition => {
+    const deltaX = ((event.clientX - active.startX) / active.parentBounds.width) * 100
+    const deltaY = ((event.clientY - active.startY) / active.parentBounds.height) * 100
+    return moveContentBlockPosition(active.original, deltaX, deltaY)
+  }
+
+  const updateContentBlockPositionInteraction = (event: ReactPointerEvent<HTMLElement>) => {
+    const active = contentBlockPositionInteraction.current
+    if (!active || active.pointerId !== event.pointerId) return
+    if (!active.moved && Math.hypot(event.clientX - active.startX, event.clientY - active.startY) < 2) return
+    active.moved = true
+    setContentPositionPreview({
+      blockId: active.blockId,
+      position: getUpdatedContentBlockPosition(active, event),
+    })
+    event.preventDefault()
+  }
+
+  const finishContentBlockPositionInteraction = (
+    event: ReactPointerEvent<HTMLElement>,
+    canceled = false,
+  ) => {
+    const active = contentBlockPositionInteraction.current
+    if (!active || active.pointerId !== event.pointerId) return
+    if (!canceled && active.moved) {
+      onUpdateContentBlockPosition?.(
+        active.blockId,
+        getUpdatedContentBlockPosition(active, event),
+      )
+      suppressContentBlockClick.current = true
+    }
+    contentBlockPositionInteraction.current = null
+    setContentPositionPreview(null)
   }
 
   const getUpdatedContentDecoration = (
@@ -571,23 +675,29 @@ export function SlideView({
   }
 
   const handlePointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {
-    if (!handleContentDecorationPointerDownCapture(event)) {
+    if (
+      !handleContentDecorationPointerDownCapture(event)
+      && !handleContentBlockPositionPointerDownCapture(event)
+    ) {
       handleMarqueePointerDownCapture(event)
     }
   }
 
   const handlePointerMoveCapture = (event: ReactPointerEvent<HTMLElement>) => {
     updateContentDecorationInteraction(event)
+    updateContentBlockPositionInteraction(event)
     updateMarquee(event)
   }
 
   const handlePointerUpCapture = (event: ReactPointerEvent<HTMLElement>) => {
     finishContentDecorationInteraction(event)
+    finishContentBlockPositionInteraction(event)
     finishMarquee(event)
   }
 
   const handlePointerCancelCapture = (event: ReactPointerEvent<HTMLElement>) => {
     finishContentDecorationInteraction(event, true)
+    finishContentBlockPositionInteraction(event, true)
     finishMarquee(event, true)
   }
 
@@ -975,6 +1085,12 @@ export function SlideView({
       data-layout-id={layout.id}
       style={style}
       onClick={(event) => {
+        if (suppressContentBlockClick.current) {
+          suppressContentBlockClick.current = false
+          event.preventDefault()
+          event.stopPropagation()
+          return
+        }
         if (suppressMarqueeClick.current) {
           suppressMarqueeClick.current = false
           event.preventDefault()
@@ -996,6 +1112,7 @@ export function SlideView({
           const targetId = target.closest<HTMLElement>('[data-markdeck-id]')?.dataset.markdeckId
           const contentBlock = slide.contentBlocks?.find((block) => block.id === targetId)
           if (contentBlock) onSelectContentBlock(contentBlock)
+          else onClearContentSelection?.()
         } else if (interactive && event.target === event.currentTarget) {
           // 点击空白区域时取消选择
           if (onSelectElements) {
