@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ChevronRight, FileText, FolderOpen, MoreHorizontal, Plus, X } from 'lucide-react'
+import { ChevronRight, FileText, FolderOpen, Moon, MoreHorizontal, Plus, Sun, X } from 'lucide-react'
 
 export interface RecentProject {
   path: string
@@ -18,6 +18,8 @@ interface ProjectHomeProps {
   onOpenRecent?: (path: string) => void
   onRemoveRecent?: (path: string) => void
   onContinueExample?: () => void
+  appearance?: 'light' | 'dark'
+  onToggleAppearance?: () => void
   onClose?: () => void
 }
 
@@ -51,6 +53,8 @@ export function ProjectHome({
   onOpenRecent,
   onRemoveRecent,
   onContinueExample,
+  appearance = 'light',
+  onToggleAppearance,
   onClose,
 }: ProjectHomeProps) {
   const [name, setName] = useState('')
@@ -102,8 +106,18 @@ export function ProjectHome({
   const visibleProjects = showAllRecent ? recentProjects : recentProjects.slice(0, 3)
 
   return (
-    <main className="project-home-page">
-      <section className="project-home-card project-home-welcome">
+    <section className={`project-home-card project-home-welcome appearance-${appearance}`}>
+        {onToggleAppearance && (
+          <button
+            className="home-appearance-toggle"
+            type="button"
+            title={appearance === 'light' ? '切换到暗色界面' : '切换到亮色界面'}
+            aria-label={appearance === 'light' ? '切换到暗色界面' : '切换到亮色界面'}
+            onClick={onToggleAppearance}
+          >
+            {appearance === 'light' ? <Moon size={17} /> : <Sun size={17} />}
+          </button>
+        )}
         <header className="project-home-header">
           <span className="brand-mark project-home-mark">M</span>
           <h1>欢迎使用 MarkDeck</h1>
@@ -181,8 +195,6 @@ export function ProjectHome({
 
         {isBusy && <p className="project-home-message" role="status">正在处理项目…</p>}
         {error && <p className="project-home-error" role="alert">{error}</p>}
-        <footer className="project-home-footer">MarkDeck 项目由 project.yaml 和 lesson.md 组成</footer>
-      </section>
-    </main>
+    </section>
   )
 }

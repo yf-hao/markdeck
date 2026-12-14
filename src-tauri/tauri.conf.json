@@ -13,9 +13,10 @@
     "windows": [
       {
         "title": "MarkDeck",
-        "width": 1440,
-        "height": 900,
+        "width": 1080,
+        "height": 620,
         "resizable": true,
+        "decorations": false,
         "fullscreen": false
       }
     ],

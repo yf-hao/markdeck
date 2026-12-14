@@ -8,6 +8,7 @@ import {
   type ClipboardEvent as ReactClipboardEvent,
 } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
+import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window'
 import { markdown } from '@codemirror/lang-markdown'
 import { EditorView, scrollPastEnd } from '@codemirror/view'
 import {
@@ -427,6 +428,35 @@ function App() {
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [activeEditorTool, isShapeMenuOpen])
+
+  useEffect(() => {
+    if (!isDesktop) return
+    const window = getCurrentWindow()
+    if (project) {
+      void window.setSize(new LogicalSize(1440, 900)).then(() => window.center())
+      return
+    }
+    const card = document.querySelector<HTMLElement>('.project-home-welcome')
+    if (!card) return
+
+    let scheduled = false
+    const resizeToCard = () => {
+      if (scheduled) return
+      scheduled = true
+      requestAnimationFrame(() => {
+        scheduled = false
+        const { width, height } = card.getBoundingClientRect()
+        void window.setSize(new LogicalSize(Math.ceil(width), Math.ceil(height)))
+          .then(() => window.center())
+          .catch((error: unknown) => console.error('无法将启动窗口调整为欢迎卡片尺寸。', error))
+      })
+    }
+
+    const observer = new ResizeObserver(resizeToCard)
+    observer.observe(card)
+    resizeToCard()
+    return () => observer.disconnect()
+  }, [isDesktop, project])
 
   useEffect(() => {
     let active = true
@@ -1994,8 +2024,9 @@ function App() {
 
   if (!project && (isDesktop || !usingBrowserExample)) {
     return (
-      <div className={`app-shell appearance-${appearance}`}>
-        <ProjectHome
+      <ProjectHome
+          appearance={appearance}
+          onToggleAppearance={() => setAppearance(appearance === 'light' ? 'dark' : 'light')}
           isBusy={isProjectBusy}
           error={!canManageProjects
             ? '此浏览器不支持目录读写。请使用最新版 Chrome 或 Edge，并通过 localhost 或 HTTPS 打开。'
@@ -2008,15 +2039,6 @@ function App() {
           onRemoveRecent={removeRecentProject}
           onContinueExample={!isDesktop ? () => setUsingBrowserExample(true) : undefined}
         />
-        <button
-          className="home-appearance-toggle"
-          type="button"
-          title={appearance === 'light' ? '切换到暗色界面' : '切换到亮色界面'}
-          onClick={() => setAppearance(appearance === 'light' ? 'dark' : 'light')}
-        >
-          {appearance === 'light' ? <Moon size={17} /> : <Sun size={17} />}
-        </button>
-      </div>
     )
   }
 
