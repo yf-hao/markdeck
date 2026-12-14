@@ -16,7 +16,7 @@ mod commands;
 
 const DEFAULT_DOCUMENT: &str = "# 新建演示文稿\n\n## 第一部分\n\n在这里开始编写 Markdown 内容。\n\n## 第二部分\n\n使用二级标题创建新的演示页面。\n";
 const DEFAULT_SHAPE_GRAPHICS: &str = "schemaVersion: 1\nslides: {}\n";
-const DEFAULT_MOTION_DOCUMENT: &str = "schemaVersion: 1\nslides: {}\ncontentPositions: {}\n";
+const DEFAULT_MOTION_DOCUMENT: &str = "schemaVersion: 2\nslides: {}\ncontentPositions: {}\n";
 const DEFAULT_THEME: &str = r##"schemaVersion: 1
 name: classroom
 colors:
@@ -266,7 +266,7 @@ fn validate_shape_graphics_document(source: &str) -> Result<(), String> {
 fn validate_motion_document(source: &str) -> Result<(), String> {
     let document: MotionDocument =
         serde_yaml::from_str(source).map_err(|error| format!("动效 YAML 无效：{error}"))?;
-    if document.schema_version != 1 {
+    if document.schema_version != 1 && document.schema_version != 2 {
         return Err("不支持动效文档格式版本。".to_string());
     }
     if document.slides.len() > 500 {
@@ -1661,7 +1661,7 @@ mod tests {
         assert_eq!(snapshot.shape_graphics, "schemaVersion: 1\nslides: {}\n");
         assert_eq!(
             snapshot.motion_document,
-            "schemaVersion: 1\nslides: {}\ncontentPositions: {}\n"
+            "schemaVersion: 2\nslides: {}\ncontentPositions: {}\n"
         );
         assert!(snapshot.themes[0].content.contains("name: classroom"));
     }
@@ -1684,7 +1684,8 @@ mod tests {
             "schemaVersion: 1\nslides: {}\ncontentPositions: {}\n"
         )
         .is_ok());
-        assert!(validate_motion_document("schemaVersion: 2\nslides: {}\n").is_err());
+        assert!(validate_motion_document("schemaVersion: 2\nslides: {}\n").is_ok());
+        assert!(validate_motion_document("schemaVersion: 3\nslides: {}\n").is_err());
         assert!(
             validate_motion_document(
                 "schemaVersion: 1\nslides:\n  ../outside:\n    steps: []\n"

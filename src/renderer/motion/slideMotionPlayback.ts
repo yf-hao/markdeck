@@ -5,6 +5,7 @@ import type { MotionEngine, MotionPlayback } from './motionEngine'
 
 export interface SlideMotionPlayback {
   playStep(index: number): Promise<void>
+  playSteps(indexes: readonly number[]): Promise<void>
   reverseStep(index: number): Promise<void>
   playThrough(index: number): Promise<void>
   cancel(): void
@@ -119,6 +120,9 @@ export function prepareSlideMotionPlayback(
 
   return {
     playStep: (index) => runStep(index, 1),
+    async playSteps(indexes) {
+      await Promise.all(indexes.map((index) => runStep(index, 1)))
+    },
     reverseStep: (index) => runStep(index, -1),
     async playThrough(index) {
       for (let stepIndex = 0; stepIndex <= index; stepIndex += 1) {

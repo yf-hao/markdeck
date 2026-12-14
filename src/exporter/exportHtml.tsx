@@ -8,6 +8,7 @@ import {
   motionDocumentSchema,
   type MotionDocument,
 } from '../project/domain/motion'
+import { buildMotionPlaybackGroups } from '../project/domain/motionTimeline'
 import {
   createEmptyShapeGraphicDocument,
   type ShapeGraphicDocument,
@@ -102,6 +103,7 @@ export function buildExportHtml(
         ...step,
         keyframes: getWaapiKeyframes(step),
       })),
+      groups: buildMotionPlaybackGroups(motion.steps),
       decorations: Object.fromEntries(Object.entries(motion.decorations).map(([blockId, decoration]) => [
         blockId,
         {
@@ -174,7 +176,7 @@ export function buildExportHtml(
     });
   });
   const prepareSlidePlayback = (slide) => {
-    const config = motionBySlide[slide.dataset.id] || { steps: [], decorations: {} };
+    const config = motionBySlide[slide.dataset.id] || { steps: [], groups: [], decorations: {} };
     const elements = new Map([...slide.querySelectorAll('[data-markdeck-id]')].map((element) => [element.dataset.markdeckId, element]));
     Object.entries(config.decorations).forEach(([blockId, decoration]) => {
       const element = elements.get(blockId);
@@ -221,6 +223,7 @@ export function buildExportHtml(
     });
     return {
       steps: config.steps,
+      groups: config.groups,
       elements,
       entryAnimations,
       activeAnimations,
@@ -259,6 +262,12 @@ export function buildExportHtml(
       });
     }
   };
+  const getNextGroup = (playback, completedStepIndex) => playback.groups.find((group) => (
+    group.stepIndexes[group.stepIndexes.length - 1] > completedStepIndex
+  ));
+  const runGroup = async (playback, group) => {
+    await Promise.all(group.stepIndexes.map((index) => runStep(playback, index)));
+  };
   const count = document.getElementById('page-count');
   const previous = document.getElementById('previous');
   const next = document.getElementById('next');
@@ -271,13 +280,22 @@ export function buildExportHtml(
     const stepCount = currentPlayback ? currentPlayback.steps.length : 0;
     const stepStatus = stepCount > 0 ? ' · 动效 ' + Math.max(0, stepIndex + 1) + ' / ' + stepCount : '';
     count.textContent = '第 ' + (current + 1) + ' / ' + slides.length + ' 页' + stepStatus;
-    previous.disabled = transitioning || (current === 0 && stepIndex < 0);
+    previous.disabled = transitioning || current === 0;
     next.disabled = transitioning || (
       current === slides.length - 1
       && stepIndex >= stepCount - 1
     );
   };
-  const show = async (index, restoreStep = -1) => {
+  const playAutomaticGroups = async (playback, completedStepIndex) => {
+    let group = getNextGroup(playback, completedStepIndex);
+    while (group && group.trigger === 'auto') {
+      await runGroup(playback, group);
+      stepIndex = group.stepIndexes[group.stepIndexes.length - 1];
+      updateCount();
+      group = getNextGroup(playback, stepIndex);
+    }
+  };
+  const show = async (index) => {
     currentPlayback && currentPlayback.cancel();
     current = Math.max(0, Math.min(index, slides.length - 1));
     slides.forEach((slide, i) => slide.classList.toggle('active', i === current));
@@ -290,21 +308,13 @@ export function buildExportHtml(
       status.textContent = error instanceof Error ? error.message : '无法准备当前页动效。';
     }
     updateCount();
-    if (!currentPlayback) return;
-    const lastStep = restoreStep < 0
-      ? currentPlayback.steps.length - 1
-      : Math.min(restoreStep, currentPlayback.steps.length - 1);
-    if (lastStep < 0) return;
+    if (!currentPlayback || currentPlayback.groups.length === 0) return;
     transitioning = true;
     updateCount();
     try {
-      for (let index = 0; index <= lastStep; index += 1) {
-        await runStep(currentPlayback, index);
-        stepIndex = index;
-        updateCount();
-      }
+      await playAutomaticGroups(currentPlayback, -1);
     } catch (error) {
-      status.textContent = error instanceof Error ? error.message : '动效恢复失败。';
+      status.textContent = error instanceof Error ? error.message : '动效播放失败。';
     } finally {
       transitioning = false;
       updateCount();
@@ -312,12 +322,14 @@ export function buildExportHtml(
   };
   const advance = async () => {
     if (transitioning) return;
-    if (currentPlayback && stepIndex + 1 < currentPlayback.steps.length) {
+    const nextGroup = currentPlayback && getNextGroup(currentPlayback, stepIndex);
+    if (currentPlayback && nextGroup) {
       transitioning = true;
       updateCount();
       try {
-        await runStep(currentPlayback, stepIndex + 1);
-        stepIndex += 1;
+        await runGroup(currentPlayback, nextGroup);
+        stepIndex = nextGroup.stepIndexes[nextGroup.stepIndexes.length - 1];
+        await playAutomaticGroups(currentPlayback, stepIndex);
         status.textContent = '';
       } catch (error) {
         status.textContent = error instanceof Error ? error.message : '动效播放失败。';
@@ -331,10 +343,7 @@ export function buildExportHtml(
   };
   const goPrevious = async () => {
     if (transitioning || current <= 0) return;
-    const previousSlide = slides[current - 1];
-    if (!previousSlide) return;
-    const previousSteps = motionBySlide[previousSlide.dataset.id]?.steps.length ?? 0;
-    await show(current - 1, previousSteps - 1);
+    await show(current - 1);
   };
   previous.addEventListener('click', () => { void goPrevious(); });
   next.addEventListener('click', () => { void advance(); });

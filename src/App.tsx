@@ -66,6 +66,10 @@ import {
   saveProjectShapeGraphics,
   saveProjectTheme,
 } from './project/application/projectUseCases'
+import {
+  removeMotionStep as removeMotionStepFromDocument,
+  updateMotionStepTrigger,
+} from './project/application/motionUseCases'
 import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
 import { readBrowserMotionDraft, saveBrowserMotionDraft } from './project/adapters/browserMotionDraft'
 import { isDesktopApp, tauriProjectGateway } from './project/adapters/tauriProjectGateway'
@@ -94,11 +98,18 @@ import {
   serializeMotionDocument,
   motionStepSchema,
   motionEffectIds,
+  motionTriggerValues,
   type ContentBlockPosition,
   type MotionDecoration,
   type MotionDocument,
   type MotionEffectId,
+  type MotionTrigger,
 } from './project/domain/motion'
+import {
+  buildMotionPlaybackGroups,
+  findNextMotionPlaybackGroup,
+  getAutomaticMotionPlaybackGroups,
+} from './project/domain/motionTimeline'
 import {
   createEmptyShapeGraphicDocument,
   getShapeGraphicIssues,
@@ -139,6 +150,15 @@ const motionEffectLabels: Record<MotionEffectId, string> = {
   'slide-in': '滑入',
   emphasis: '强调',
 }
+const motionTriggerLabels: Record<MotionTrigger, string> = {
+  auto: '自动',
+  sync: '同步',
+  click: '点击',
+}
+const motionTriggerOptions = motionTriggerValues.map((value) => ({
+  value,
+  label: motionTriggerLabels[value],
+}))
 const noMotionTargets: ReadonlySet<string> = new Set()
 const noContentBlockPositions: Readonly<Record<string, ContentBlockPosition>> = {}
 
@@ -992,6 +1012,10 @@ function App() {
       : noMotionSteps,
     [activeSlide, motionDocument],
   )
+  const activeMotionGroups = useMemo(
+    () => buildMotionPlaybackGroups(activeMotionSteps),
+    [activeMotionSteps],
+  )
   const playbackStepIndex = playbackPosition.slideId === activeSlide?.id
     ? playbackPosition.stepIndex
     : -1
@@ -1123,12 +1147,14 @@ function App() {
       const source = editor.state.doc.toString()
       const { source: anchoredSource, ids } = ensureContentBlockAnchors(source, selectedMotionBlocks)
       const targets = ids.map((id) => ({ kind: 'content-block' as const, id }))
+      const currentSlide = motionDocument.slides[slide.id]
+      const currentSteps = currentSlide?.steps ?? []
       const step = motionStepSchema.parse({
         id: crypto.randomUUID(),
         targets,
         effect: motionEffect,
+        trigger: currentSteps.length === 0 ? 'auto' : 'click',
       })
-      const currentSlide = motionDocument.slides[slide.id]
       const nextDocument = motionDocumentSchema.parse({
         ...motionDocument,
         slides: {
@@ -1381,12 +1407,27 @@ function App() {
 
   const removeMotionStep = (stepId: string) => {
     if (!activeSlide) return
-    const steps = activeMotionSteps.filter((step) => step.id !== stepId)
-    const slides = { ...motionDocument.slides }
-    const decorations = motionDocument.slides[activeSlide.id]?.decorations ?? noMotionDecorations
-    if (steps.length === 0 && Object.keys(decorations).length === 0) delete slides[activeSlide.id]
-    else slides[activeSlide.id] = { steps, decorations }
-    setMotionDocument(motionDocumentSchema.parse({ ...motionDocument, slides }))
+    try {
+      setMotionDocument(removeMotionStepFromDocument(motionDocument, activeSlide.id, stepId))
+      setDiagnostic('')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法删除动效步骤。')
+    }
+  }
+
+  const changeMotionStepTrigger = (stepId: string, trigger: MotionTrigger) => {
+    if (!activeSlide) return
+    try {
+      setMotionDocument(updateMotionStepTrigger(
+        motionDocument,
+        activeSlide.id,
+        stepId,
+        trigger,
+      ))
+      setDiagnostic('')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法更新动效触发方式。')
+    }
   }
 
   const editContentBlock = (block: ContentBlock) => {
@@ -1596,25 +1637,32 @@ function App() {
 
   const advancePlayback = useCallback(async () => {
     if (!activeSlide || !presentation || playbackTransitionRef.current) return
-    const nextStepIndex = playbackStepIndex + 1
-    if (nextStepIndex < activeMotionSteps.length) {
+    const nextGroup = findNextMotionPlaybackGroup(activeMotionGroups, playbackStepIndex)
+    if (nextGroup) {
       const prepared = motionPlaybackRef.current
       if (prepared?.slideId !== activeSlide.id || !prepared.playback) {
         setDiagnostic(prepared?.error ?? '当前幻灯片的动效尚未准备好。')
         return
       }
 
+      const lastStepIndex = nextGroup.stepIndexes[nextGroup.stepIndexes.length - 1]!
+      const groupsToPlay = [
+        nextGroup,
+        ...getAutomaticMotionPlaybackGroups(activeMotionGroups, lastStepIndex),
+      ]
       const epoch = ++playbackEpochRef.current
       playbackTransitionRef.current = true
       try {
-        await prepared.playback.playStep(nextStepIndex)
-        if (playbackEpochRef.current === epoch) {
-          updatePlaybackPosition({
-            slideId: activeSlide.id,
-            stepIndex: nextStepIndex,
-            restoreSteps: false,
-          })
-          setDiagnostic('')
+        for (const group of groupsToPlay) {
+          await prepared.playback.playSteps(group.stepIndexes)
+          if (playbackEpochRef.current === epoch) {
+            updatePlaybackPosition({
+              slideId: activeSlide.id,
+              stepIndex: group.stepIndexes[group.stepIndexes.length - 1]!,
+              restoreSteps: false,
+            })
+            setDiagnostic('')
+          }
         }
       } catch (error) {
         if (
@@ -1631,7 +1679,7 @@ function App() {
 
     if (activeSlideIndex < presentation.slides.length - 1) navigate(1)
   }, [
-    activeMotionSteps,
+    activeMotionGroups,
     activeSlide,
     activeSlideIndex,
     navigate,
@@ -1698,22 +1746,31 @@ function App() {
     }
 
     const position = playbackPositionRef.current
-    const lastStepIndex = position.slideId === activeSlide.id
+    const restoredStepIndex = position.slideId === activeSlide.id
       && position.restoreSteps
       && position.stepIndex >= 0
       ? Math.min(position.stepIndex, activeMotionSteps.length - 1)
-      : activeMotionSteps.length - 1
-    if (lastStepIndex >= 0) {
+      : -1
+    const restoredGroups = activeMotionGroups.filter((group) => (
+      position.restoreSteps
+      && group.stepIndexes[0]! <= restoredStepIndex
+    ))
+    const lastRestoredStepIndex = restoredGroups.at(-1)?.stepIndexes.at(-1) ?? -1
+    const groupsToPlay = [
+      ...restoredGroups,
+      ...getAutomaticMotionPlaybackGroups(activeMotionGroups, lastRestoredStepIndex),
+    ]
+    if (groupsToPlay.length > 0) {
       const epoch = ++playbackEpochRef.current
       playbackTransitionRef.current = true
       void (async () => {
         try {
-          for (let index = 0; index <= lastStepIndex; index += 1) {
-            await playback.playStep(index)
+          for (const group of groupsToPlay) {
+            await playback.playSteps(group.stepIndexes)
             if (playbackEpochRef.current === epoch) {
               updatePlaybackPosition({
                 slideId: activeSlide.id,
-                stepIndex: index,
+                stepIndex: group.stepIndexes[group.stepIndexes.length - 1]!,
                 restoreSteps: false,
               })
             }
@@ -1739,7 +1796,7 @@ function App() {
         motionPlaybackRef.current = null
       }
     }
-  }, [activeMotionSteps, activeSlide, isPlaying, updatePlaybackPosition])
+  }, [activeMotionGroups, activeMotionSteps, activeSlide, isPlaying, updatePlaybackPosition])
 
   useEffect(() => {
     if (!isPlaying) return
@@ -2279,7 +2336,7 @@ function App() {
             {contentMode === 'motion' && (
               <div className="motion-workbench">
                 <p className="motion-workbench-intro">
-                  单击右侧预览中的内容块可单选目标；按住 Shift 点击可加选或取消目标，再创建点击触发步骤。首次添加会为内容块写入稳定 UUID 锚点。
+                  选择右侧预览中的内容块后添加步骤。每页首步默认自动，后续步骤默认点击；可在步骤列表调整触发方式。首次添加会为内容块写入稳定 UUID 锚点。
                 </p>
                 <section className="motion-workbench-section" aria-label="步骤效果">
                   <h3>新步骤效果</h3>
@@ -2324,8 +2381,16 @@ function App() {
                         <li key={step.id}>
                           <span>
                             <strong>步骤 {index + 1} · {motionEffectLabels[step.effect]}</strong>
-                            <small>{step.targets.length} 个目标 · 点击触发</small>
+                            <small>{step.targets.length} 个目标 · {motionTriggerLabels[step.trigger]}</small>
                           </span>
+                          <ThemedSelect
+                            ariaLabel={`步骤 ${index + 1} 触发方式`}
+                            value={step.trigger}
+                            options={index === 0
+                              ? motionTriggerOptions.filter((option) => option.value !== 'sync')
+                              : motionTriggerOptions}
+                            onValueChange={(trigger) => changeMotionStepTrigger(step.id, trigger)}
+                          />
                           <button
                             type="button"
                             className="button button-secondary"

@@ -850,6 +850,14 @@ button {
   min-width: 0;
 }
 
+.motion-step-list li > .inspector-select-trigger {
+  flex: 0 0 86px;
+  width: 86px;
+  min-height: 28px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
 .motion-step-list small {
   color: var(--text-muted);
   font-size: 11px;

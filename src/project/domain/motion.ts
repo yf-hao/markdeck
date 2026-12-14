@@ -5,6 +5,11 @@ export const motionEffectIds = ['fade-in', 'rise-in', 'slide-in', 'emphasis'] as
 export const motionEasingValues = ['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out'] as const
 export const motionSlideInDirections = ['left', 'right', 'up', 'down'] as const
 export const motionDecorationColorTokens = ['accent', 'surface', 'codeBackground'] as const
+export const motionTriggerValues = ['auto', 'sync', 'click'] as const
+
+function defaultMotionTrigger(index: number): MotionTrigger {
+  return index === 0 ? 'auto' : 'click'
+}
 
 const slideIdSchema = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/)
 const contentBlockIdSchema = z.string().uuid()
@@ -62,13 +67,13 @@ const motionTargetsSchema = z.array(motionTargetSchema).min(1).max(32)
 const motionStepCommonSchema = {
   id: z.string().uuid(),
   targets: motionTargetsSchema,
-  trigger: z.literal('click').default('click'),
+  trigger: z.enum(motionTriggerValues).optional(),
   durationMs: z.number().int().min(0).max(10_000).default(450),
   delayMs: z.number().int().min(0).max(10_000).default(0),
   easing: z.enum(motionEasingValues).default('ease-out'),
 }
 
-export const motionStepSchema = z.discriminatedUnion('effect', [
+const motionStepInputSchema = z.discriminatedUnion('effect', [
   z.object({
     ...motionStepCommonSchema,
     effect: z.literal('fade-in'),
@@ -88,8 +93,17 @@ export const motionStepSchema = z.discriminatedUnion('effect', [
   }).strict(),
 ])
 
+export const motionStepSchema = motionStepInputSchema.transform((step) => ({
+  ...step,
+  trigger: step.trigger ?? 'click',
+}))
+
 const motionSlideSchema = z.object({
-  steps: z.array(motionStepSchema).max(100).default([]),
+  steps: z.array(motionStepInputSchema).max(100).default([])
+    .transform((steps) => steps.map((step, index) => ({
+      ...step,
+      trigger: step.trigger ?? defaultMotionTrigger(index),
+    }))),
   decorations: z.record(contentBlockIdSchema, motionDecorationSchema).default({}),
 }).strict()
 
@@ -99,14 +113,31 @@ const contentBlockPositionSchema = z.object({
 }).strict()
 const contentPositionBlockIdSchema = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/)
 
-export const motionDocumentSchema = z.object({
-  schemaVersion: z.literal(1),
+const motionDocumentInputSchema = z.object({
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
   slides: z.record(slideIdSchema, motionSlideSchema).default({}),
   contentPositions: z.record(
     slideIdSchema,
     z.record(contentPositionBlockIdSchema, contentBlockPositionSchema),
   ).default({}),
-}).strict().superRefine((document, context) => {
+}).strict()
+
+export const motionDocumentSchema = motionDocumentInputSchema.transform((document) => ({
+  schemaVersion: 2 as const,
+  slides: document.schemaVersion === 1
+    ? Object.fromEntries(Object.entries(document.slides).map(([slideId, slide]) => [
+      slideId,
+      {
+        ...slide,
+        steps: slide.steps.map((step, index) => ({
+          ...step,
+          trigger: defaultMotionTrigger(index),
+        })),
+      },
+    ]))
+    : document.slides,
+  contentPositions: document.contentPositions,
+})).superRefine((document, context) => {
   const slideIds = Object.keys(document.slides)
   if (slideIds.length > 500) {
     context.addIssue({
@@ -118,6 +149,13 @@ export const motionDocumentSchema = z.object({
 
   const stepIds = new Set<string>()
   for (const [slideId, slide] of Object.entries(document.slides)) {
+    if (slide.steps[0]?.trigger === 'sync') {
+      context.addIssue({
+        code: 'custom',
+        path: ['slides', slideId, 'steps', 0, 'trigger'],
+        message: '第一步没有可同步的前序步骤。',
+      })
+    }
     for (const [index, step] of slide.steps.entries()) {
       if (stepIds.has(step.id)) {
         context.addIssue({
@@ -134,6 +172,7 @@ export const motionDocumentSchema = z.object({
 export type MotionEffectId = (typeof motionEffectIds)[number]
 export type MotionEasing = (typeof motionEasingValues)[number]
 export type MotionSlideInDirection = (typeof motionSlideInDirections)[number]
+export type MotionTrigger = (typeof motionTriggerValues)[number]
 export type MotionDecoration = z.infer<typeof motionDecorationSchema>
 export type MotionTarget = z.infer<typeof motionTargetSchema>
 export type MotionStep = z.infer<typeof motionStepSchema>
@@ -153,7 +192,7 @@ export function hasContentBlockMotionTarget(
 }
 
 export function createEmptyMotionDocument(): MotionDocument {
-  return { schemaVersion: 1, slides: {}, contentPositions: {} }
+  return { schemaVersion: 2, slides: {}, contentPositions: {} }
 }
 
 export function moveContentBlockPosition(

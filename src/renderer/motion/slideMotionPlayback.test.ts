@@ -106,6 +106,29 @@ describe('slide motion playback', () => {
     expect(handles[1]?.cancel).toHaveBeenCalledOnce()
   })
 
+  it('starts every step in a synchronized group at the same time', async () => {
+    const steps = [
+      createStep('47d855f2-d0b4-4a34-86af-1f938a2df5bf', 'fade-in', [firstTargetId]),
+      motionStepSchema.parse({
+        id: 'cb0d4439-8e84-4c90-9ed5-d3d2c6306ef8',
+        effect: 'rise-in',
+        trigger: 'sync',
+        targets: [{ kind: 'content-block', id: secondTargetId }],
+      }),
+    ]
+    const { engine, handles } = createFakeEngine()
+    const playback = prepareSlideMotionPlayback(
+      createRoot([firstTargetId, secondTargetId]),
+      steps,
+      engine,
+    )
+
+    await playback.playSteps([0, 1])
+
+    expect(handles[0]?.play).toHaveBeenCalledOnce()
+    expect(handles[1]?.play).toHaveBeenCalledOnce()
+  })
+
   it('reports missing blocks and unsupported layout bindings before playback', () => {
     const slide = createSlide([firstTargetId])
     const missingTarget = createStep(

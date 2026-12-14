@@ -180,17 +180,38 @@ describe('buildExportHtml', () => {
       }],
     }
     const motionDocument = motionDocumentSchema.parse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       slides: {
         'slide-1': {
-          steps: [{
-            id: '47d855f2-d0b4-4a34-86af-1f938a2df5bf',
-            effect: 'fade-in',
-            targets: [{ kind: 'content-block', id: targetId }],
-            durationMs: 300,
-            delayMs: 0,
-            easing: 'ease-out',
-          }],
+          steps: [
+            {
+              id: '47d855f2-d0b4-4a34-86af-1f938a2df5bf',
+              effect: 'fade-in',
+              trigger: 'auto',
+              targets: [{ kind: 'content-block', id: targetId }],
+              durationMs: 300,
+              delayMs: 0,
+              easing: 'ease-out',
+            },
+            {
+              id: 'cb0d4439-8e84-4c90-9ed5-d3d2c6306ef8',
+              effect: 'rise-in',
+              trigger: 'sync',
+              targets: [{ kind: 'content-block', id: targetId }],
+            },
+            {
+              id: 'f56a4403-e68b-4ccd-a663-0f5a6d0f7e52',
+              effect: 'slide-in',
+              trigger: 'click',
+              targets: [{ kind: 'content-block', id: targetId }],
+            },
+            {
+              id: 'c710d030-7df9-4e8d-a5b1-e77cf1ab69f5',
+              effect: 'emphasis',
+              trigger: 'auto',
+              targets: [{ kind: 'content-block', id: targetId }],
+            },
+          ],
           decorations: {
             [targetId]: {
               type: 'rectangle-background',
@@ -314,12 +335,19 @@ describe('buildExportHtml', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(blockClasses).toContain('has-motion-background')
     expect(blockStyles.get('--markdeck-motion-background')).toMatch(/^rgba\(/)
-    expect(animations[0]?.plays).toBe(1)
+    expect(animations).toHaveLength(2)
+    expect(animations.every((animation) => animation.plays === 1)).toBe(true)
     expect(controls.get('page-count')?.textContent).toContain('第 1 / 2 页')
-    expect(controls.get('page-count')?.textContent).toContain('动效 1 / 1')
+    expect(controls.get('page-count')?.textContent).toContain('动效 2 / 4')
 
     const nextClick = controls.get('next')?.listeners.get('click')
     if (!nextClick) throw new Error('Expected the next-step handler.')
+    nextClick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(animations).toHaveLength(4)
+    expect(animations.every((animation) => animation.plays === 1)).toBe(true)
+    expect(controls.get('page-count')?.textContent).toContain('动效 4 / 4')
+
     nextClick()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(slideClasses).not.toContain('active')
@@ -332,10 +360,77 @@ describe('buildExportHtml', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(slideClasses).toContain('active')
     expect(nextSlideClasses).not.toContain('active')
-    expect(animations).toHaveLength(2)
-    expect(animations[1]?.plays).toBe(1)
+    expect(animations).toHaveLength(6)
+    expect(animations.slice(4).every((animation) => animation.plays === 1)).toBe(true)
     expect(controls.get('page-count')?.textContent).toContain('第 1 / 2 页')
-    expect(controls.get('page-count')?.textContent).toContain('动效 1 / 1')
+    expect(controls.get('page-count')?.textContent).toContain('动效 2 / 4')
+  })
+
+  it('exports trigger groups with sync, click, and automatic boundaries', async () => {
+    const assetFile = new URL('../../public/generated/export-assets.json', import.meta.url)
+    const assets = JSON.parse(await readFile(assetFile, 'utf8'))
+    const targetIds = [
+      'a4d3e825-2af0-42bc-bec1-a76295a550d1',
+      'c57375db-1db2-4c5c-bb6f-4ef41f36e29d',
+      'e3857d5e-a71d-4c12-96ba-1db9172ad989',
+      '217f7945-bb8b-43f9-8e02-9e55a1c17d79',
+    ]
+    const presentation: Presentation = {
+      metadata: { title: '动效触发分组', theme: 'classroom', numberedHeadings: false },
+      outline: [],
+      slides: [{
+        id: 'slide-1',
+        type: 'content',
+        title: '动效触发分组',
+        layout: 'single',
+        html: targetIds.map((id) => `<p data-markdeck-id="${id}">内容</p>`).join(''),
+        contentBlocks: targetIds.map((id) => ({
+          id,
+          kind: 'paragraph',
+          html: '',
+          sourceRange: { start: 0, end: 1 },
+        })),
+      }],
+    }
+    const motionDocument = motionDocumentSchema.parse({
+      schemaVersion: 2,
+      slides: {
+        'slide-1': {
+          steps: [
+            {
+              id: '47d855f2-d0b4-4a34-86af-1f938a2df5bf',
+              effect: 'fade-in',
+              trigger: 'auto',
+              targets: [{ kind: 'content-block', id: targetIds[0] }],
+            },
+            {
+              id: 'cb0d4439-8e84-4c90-9ed5-d3d2c6306ef8',
+              effect: 'rise-in',
+              trigger: 'sync',
+              targets: [{ kind: 'content-block', id: targetIds[1] }],
+            },
+            {
+              id: 'f56a4403-e68b-4ccd-a663-0f5a6d0f7e52',
+              effect: 'slide-in',
+              trigger: 'click',
+              targets: [{ kind: 'content-block', id: targetIds[2] }],
+            },
+            {
+              id: 'c710d030-7df9-4e8d-a5b1-e77cf1ab69f5',
+              effect: 'emphasis',
+              trigger: 'auto',
+              targets: [{ kind: 'content-block', id: targetIds[3] }],
+            },
+          ],
+        },
+      },
+    })
+
+    const html = buildExportHtml(presentation, assets, defaultTheme, {}, [], undefined, motionDocument)
+
+    expect(html).toContain(
+      '"groups":[{"trigger":"auto","stepIndexes":[0,1]},{"trigger":"click","stepIndexes":[2]},{"trigger":"auto","stepIndexes":[3]}]',
+    )
   })
 
   it('includes generated reusable component styles in exported slides', async () => {

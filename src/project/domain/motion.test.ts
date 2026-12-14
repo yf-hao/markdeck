@@ -34,7 +34,7 @@ describe('motion document', () => {
 
   it('detects whether any step still depends on a content block anchor', () => {
     const document = motionDocumentSchema.parse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       slides: { 'slide-1': { steps: [step()] } },
     })
 
@@ -74,13 +74,13 @@ describe('motion document', () => {
     })
     const source = serializeMotionDocument(document)
     expect(parseMotionDocument(source)).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       slides: {
         'slide-1': {
           steps: [{
             id: stepId,
             targets: [{ kind: 'content-block', id: targetId }],
-            trigger: 'click',
+            trigger: 'auto',
             effect: 'slide-in',
             direction: 'up',
             durationMs: 450,
@@ -172,7 +172,7 @@ describe('motion document', () => {
   })
 
   it('rejects unknown versions and unrecognized fields instead of silently dropping data', () => {
-    expect(motionDocumentSchema.safeParse({ schemaVersion: 2, slides: {} }).success).toBe(false)
+    expect(motionDocumentSchema.safeParse({ schemaVersion: 3, slides: {} }).success).toBe(false)
     expect(motionDocumentSchema.safeParse({
       schemaVersion: 1,
       slides: {},

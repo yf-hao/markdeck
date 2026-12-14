@@ -32,7 +32,7 @@ describe('browser motion draft', () => {
 
   it('starts with an empty motion document when no draft exists', () => {
     expect(readBrowserMotionDraft({ getItem: () => null })).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       slides: {},
       contentPositions: {},
     })
