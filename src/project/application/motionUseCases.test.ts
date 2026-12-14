@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { motionDocumentSchema } from '../domain/motion'
-import { removeMotionStep, updateMotionStepTrigger } from './motionUseCases'
+import {
+  removeMotionStep,
+  updateMotionStepEffect,
+  updateMotionStepTrigger,
+} from './motionUseCases'
 
 const firstStepId = '47d855f2-d0b4-4a34-86af-1f938a2df5bf'
 const secondStepId = 'cb0d4439-8e84-4c90-9ed5-d3d2c6306ef8'
@@ -31,6 +35,47 @@ function document() {
 }
 
 describe('motion step use cases', () => {
+  it('changes only the selected step effect while preserving its other settings', () => {
+    const current = document()
+    const currentSteps = current.slides['slide-1']!.steps
+    const updated = updateMotionStepEffect(current, 'slide-1', secondStepId, 'emphasis')
+    const updatedSteps = updated.slides['slide-1']!.steps
+
+    expect(updatedSteps[0]).toEqual(currentSteps[0])
+    expect(updatedSteps[1]).toEqual({ ...currentSteps[1], effect: 'emphasis' })
+    expect(currentSteps[1]?.effect).toBe('rise-in')
+  })
+
+  it('removes slide-in direction when switching to an effect that does not use it', () => {
+    const current = motionDocumentSchema.parse({
+      schemaVersion: 2,
+      slides: {
+        'slide-1': {
+          steps: [
+            {
+              id: firstStepId,
+              effect: 'fade-in',
+              trigger: 'auto',
+              targets: [{ kind: 'content-block', id: targetId }],
+            },
+            {
+              id: secondStepId,
+              effect: 'slide-in',
+              direction: 'left',
+              trigger: 'click',
+              targets: [{ kind: 'content-block', id: targetId }],
+            },
+          ],
+        },
+      },
+    })
+    const updated = updateMotionStepEffect(current, 'slide-1', secondStepId, 'fade-in')
+    const updatedStep = updated.slides['slide-1']?.steps[1]
+
+    expect(updatedStep?.effect).toBe('fade-in')
+    expect(updatedStep).not.toHaveProperty('direction')
+  })
+
   it('updates one step trigger and rejects sync on the first step', () => {
     const current = document()
     const updated = updateMotionStepTrigger(current, 'slide-1', secondStepId, 'sync')

@@ -68,6 +68,7 @@ import {
 } from './project/application/projectUseCases'
 import {
   removeMotionStep as removeMotionStepFromDocument,
+  updateMotionStepEffect,
   updateMotionStepTrigger,
 } from './project/application/motionUseCases'
 import { browserProjectGateway, isBrowserProjectAccessAvailable } from './project/adapters/browserProjectGateway'
@@ -285,6 +286,10 @@ function App() {
   const [motionDocument, setMotionDocument] = useState<MotionDocument>(initialDraft.motionDocument)
   const [savedMotionDocument, setSavedMotionDocument] = useState<MotionDocument>(createEmptyMotionDocument)
   const [motionEffect, setMotionEffect] = useState<MotionEffectId>('fade-in')
+  const [motionStepSelection, setMotionStepSelection] = useState<{
+    slideId: string
+    stepId: string
+  } | null>(null)
   const [contentEditDraft, setContentEditDraft] = useState<ContentEditDraft | null>(null)
   const [slideViewMode, setSlideViewMode] = useState<'list' | 'thumbnails'>('list')
   const [activity, setActivity] = useState<Activity>('content')
@@ -1016,6 +1021,11 @@ function App() {
     () => buildMotionPlaybackGroups(activeMotionSteps),
     [activeMotionSteps],
   )
+  const activeSelectedMotionStep = activeSlide
+    && motionStepSelection
+    && motionStepSelection.slideId === activeSlide.id
+    ? activeMotionSteps.find((step) => step.id === motionStepSelection.stepId)
+    : undefined
   const playbackStepIndex = playbackPosition.slideId === activeSlide?.id
     ? playbackPosition.stepIndex
     : -1
@@ -1173,6 +1183,7 @@ function App() {
       }
       setMotionDocument(nextDocument)
       setMotionSelection({ slideId: slide.id, ids: new Set(targets.map((target) => target.id)) })
+      setMotionStepSelection({ slideId: slide.id, stepId: step.id })
       setDiagnostic('')
     } catch (error) {
       setDiagnostic(error instanceof Error ? error.message : '无法创建动效步骤。')
@@ -1409,9 +1420,30 @@ function App() {
     if (!activeSlide) return
     try {
       setMotionDocument(removeMotionStepFromDocument(motionDocument, activeSlide.id, stepId))
+      if (
+        motionStepSelection?.slideId === activeSlide.id
+        && motionStepSelection.stepId === stepId
+      ) {
+        setMotionStepSelection(null)
+      }
       setDiagnostic('')
     } catch (error) {
       setDiagnostic(error instanceof Error ? error.message : '无法删除动效步骤。')
+    }
+  }
+
+  const changeMotionStepEffect = (stepId: string, effect: MotionEffectId) => {
+    if (!activeSlide) return
+    try {
+      setMotionDocument(updateMotionStepEffect(
+        motionDocument,
+        activeSlide.id,
+        stepId,
+        effect,
+      ))
+      setDiagnostic('')
+    } catch (error) {
+      setDiagnostic(error instanceof Error ? error.message : '无法更新动效步骤。')
     }
   }
 
@@ -2336,18 +2368,32 @@ function App() {
             {contentMode === 'motion' && (
               <div className="motion-workbench">
                 <p className="motion-workbench-intro">
-                  选择右侧预览中的内容块后添加步骤。每页首步默认自动，后续步骤默认点击；可在步骤列表调整触发方式。首次添加会为内容块写入稳定 UUID 锚点。
+                  选择右侧预览中的内容块后添加步骤。选中步骤后可切换该步骤动效；未选中时，动效选项用于新步骤。每页首步默认自动，后续步骤默认点击。首次添加会为内容块写入稳定 UUID 锚点。
                 </p>
                 <section className="motion-workbench-section" aria-label="步骤效果">
-                  <h3>新步骤效果</h3>
-                  <div className="motion-effect-options" role="group" aria-label="新步骤效果">
+                  <h3>
+                    {activeSelectedMotionStep
+                      ? `步骤 ${activeMotionSteps.findIndex((step) => step.id === activeSelectedMotionStep.id) + 1} 动效`
+                      : '新步骤效果'}
+                  </h3>
+                  <div
+                    className="motion-effect-options"
+                    role="group"
+                    aria-label={activeSelectedMotionStep ? '当前步骤动效' : '新步骤效果'}
+                  >
                     {motionEffectIds.map((effect) => (
                       <button
                         key={effect}
                         type="button"
-                        aria-pressed={motionEffect === effect}
-                        className={motionEffect === effect ? 'active' : ''}
-                        onClick={() => setMotionEffect(effect)}
+                        aria-pressed={(activeSelectedMotionStep?.effect ?? motionEffect) === effect}
+                        className={(activeSelectedMotionStep?.effect ?? motionEffect) === effect ? 'active' : ''}
+                        onClick={() => {
+                          if (activeSelectedMotionStep) {
+                            changeMotionStepEffect(activeSelectedMotionStep.id, effect)
+                          } else {
+                            setMotionEffect(effect)
+                          }
+                        }}
                       >
                         {motionEffectLabels[effect]}
                       </button>
@@ -2379,10 +2425,20 @@ function App() {
                     <ol className="motion-step-list">
                       {activeMotionSteps.map((step, index) => (
                         <li key={step.id}>
-                          <span>
+                          <button
+                            type="button"
+                            className="motion-step-select"
+                            aria-pressed={motionStepSelection?.slideId === activeSlide?.id
+                              && motionStepSelection?.stepId === step.id}
+                            onClick={() => {
+                              if (activeSlide) {
+                                setMotionStepSelection({ slideId: activeSlide.id, stepId: step.id })
+                              }
+                            }}
+                          >
                             <strong>步骤 {index + 1} · {motionEffectLabels[step.effect]}</strong>
                             <small>{step.targets.length} 个目标 · {motionTriggerLabels[step.trigger]}</small>
-                          </span>
+                          </button>
                           <ThemedSelect
                             ariaLabel={`步骤 ${index + 1} 触发方式`}
                             value={step.trigger}

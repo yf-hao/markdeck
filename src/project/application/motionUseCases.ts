@@ -1,8 +1,36 @@
 import {
   motionDocumentSchema,
+  type MotionEffectId,
   type MotionDocument,
   type MotionTrigger,
 } from '../domain/motion'
+
+export function updateMotionStepEffect(
+  document: MotionDocument,
+  slideId: string,
+  stepId: string,
+  effect: MotionEffectId,
+): MotionDocument {
+  const slide = document.slides[slideId]
+  if (!slide) throw new Error(`幻灯片“${slideId}”没有动效步骤。`)
+  const stepIndex = slide.steps.findIndex((step) => step.id === stepId)
+  if (stepIndex < 0) throw new Error(`找不到动效步骤“${stepId}”。`)
+
+  const steps = slide.steps.map((step, index) => {
+    if (index !== stepIndex) return step
+    if ('direction' in step) {
+      const { direction, ...stepWithoutDirection } = step
+      return effect === 'slide-in'
+        ? { ...stepWithoutDirection, effect, direction }
+        : { ...stepWithoutDirection, effect }
+    }
+    return { ...step, effect }
+  })
+  return motionDocumentSchema.parse({
+    ...document,
+    slides: { ...document.slides, [slideId]: { ...slide, steps } },
+  })
+}
 
 export function updateMotionStepTrigger(
   document: MotionDocument,
