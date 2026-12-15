@@ -2001,6 +2001,27 @@ export function ThemeEditor({
                   <span>px</span>
                 </div>
               </label>
+              <label className="theme-field">
+                <span>代码行距</span>
+                <div className="theme-code-font-size-field">
+                  <input
+                    type="number"
+                    min={1}
+                    max={3}
+                    step={0.1}
+                    value={theme.typography.codeLineHeight ?? 1.5}
+                    onChange={(event) => {
+                      const codeLineHeight = event.currentTarget.valueAsNumber
+                      if (!Number.isFinite(codeLineHeight)) return
+                      commitTheme({
+                        ...theme,
+                        typography: { ...theme.typography, codeLineHeight },
+                      })
+                    }}
+                  />
+                  <span>倍</span>
+                </div>
+              </label>
             </div>
           </div>
         )}

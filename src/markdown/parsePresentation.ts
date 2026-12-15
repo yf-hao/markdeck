@@ -538,8 +538,37 @@ function trimSourceRange(source: string, start: number, end: number): MarkdownSl
 }
 
 function splitSlides(markdown: string, sourceOffset: number): MarkdownSlideSource[] {
-  const marker = /^[ \t]*<!--[ \t]*slide(?:[ \t]*:[ \t]*|[ \t]+)?([^>]*)-->[ \t]*$/gm
-  const matches = [...markdown.matchAll(marker)]
+  const marker = /^[ \t]*<!--[ \t]*slide(?:[ \t]*:[ \t]*|[ \t]+)?([^>]*)-->[ \t]*$/
+  const matches: Array<{ index: number; end: number; options: string }> = []
+  let fence: { character: '`' | '~'; length: number } | undefined
+  const lines = /([^\r\n]*)(\r\n|\n|\r|$)/g
+  for (const lineMatch of markdown.matchAll(lines)) {
+    const line = lineMatch[1] ?? ''
+    const index = lineMatch.index ?? 0
+    const openingFence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (fence) {
+      const closingFence = /^ {0,3}(`+|~+)[ \t]*$/.exec(line)
+      if (
+        closingFence
+        && closingFence[1]?.[0] === fence.character
+        && closingFence[1].length >= fence.length
+      ) {
+        fence = undefined
+      }
+    } else if (
+      openingFence
+      && openingFence[1]
+      && !(openingFence[1][0] === '`' && openingFence[2]?.includes('`'))
+    ) {
+      fence = { character: openingFence[1][0] as '`' | '~', length: openingFence[1].length }
+    } else {
+      const match = marker.exec(line)
+      if (match) {
+        matches.push({ index, end: index + line.length, options: match[1] ?? '' })
+      }
+    }
+    if (lineMatch[0] === '') break
+  }
 
   if (matches.length === 0) {
     const trimmed = trimSourceRange(markdown, 0, markdown.length)
@@ -547,16 +576,16 @@ function splitSlides(markdown: string, sourceOffset: number): MarkdownSlideSourc
   }
 
   const slides: MarkdownSlideSource[] = []
-  const firstMarkerIndex = matches[0].index ?? 0
+  const firstMarkerIndex = matches[0]?.index ?? 0
   const leadingContent = trimSourceRange(markdown, 0, firstMarkerIndex)
   if (leadingContent) {
     slides.push({ ...leadingContent, sourceOffset: leadingContent.sourceOffset + sourceOffset })
   }
 
   matches.forEach((match, index) => {
-    const start = (match.index ?? 0) + match[0].length
+    const start = match.end
     const end = matches[index + 1]?.index ?? markdown.length
-    const options = match[1] ?? ''
+    const options = match.options
     const layout = options.match(/(?:^|\s)layout=([^\s]+)/)?.[1] ?? 'single'
     const content = trimSourceRange(markdown, start, end)
     if (content) slides.push({

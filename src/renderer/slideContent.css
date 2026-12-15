@@ -271,6 +271,7 @@
   display: block;
   min-height: 1.2em;
   padding-left: 3.25em;
+  line-height: var(--slide-code-line-height, 1.5);
   text-align: left;
 }
 
@@ -283,6 +284,10 @@
   opacity: 0.72;
   text-align: left;
   user-select: none;
+}
+
+.layout-element-html pre code .code-line:only-child::before {
+  content: none;
 }
 
 .layout-element-html table {

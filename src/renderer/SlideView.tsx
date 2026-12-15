@@ -392,7 +392,7 @@ export function SlideView({
     if (!root) return
     const updateCodeBlockMaxHeights = () => {
       const slideBounds = root.getBoundingClientRect()
-      const bottomGap = slideBounds.height * 0.08
+      const bottomGap = slideBounds.height * 0.05
       root.querySelectorAll<HTMLElement>('pre[data-markdeck-id]').forEach((element) => {
         const availableHeight = Math.max(0, slideBounds.bottom - element.getBoundingClientRect().top - bottomGap)
         const firstLine = element.querySelector<HTMLElement>('.code-line')
@@ -1096,6 +1096,11 @@ export function SlideView({
         onPointerCancel={finishInteraction}
         onClick={(event) => {
           if (!interactive) return
+          // Shift 多选已在 pointerdown 中处理，避免 click 随后把选择折回单选。
+          if (event.shiftKey) {
+            event.stopPropagation()
+            return
+          }
           if (suppressMarqueeClick.current) {
             suppressMarqueeClick.current = false
             event.preventDefault()
