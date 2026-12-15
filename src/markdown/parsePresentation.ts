@@ -158,6 +158,8 @@ function getContentBlockKind(node: MarkdownTreeNode): ContentBlockKind | undefin
       return 'list-item'
     case 'code':
       return 'code'
+    case 'math':
+      return 'math'
     case 'table':
       return 'table'
     case 'image':
@@ -175,7 +177,12 @@ function collectContentBlocks(
   duplicateAnchorIds: ReadonlySet<string>,
   issues: string[],
 ): { blocks: ContentBlock[]; localStartById: Map<string, number> } {
-  const tree = unified().use(remarkParse).use(remarkGfm).use(remarkDirective).parse(markdown)
+  const tree = unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkMath)
+    .use(remarkDirective)
+    .parse(markdown)
   const anchorByLocalStart = new Map<number, string>()
   const ambiguousAnchorStarts = new Set<number>()
   const idsInSlide = new Set<string>()
@@ -349,6 +356,8 @@ function annotateAndRenderContentBlocks(
   localStartById: ReadonlyMap<string, number>,
   processor: ReturnType<typeof createMarkdownProcessor>,
 ): { html: string; blocks: ContentBlock[] } {
+  const mathBlocks = blocks.filter((block) => block.kind === 'math')
+  let renderedMathIndex = 0
   const blocksByStart = new Map(
     blocks.reduce((result, block) => {
       const start = localStartById.get(block.id)
@@ -362,19 +371,30 @@ function annotateAndRenderContentBlocks(
   const renderedNodes = new Map<string, RenderedHtmlNode>()
   const visit = (node: RenderedHtmlRoot | RenderedHtmlNode) => {
     const localStart = node.position?.start.offset
-    if (node.type === 'element' && localStart !== undefined) {
-      const block = blocksByStart.get(localStart)?.find((candidate) => {
+    if (node.type === 'element') {
+      const classNames = Array.isArray(node.properties?.className)
+        ? node.properties.className
+        : typeof node.properties?.className === 'string'
+          ? node.properties.className.split(/\s+/)
+          : []
+      const isRenderedMath = classNames.includes('katex-display')
+      const renderedMathBlock = isRenderedMath ? mathBlocks[renderedMathIndex++] : undefined
+      const positionedBlock = localStart === undefined
+        ? undefined
+        : blocksByStart.get(localStart)?.find((candidate) => {
         if (candidate.kind === 'heading') return /^h[4-6]$/.test(node.tagName ?? '')
         const expectedTag = {
           paragraph: 'p',
           'list-item': 'li',
           code: 'pre',
+          math: 'pre',
           table: 'table',
           image: 'p',
           component: 'div',
         }[candidate.kind]
         return node.tagName === expectedTag
       })
+      const block = renderedMathBlock ?? positionedBlock
       if (block) {
         node.properties = {
           ...(node.properties ?? {}),

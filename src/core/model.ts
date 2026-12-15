@@ -27,6 +27,7 @@ export type ContentBlockKind =
   | 'paragraph'
   | 'list-item'
   | 'code'
+  | 'math'
   | 'table'
   | 'image'
   | 'component'
