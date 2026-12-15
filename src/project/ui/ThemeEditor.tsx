@@ -237,6 +237,7 @@ export function ThemeEditor({
   const history = useRef<{ past: PresentationTheme[]; future: PresentationTheme[] }>({ past: [], future: [] })
   const historyTransaction = useRef<PresentationTheme | null>(null)
   const previousThemePath = useRef(activeThemePath)
+  const pageTransition = theme.pageTransition ?? defaultTheme.pageTransition
   const layout = theme.layouts[selectedLayoutId] ?? Object.values(theme.layouts)[0] ?? defaultTheme.layouts.cover
   const selectedElement = layout.elements.find((element) => element.id === selectedElementId)
   const lockedElements = layout.elements.filter((element) => element.locked)
@@ -2022,6 +2023,50 @@ export function ThemeEditor({
                   <span>倍</span>
                 </div>
               </label>
+              <h4>页面切换</h4>
+              <div className="theme-field">
+                <span>切换效果</span>
+                <ThemedSelect
+                  ariaLabel="页面切换效果"
+                  value={pageTransition.effect}
+                  options={[
+                    { value: 'none', label: '无动画' },
+                    { value: 'fade', label: '淡入淡出' },
+                    { value: 'slide', label: '滑动' },
+                    { value: 'zoom', label: '缩放' },
+                  ]}
+                  onValueChange={(value) => commitTheme({
+                    ...theme,
+                    pageTransition: {
+                      ...pageTransition,
+                      effect: value as PresentationTheme['pageTransition']['effect'],
+                    },
+                  })}
+                />
+              </div>
+              {pageTransition.effect !== 'none' && (
+                <label className="theme-field">
+                  <span>切换时长</span>
+                  <div className="theme-code-font-size-field">
+                    <input
+                      type="number"
+                      min={100}
+                      max={1500}
+                      step={50}
+                      value={pageTransition.durationMs}
+                      onChange={(event) => {
+                        const durationMs = event.currentTarget.valueAsNumber
+                        if (!Number.isFinite(durationMs)) return
+                        commitTheme({
+                          ...theme,
+                          pageTransition: { ...pageTransition, durationMs },
+                        })
+                      }}
+                    />
+                    <span>ms</span>
+                  </div>
+                </label>
+              )}
             </div>
           </div>
         )}

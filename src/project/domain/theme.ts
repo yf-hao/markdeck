@@ -444,6 +444,10 @@ const defaultThemeInput = {
     codeFontSize: 28,
     codeLineHeight: 1.5,
   },
+  pageTransition: {
+    effect: 'none' as const,
+    durationMs: 400,
+  },
   layouts: defaultLayouts,
   layoutDefaults: defaultLayoutDefaults,
 }
@@ -475,6 +479,10 @@ export const themeSchema = z.object({
     codeFontSize: z.number().min(8).max(48).default(defaultThemeInput.typography.codeFontSize),
     codeLineHeight: z.number().min(1).max(3).default(defaultThemeInput.typography.codeLineHeight),
   }).default(defaultThemeInput.typography),
+  pageTransition: z.object({
+    effect: z.enum(['none', 'fade', 'slide', 'zoom']).default(defaultThemeInput.pageTransition.effect),
+    durationMs: z.number().min(100).max(1500).default(defaultThemeInput.pageTransition.durationMs),
+  }).default(defaultThemeInput.pageTransition),
   layouts: z.record(z.string(), themeLayoutSchema).prefault(defaultThemeInput.layouts),
   layoutDefaults: z.object({
     cover: z.string().default(defaultLayoutDefaults.cover),

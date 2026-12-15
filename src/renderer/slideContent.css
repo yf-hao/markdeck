@@ -55,6 +55,87 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+.page-transition-enter {
+  z-index: 2;
+}
+
+.page-transition-exit {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.page-transition-enter[data-page-effect="fade"] {
+  animation: page-transition-fade-in var(--page-transition-duration, 400ms) ease both;
+}
+
+.page-transition-exit[data-page-effect="fade"] {
+  animation: page-transition-fade-out var(--page-transition-duration, 400ms) ease both;
+}
+
+.page-transition-enter[data-page-effect="slide"][data-page-direction="forward"] {
+  animation: page-transition-slide-in-left var(--page-transition-duration, 400ms) ease both;
+}
+
+.page-transition-exit[data-page-effect="slide"][data-page-direction="forward"] {
+  animation: page-transition-slide-out-left var(--page-transition-duration, 400ms) ease both;
+}
+
+.page-transition-enter[data-page-effect="slide"][data-page-direction="backward"] {
+  animation: page-transition-slide-in-right var(--page-transition-duration, 400ms) ease both;
+}
+
+.page-transition-exit[data-page-effect="slide"][data-page-direction="backward"] {
+  animation: page-transition-slide-out-right var(--page-transition-duration, 400ms) ease both;
+}
+
+.page-transition-enter[data-page-effect="zoom"] {
+  animation: page-transition-zoom-in var(--page-transition-duration, 400ms) ease both;
+}
+
+.page-transition-exit[data-page-effect="zoom"] {
+  animation: page-transition-zoom-out var(--page-transition-duration, 400ms) ease both;
+}
+
+@keyframes page-transition-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes page-transition-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes page-transition-slide-in-left {
+  from { transform: translateX(calc(100% - 2px)); }
+  to { transform: translateX(0); }
+}
+
+@keyframes page-transition-slide-out-left {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-100% + 2px)); }
+}
+
+@keyframes page-transition-slide-in-right {
+  from { transform: translateX(calc(-100% + 2px)); }
+  to { transform: translateX(0); }
+}
+
+@keyframes page-transition-slide-out-right {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(100% - 2px)); }
+}
+
+@keyframes page-transition-zoom-in {
+  from { opacity: 0; transform: scale(0.88); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes page-transition-zoom-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.08); }
+}
+
 .layout-canvas {
   position: relative;
   overflow: hidden;

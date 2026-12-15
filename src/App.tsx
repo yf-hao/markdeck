@@ -134,6 +134,7 @@ import { ThemeColorPicker } from './project/ui/ThemeColorPicker'
 import { ThemedSelect } from './project/ui/ThemedSelect'
 import { ThemeEditor } from './project/ui/ThemeEditor'
 import { SlideView } from './renderer/SlideView'
+import { PageTransitionStage } from './renderer/PageTransitionStage'
 import { SlideThumbnail } from './renderer/SlideThumbnail'
 import {
   prepareSlideMotionPlayback,
@@ -981,6 +982,7 @@ function App() {
   }, [])
 
   const activeSlide = presentation?.slides[activeSlideIndex]
+  const pageTransition = theme.pageTransition ?? defaultTheme.pageTransition
   const activeShapeGraphicInstances = activeSlide
     ? shapeGraphics.slides[activeSlide.id]?.instances ?? []
     : []
@@ -2117,17 +2119,24 @@ function App() {
             {diagnostic || presentation?.contentIssues?.[0] || presentation?.componentIssues?.[0]}
           </div>
         )}
-        <SlideView
-          slide={activeSlide}
-          presentation={presentation}
-          theme={theme}
-          assets={project?.assets}
-          components={previewComponents}
-          shapeGraphicInstances={shapeGraphics.slides[activeSlide.id]?.instances}
-          contentBlockDecorations={activeMotionDecorations}
-          contentBlockPositions={activeContentBlockPositions}
-          onNavigate={navigateTo}
-        />
+        <PageTransitionStage
+          slideId={activeSlide.id}
+          slideIndex={activeSlideIndex}
+          effect={pageTransition.effect}
+          durationMs={pageTransition.durationMs}
+        >
+          <SlideView
+            slide={activeSlide}
+            presentation={presentation}
+            theme={theme}
+            assets={project?.assets}
+            components={previewComponents}
+            shapeGraphicInstances={shapeGraphics.slides[activeSlide.id]?.instances}
+            contentBlockDecorations={activeMotionDecorations}
+            contentBlockPositions={activeContentBlockPositions}
+            onNavigate={navigateTo}
+          />
+        </PageTransitionStage>
         <div className="presentation-controls" aria-label="演示步骤控制">
           <button
             type="button"

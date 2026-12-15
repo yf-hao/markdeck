@@ -32,10 +32,12 @@ body{min-height:100vh;display:flex;flex-direction:column}
 .player-toolbar button,.player-controls button{border:1px solid #526178;border-radius:8px;background:#1f2937;color:#f8fafc;padding:8px 13px;font:inherit;cursor:pointer}
 .player-toolbar button:hover,.player-controls button:hover{background:#334155}
 .player-status{color:#cbd5e1;font-size:14px}
-.player-main{flex:1;display:grid;place-items:center;padding:24px}
+.player-main{position:relative;flex:1;display:grid;place-items:center;padding:24px;overflow:hidden}
 .slide{display:none;width:min(94vw,calc((100vh - 112px)*16/9));aspect-ratio:16/9;overflow:auto;background:var(--slide-background,#fff);color:var(--slide-foreground,#172033);box-shadow:0 24px 80px #0006;padding:0;font-size:clamp(16px,2vw,28px)}
 .slide.active{display:flex;flex-direction:column;justify-content:center}
 .player-main>.slide:not(.active){display:none}
+.player-main>.slide.page-transition-enter,.player-main>.slide.page-transition-exit{position:absolute!important;inset:0;margin:auto}
+.player-main>.slide.page-transition-exit{display:flex;flex-direction:column;justify-content:center;z-index:1}
 .player-controls{height:64px;display:flex;align-items:center;justify-content:center;gap:16px}
 .player-controls button:disabled{opacity:.45;cursor:default}
 html:fullscreen,html:fullscreen body{width:100%;height:100%;overflow:hidden;margin:0;padding:0}
@@ -119,6 +121,9 @@ export function buildExportHtml(
   const serializedContentBlockPositions = serializeInlineScriptData(
     validatedMotionDocument.contentPositions,
   )
+  const serializedPageTransition = serializeInlineScriptData(
+    theme.pageTransition ?? defaultTheme.pageTransition,
+  )
   const serializedMotionBySlide = serializeInlineScriptData(motionBySlide)
   const fontFaceCss = `
 @font-face {
@@ -162,6 +167,7 @@ export function buildExportHtml(
 (() => {
   const slides = [...document.querySelectorAll('.slide')];
   const contentBlockPositions = ${serializedContentBlockPositions};
+  const pageTransition = ${serializedPageTransition};
   const motionBySlide = ${serializedMotionBySlide};
   slides.forEach((slide) => {
     const positions = contentBlockPositions[slide.dataset.id];
@@ -301,8 +307,41 @@ export function buildExportHtml(
   };
   const show = async (index) => {
     currentPlayback && currentPlayback.cancel();
-    current = Math.max(0, Math.min(index, slides.length - 1));
-    slides.forEach((slide, i) => slide.classList.toggle('active', i === current));
+    const previousIndex = current;
+    const nextIndex = Math.max(0, Math.min(index, slides.length - 1));
+    const canAnimate = nextIndex !== previousIndex
+      && pageTransition.effect !== 'none'
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (canAnimate) {
+      transitioning = true;
+      updateCount();
+      const direction = nextIndex > previousIndex ? 'forward' : 'backward';
+      const outgoing = slides[previousIndex];
+      const incoming = slides[nextIndex];
+      outgoing.dataset.pageEffect = pageTransition.effect;
+      outgoing.dataset.pageDirection = direction;
+      outgoing.style.setProperty('--page-transition-duration', pageTransition.durationMs + 'ms');
+      outgoing.classList.add('page-transition-exit');
+      current = nextIndex;
+      slides.forEach((slide, i) => slide.classList.toggle('active', i === current));
+      incoming.dataset.pageEffect = pageTransition.effect;
+      incoming.dataset.pageDirection = direction;
+      incoming.style.setProperty('--page-transition-duration', pageTransition.durationMs + 'ms');
+      incoming.classList.add('page-transition-enter');
+      await new Promise((resolve) => window.setTimeout(resolve, pageTransition.durationMs));
+      outgoing.classList.remove('page-transition-exit');
+      incoming.classList.remove('page-transition-enter');
+      delete outgoing.dataset.pageEffect;
+      delete outgoing.dataset.pageDirection;
+      delete incoming.dataset.pageEffect;
+      delete incoming.dataset.pageDirection;
+      outgoing.style.removeProperty('--page-transition-duration');
+      incoming.style.removeProperty('--page-transition-duration');
+      transitioning = false;
+    } else {
+      current = nextIndex;
+      slides.forEach((slide, i) => slide.classList.toggle('active', i === current));
+    }
     stepIndex = -1;
     try {
       currentPlayback = prepareSlidePlayback(slides[current]);

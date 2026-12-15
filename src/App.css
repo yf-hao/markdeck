@@ -2881,10 +2881,42 @@ button {
   background: #080d16;
 }
 
+.presentation-mode .page-transition-stage {
+  position: relative;
+  width: min(100vw, calc((100vh - 68px) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+}
+
+.presentation-mode .page-transition-layer {
+  position: absolute;
+  inset: 0;
+}
+
 .presentation-mode .presentation-slide {
   width: min(100vw, calc((100vh - 68px) * 16 / 9));
   max-height: calc(100vh - 68px);
   font-size: clamp(20px, 2vw, 32px);
+}
+
+.presentation-mode .page-transition-layer > .presentation-slide {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+
+html:fullscreen .presentation-mode .page-transition-stage {
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  aspect-ratio: 16 / 9;
+}
+
+html:fullscreen .presentation-mode .presentation-slide,
+html:fullscreen .presentation-mode .page-transition-layer > .presentation-slide {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
 }
 
 .presentation-controls {
