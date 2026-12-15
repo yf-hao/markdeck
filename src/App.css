@@ -1392,16 +1392,6 @@ button {
   font-size: 12px;
 }
 
-.theme-color-field input[type="color"] {
-  width: 32px;
-  height: 28px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--surface);
-  cursor: pointer;
-}
-
 .theme-color-field code {
   color: var(--text);
   font-size: 11px;
@@ -1599,7 +1589,7 @@ button {
 }
 
 .new-theme-row input,
-.inspector-field input:not([type="color"]):not([type="file"]),
+.inspector-field input:not([type="file"]),
 .inspector-field textarea {
   width: 100%;
   min-width: 0;
@@ -2000,13 +1990,14 @@ button {
 }
 
 .global-properties-panel .theme-color-field {
-  grid-template-columns: minmax(0, 1fr) 28px;
-  padding: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 7px;
   font-size: 10px;
 }
 
 .global-properties-panel .theme-color-field code {
-  display: none;
+  font-size: 9px;
 }
 
 .global-properties-panel .theme-field input {
@@ -2553,15 +2544,6 @@ button {
   color: #c62828;
 }
 
-.inspector-field input[type="color"] {
-  width: 100%;
-  height: 28px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--surface);
-}
-
 .inspector-field input[type="file"] {
   max-width: 100%;
   font-size: 10px;
@@ -2694,9 +2676,12 @@ button {
 }
 
 .theme-color-picker-popover {
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 5px);
+  left: 0;
   width: max-content;
-  max-width: 100%;
-  margin-top: 5px;
+  max-width: min(240px, calc(100vw - 24px));
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -3695,32 +3680,16 @@ button {
   padding: 0 10px;
 }
 
-.component-color-swatch {
-  width: 23px;
-  height: 20px;
-  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
-  border-radius: 4px;
+.component-color-field .inspector-color-picker {
+  flex: 1;
+  min-width: 0;
 }
 
-.component-color-swatch.is-transparent {
-  background-color: #fff;
-  background-image:
-    linear-gradient(45deg, #d9dee8 25%, transparent 25%, transparent 75%, #d9dee8 75%),
-    linear-gradient(45deg, #d9dee8 25%, transparent 25%, transparent 75%, #d9dee8 75%);
-  background-position: 0 0, 4px 4px;
-  background-size: 8px 8px;
-}
-
-.component-color-field input[type="color"] {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
+.component-color-field .inspector-color-control {
+  min-height: 36px;
   padding: 0;
   border: 0;
-  opacity: 0;
-  cursor: pointer;
+  background: transparent;
 }
 
 .component-color-transparent-toggle {

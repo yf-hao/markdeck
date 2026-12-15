@@ -69,6 +69,7 @@ import {
   saveProjectTheme,
 } from './project/application/projectUseCases'
 import {
+  removeContentBlockReferences,
   removeMotionStep as removeMotionStepFromDocument,
   updateMotionStepEffect,
   updateMotionStepTrigger,
@@ -1226,6 +1227,122 @@ function App() {
     editor.focus()
     setDiagnostic('')
   }
+
+  const deleteSelectedContentBlocks = (editor: EditorView): boolean => {
+    const slide = activeSlide
+    if (contentMode !== 'basic' || !slide) return false
+    const selectionIds = contentBlockSelection.slideId === slide.id
+      ? new Set(contentBlockSelection.ids)
+      : new Set<string>()
+    if (selectionIds.size === 0 && selectedContentBlockId) {
+      selectionIds.add(selectedContentBlockId)
+    }
+    const editorSelection = editor.state.selection.main
+    const blocks = (slide.contentBlocks ?? []).filter((block) => (
+      selectionIds.has(block.id)
+      || (!editorSelection.empty
+        && editorSelection.from <= block.sourceRange.start
+        && editorSelection.to >= block.sourceRange.end)
+    ))
+    if (blocks.length === 0) return false
+
+    const source = editor.state.doc.toString()
+    const validBlocks = blocks.filter((block) => (
+      block.sourceRange.end <= source.length
+      && block.sourceRange.start < block.sourceRange.end
+      && source.slice(block.sourceRange.start, block.sourceRange.end).length > 0
+    ))
+    if (validBlocks.length !== blocks.length) {
+      setDiagnostic('所选内容源码范围已失效，请重新选择后再删除。')
+      return true
+    }
+
+    const deletedIds = new Set(validBlocks.map((block) => block.id))
+    editor.dispatch({
+      changes: validBlocks
+        .map((block) => {
+          let from = block.sourceRange.start
+          const markerId = block.sourceAnchor
+          if (markerId) {
+            const marker = `<!-- markdeck:element id="${markerId}" -->`
+            const markerStart = source.lastIndexOf(marker, from)
+            if (markerStart >= 0) {
+              const markerEnd = markerStart + marker.length
+              const betweenMarkerAndBlock = source.slice(markerEnd, from)
+              if (/^[\t \r\n]*$/.test(betweenMarkerAndBlock)) {
+                from = source.lastIndexOf('\n', markerStart - 1) + 1
+              }
+            }
+          }
+
+          if (from === block.sourceRange.start) {
+            const blockLineStart = source.lastIndexOf('\n', from - 1) + 1
+            if (blockLineStart > 0) {
+              const markerLineEnd = blockLineStart - 1
+              const markerLineStart = source.lastIndexOf('\n', markerLineEnd - 1) + 1
+              const markerLine = source.slice(markerLineStart, markerLineEnd).replace(/\r$/, '')
+              if (/^[\t ]*(?:>[\t ]*)*<!--[\t ]*markdeck:element\s+id="[0-9a-f-]+"\s*-->[\t ]*$/.test(markerLine)) {
+                from = markerLineStart
+              }
+            }
+          }
+          return { from, to: block.sourceRange.end, insert: '' }
+        })
+        .sort((left, right) => left.from - right.from),
+    })
+    let updatedSource = editor.state.doc.toString()
+    for (const block of validBlocks) {
+      const anchorId = block.sourceAnchor ?? block.id
+      if (!isContentAnchorId(anchorId)) continue
+      try {
+        updatedSource = removeContentAnchor(updatedSource, anchorId)
+      } catch {
+        // The anchor may already be included in the deleted source range.
+      }
+    }
+    if (updatedSource !== editor.state.doc.toString()) {
+      editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert: updatedSource },
+      })
+    }
+    saveDraft(updatedSource)
+    setMotionDocument((current) => removeContentBlockReferences(current, deletedIds))
+    setSelectedContentBlockId(null)
+    setContentBlockSelection({ slideId: slide.id, ids: new Set() })
+    setMotionSelection({ slideId: slide.id, ids: new Set() })
+    setMotionStepSelection(null)
+    setEditingDecoration(null)
+    setDiagnostic('')
+    return true
+  }
+
+  useEffect(() => {
+    const handleSelectedBlockDelete = (event: KeyboardEvent) => {
+      if (event.key !== 'Delete' && event.key !== 'Backspace') return
+      if (contentEditDraft) return
+      const editor = editorViewRef.current
+      const target = event.target
+      if (
+        !editor
+        || !editor.hasFocus
+        || (target instanceof Node && !editor.dom.contains(target))
+      ) return
+
+      if (deleteSelectedContentBlocks(editor)) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      }
+    }
+
+    document.addEventListener('keydown', handleSelectedBlockDelete, true)
+    return () => document.removeEventListener('keydown', handleSelectedBlockDelete, true)
+  }, [
+    activeSlide,
+    contentBlockSelection,
+    contentEditDraft,
+    contentMode,
+    selectedContentBlockId,
+  ])
 
   const selectContentMode = (mode: ContentMode) => {
     setContentMode(mode)
@@ -2667,7 +2784,14 @@ function App() {
               <Maximize size={16} /> 全屏
             </button>
           </div>
-          <div className="preview-canvas">
+          <div
+            className="preview-canvas"
+            onClick={(event) => {
+              if (event.target !== event.currentTarget) return
+              clearContentSelection()
+              setSelectedShapeGraphicInstanceId(null)
+            }}
+          >
             {diagnostic && !presentation ? (
               <div className="parse-error" role="alert">{diagnostic}</div>
             ) : activeSlide && presentation ? (

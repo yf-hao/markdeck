@@ -12,6 +12,7 @@ interface ThemeColorPickerProps {
   color: string
   opacity: number
   disableAlpha?: boolean
+  transparent?: boolean
   onChange: (color: string, opacity: number) => void
 }
 
@@ -20,6 +21,7 @@ export function ThemeColorPicker({
   color,
   opacity,
   disableAlpha = false,
+  transparent = false,
   onChange,
 }: ThemeColorPickerProps) {
   const [isOpen, setIsOpen] = useState(false)
@@ -55,8 +57,8 @@ export function ThemeColorPicker({
         aria-expanded={isOpen}
         onClick={() => setIsOpen((open) => !open)}
       >
-        <span className="inspector-color-swatch">
-          <span style={{ backgroundColor: rgbaColor }} />
+        <span className={`inspector-color-swatch${transparent ? ' is-transparent' : ''}`}>
+          <span style={{ backgroundColor: transparent ? undefined : rgbaColor }} />
         </span>
         <code>{color.toUpperCase()}</code>
         {!disableAlpha && <span className="inspector-color-opacity">{opacity}%</span>}

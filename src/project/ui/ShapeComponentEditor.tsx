@@ -8,6 +8,7 @@ import {
 } from '../domain/reusableComponent'
 import { ThemeColorPicker } from './ThemeColorPicker'
 import type { ShapePreviewOffset } from './shapeComponentGeometry'
+import { formatNumericInput } from './formatNumericInput'
 
 interface ShapeComponentEditorProps {
   component: ShapeComponent
@@ -43,7 +44,7 @@ function PercentField({
           min={min}
           max={max}
           step={1}
-          value={value}
+          value={formatNumericInput(value)}
           onChange={(event) => onChange(Number(event.currentTarget.value))}
         />
         <small>{suffix}</small>
@@ -276,7 +277,7 @@ export function ShapeComponentEditor({
               min={0}
               max={4}
               step={0.1}
-              value={component.layout.paddingEm}
+              value={formatNumericInput(component.layout.paddingEm)}
               onChange={(event) => updateLayout('paddingEm', Number(event.currentTarget.value))}
             />
             <small>em</small>

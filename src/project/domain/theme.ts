@@ -429,6 +429,15 @@ const defaultThemeInput = {
     border: '#ccd4df',
     codeBackground: '#f3f5f8',
   },
+  colorOpacities: {
+    background: 100,
+    foreground: 100,
+    accent: 100,
+    surface: 100,
+    muted: 100,
+    border: 100,
+    codeBackground: 100,
+  },
   typography: {
     headingFont: 'Inter, "Noto Sans SC", system-ui, sans-serif',
     bodyFont: 'Inter, "Noto Sans SC", system-ui, sans-serif',
@@ -449,6 +458,15 @@ export const themeSchema = z.object({
     border: hexColorSchema.default(defaultThemeInput.colors.border),
     codeBackground: hexColorSchema.default(defaultThemeInput.colors.codeBackground),
   }).default(defaultThemeInput.colors),
+  colorOpacities: z.object({
+    background: z.number().min(0).max(100).default(100),
+    foreground: z.number().min(0).max(100).default(100),
+    accent: z.number().min(0).max(100).default(100),
+    surface: z.number().min(0).max(100).default(100),
+    muted: z.number().min(0).max(100).default(100),
+    border: z.number().min(0).max(100).default(100),
+    codeBackground: z.number().min(0).max(100).default(100),
+  }).default(defaultThemeInput.colorOpacities),
   typography: z.object({
     headingFont: fontFamilySchema.default(defaultThemeInput.typography.headingFont),
     bodyFont: fontFamilySchema.default(defaultThemeInput.typography.bodyFont),
@@ -541,14 +559,21 @@ export function serializeTheme(theme: PresentationTheme): string {
 }
 
 export function getThemeStyle(theme: PresentationTheme): Record<string, string> {
+  const withOpacity = (color: string, opacity: number) => {
+    if (opacity >= 100) return color
+    const channels = color.match(/[0-9a-f]{2}/gi)?.map((channel) => Number.parseInt(channel, 16))
+    return channels?.length === 3
+      ? `rgb(${channels[0]} ${channels[1]} ${channels[2]} / ${opacity}%)`
+      : color
+  }
   return {
-    '--slide-background': theme.colors.background,
-    '--slide-foreground': theme.colors.foreground,
-    '--slide-accent': theme.colors.accent,
-    '--slide-surface': theme.colors.surface,
-    '--slide-muted': theme.colors.muted,
-    '--slide-border': theme.colors.border,
-    '--slide-code-background': theme.colors.codeBackground,
+    '--slide-background': withOpacity(theme.colors.background, theme.colorOpacities.background),
+    '--slide-foreground': withOpacity(theme.colors.foreground, theme.colorOpacities.foreground),
+    '--slide-accent': withOpacity(theme.colors.accent, theme.colorOpacities.accent),
+    '--slide-surface': withOpacity(theme.colors.surface, theme.colorOpacities.surface),
+    '--slide-muted': withOpacity(theme.colors.muted, theme.colorOpacities.muted),
+    '--slide-border': withOpacity(theme.colors.border, theme.colorOpacities.border),
+    '--slide-code-background': withOpacity(theme.colors.codeBackground, theme.colorOpacities.codeBackground),
     '--slide-heading-font': theme.typography.headingFont,
     '--slide-body-font': theme.typography.bodyFont,
   }

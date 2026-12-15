@@ -78,3 +78,45 @@ export function removeMotionStep(
   }
   return motionDocumentSchema.parse({ ...document, slides })
 }
+
+export function removeContentBlockReferences(
+  document: MotionDocument,
+  contentBlockIds: ReadonlySet<string>,
+): MotionDocument {
+  if (contentBlockIds.size === 0) return document
+
+  const slides = { ...document.slides }
+  for (const [slideId, slide] of Object.entries(slides)) {
+    const steps = slide.steps
+      .map((step) => ({
+        ...step,
+        targets: step.targets.filter((target) => (
+          target.kind !== 'content-block' || !contentBlockIds.has(target.id)
+        )),
+      }))
+      .filter((step) => step.targets.length > 0)
+    if (steps[0]?.trigger === 'sync') {
+      steps[0] = { ...steps[0], trigger: 'auto' }
+    }
+
+    const decorations = Object.fromEntries(
+      Object.entries(slide.decorations).filter(([blockId]) => !contentBlockIds.has(blockId)),
+    )
+    if (steps.length === 0 && Object.keys(decorations).length === 0) {
+      delete slides[slideId]
+    } else {
+      slides[slideId] = { ...slide, steps, decorations }
+    }
+  }
+
+  const contentPositions = { ...document.contentPositions }
+  for (const [slideId, positions] of Object.entries(contentPositions)) {
+    const nextPositions = Object.fromEntries(
+      Object.entries(positions).filter(([blockId]) => !contentBlockIds.has(blockId)),
+    )
+    if (Object.keys(nextPositions).length === 0) delete contentPositions[slideId]
+    else contentPositions[slideId] = nextPositions
+  }
+
+  return motionDocumentSchema.parse({ ...document, slides, contentPositions })
+}

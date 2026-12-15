@@ -1037,7 +1037,7 @@ export function SlideView({
               x2={lineSvgEndpoints?.x2}
               y2={lineSvgEndpoints?.y2}
               stroke={colorWithOpacity(element.borderColor, element.borderOpacity)}
-              strokeWidth={element.borderWidth ?? 1}
+              strokeWidth={`${(element.borderWidth ?? 1) / 9}cqw`}
               vectorEffect="non-scaling-stroke"
             />
           </svg>

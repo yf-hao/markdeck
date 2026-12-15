@@ -1,5 +1,5 @@
-import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { ThemeColorPicker } from './ThemeColorPicker'
 
 interface ComponentColorFieldProps {
   label: string
@@ -21,16 +21,14 @@ export function ComponentColorField({
   const isTransparent = allowTransparent && value === 'transparent'
 
   return (
-    <span className="component-color-field">
-      <span
-        className={`component-color-swatch${isTransparent ? ' is-transparent' : ''}`}
-        style={{ backgroundColor: isTransparent ? undefined : value }}
-      />
-      <input
-        type="color"
-        aria-label={label}
-        value={isTransparent ? '#ffffff' : value}
-        onChange={(event) => onChange(event.target.value)}
+    <div className="component-color-field">
+      <ThemeColorPicker
+        label={label}
+        color={isTransparent ? '#ffffff' : value}
+        opacity={100}
+        disableAlpha
+        transparent={isTransparent}
+        onChange={(color) => onChange(color)}
       />
       {allowTransparent && (
         <button
@@ -44,6 +42,6 @@ export function ComponentColorField({
         </button>
       )}
       <ChevronDown size={16} aria-hidden="true" />
-    </span>
+    </div>
   )
 }

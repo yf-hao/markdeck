@@ -43,6 +43,7 @@ import { AddElementMenu } from './AddElementMenu'
 import { ThemeColorPicker } from './ThemeColorPicker'
 import { ThemedSelect } from './ThemedSelect'
 import { LockedElementsTool } from './LockedElementsTool'
+import { formatNumericInput } from './formatNumericInput'
 
 const backgroundFitOptions: {
   value: NonNullable<Extract<ThemeElement, { type: 'shape' }>['backgroundFit']>
@@ -1497,7 +1498,7 @@ export function ThemeEditor({
                             min={min}
                             max={max}
                             step="0.1"
-                            value={selectedElement[key]}
+                            value={formatNumericInput(selectedElement[key])}
                             onChange={(event) => {
                               const value = Number(event.target.value)
                               if (Number.isFinite(value)) updateElement(selectedElement.id, { [key]: Math.max(min, Math.min(max, value)) })
@@ -1524,7 +1525,7 @@ export function ThemeEditor({
                     min="0.1"
                     max="10"
                     step="0.1"
-                    value={selectedElement.borderWidth ?? 1}
+                    value={formatNumericInput(selectedElement.borderWidth ?? 1)}
                     onChange={(event) => {
                       const value = Number(event.target.value)
                       if (Number.isFinite(value)) {
@@ -1569,7 +1570,7 @@ export function ThemeEditor({
                             min={min}
                             max={max}
                             step="0.1"
-                            value={selectedElement[key]}
+                            value={formatNumericInput(selectedElement[key])}
                             onChange={(event) => {
                               const value = Number(event.target.value)
                               if (Number.isFinite(value)) {
@@ -1764,7 +1765,7 @@ export function ThemeEditor({
                             min={min}
                             max={max}
                             step="0.1"
-                            value={selectedElement[key]}
+                            value={formatNumericInput(selectedElement[key])}
                             onChange={(event) => {
                               const value = Number(event.target.value)
                               if (Number.isFinite(value)) updateElement(selectedElement.id, { [key]: Math.max(min, Math.min(max, value)) })
@@ -1948,12 +1949,14 @@ export function ThemeEditor({
                 {colorFields.map(([key, label]) => (
                   <label className="theme-color-field" key={key}>
                     <span>{label}</span>
-                    <input
-                      type="color"
-                      value={theme.colors[key]}
-                      onChange={(event) => commitTheme({
+                    <ThemeColorPicker
+                      label={label}
+                      color={theme.colors[key]}
+                      opacity={theme.colorOpacities[key]}
+                      onChange={(color, opacity) => commitTheme({
                         ...theme,
-                        colors: { ...theme.colors, [key]: event.target.value },
+                        colors: { ...theme.colors, [key]: color },
+                        colorOpacities: { ...theme.colorOpacities, [key]: opacity },
                       })}
                     />
                   </label>
