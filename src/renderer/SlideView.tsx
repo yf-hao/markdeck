@@ -20,6 +20,7 @@ import {
 } from '../project/domain/reusableComponent'
 import {
   moveContentBlockPosition,
+  resizeCodeBlockPosition,
   type ContentBlockPosition,
   type MotionDecoration,
 } from '../project/domain/motion'
@@ -138,9 +139,12 @@ interface ContentDecorationInteraction {
 interface ContentBlockPositionInteraction {
   pointerId: number
   blockIds: string[]
+  mode: 'move' | 'resize-code'
   startX: number
   startY: number
   parentBounds: DOMRect
+  slideHeight: number
+  initialBlockHeightPercent?: number
   originalPositions: Record<string, ContentBlockPosition>
   moved: boolean
 }
@@ -386,6 +390,24 @@ export function SlideView({
   useEffect(() => {
     const root = slideElementRef.current
     if (!root) return
+    const updateCodeBlockMaxHeights = () => {
+      const slideBounds = root.getBoundingClientRect()
+      const bottomGap = slideBounds.height * 0.08
+      root.querySelectorAll<HTMLElement>('pre[data-markdeck-id]').forEach((element) => {
+        const availableHeight = Math.max(0, slideBounds.bottom - element.getBoundingClientRect().top - bottomGap)
+        const firstLine = element.querySelector<HTMLElement>('.code-line')
+        const lineHeight = firstLine?.getBoundingClientRect().height
+          || Number.parseFloat(getComputedStyle(element).lineHeight)
+          || Number.parseFloat(getComputedStyle(element).fontSize) * 1.2
+        const completeLineHeight = lineHeight > 0
+          ? Math.floor((availableHeight + 0.5) / lineHeight) * lineHeight
+          : availableHeight
+        const maxHeight = `${completeLineHeight}px`
+        if (element.style.getPropertyValue('--markdeck-code-max-height') !== maxHeight) {
+          element.style.setProperty('--markdeck-code-max-height', maxHeight)
+        }
+      })
+    }
     root.querySelectorAll<HTMLElement>('[data-markdeck-id]').forEach((element) => {
       const blockId = element.dataset.markdeckId
       const decoration = decorationPreview && blockId === decorationPreview.blockId
@@ -394,13 +416,29 @@ export function SlideView({
       const position = blockId
         ? contentPositionPreview?.[blockId] ?? contentBlockPositions?.[blockId]
         : undefined
+      const isSelected = blockId === selectedContentBlockId
+        || selectedContentBlockIds?.has(blockId ?? '') === true
+      let resizeHandle = element.querySelector<HTMLButtonElement>(':scope > [data-code-resize-handle]')
+      if (element.tagName === 'PRE' && isSelected) {
+        if (!resizeHandle) {
+          resizeHandle = document.createElement('button')
+          resizeHandle.type = 'button'
+          resizeHandle.className = 'code-block-resize-handle'
+          resizeHandle.dataset.codeResizeHandle = 'true'
+          resizeHandle.setAttribute('aria-label', '调整代码块高度')
+          resizeHandle.title = '拖动以调整代码块高度'
+          element.append(resizeHandle)
+        }
+      } else {
+        resizeHandle?.remove()
+      }
       element.classList.toggle(
         'is-content-selected',
-        blockId === selectedContentBlockId
-          || selectedContentBlockIds?.has(blockId ?? '') === true,
+        isSelected,
       )
       element.classList.toggle('has-motion-background', decoration !== undefined)
       element.classList.toggle('has-content-position', position !== undefined)
+      element.classList.toggle('has-code-block-height', element.tagName === 'PRE' && position?.heightPercent !== undefined)
       if (decoration) {
         element.style.setProperty(
           '--markdeck-motion-background',
@@ -425,11 +463,24 @@ export function SlideView({
       if (position) {
         element.style.setProperty('--markdeck-content-offset-x', `${position.offsetX}%`)
         element.style.setProperty('--markdeck-content-offset-y', `${position.offsetY}%`)
+        if (position.heightPercent !== undefined) {
+          element.style.setProperty('--markdeck-code-height', `${position.heightPercent}cqh`)
+        } else {
+          element.style.removeProperty('--markdeck-code-height')
+        }
       } else {
         element.style.removeProperty('--markdeck-content-offset-x')
         element.style.removeProperty('--markdeck-content-offset-y')
+        element.style.removeProperty('--markdeck-code-height')
       }
     })
+    updateCodeBlockMaxHeights()
+    const resizeObserver = new ResizeObserver(updateCodeBlockMaxHeights)
+    resizeObserver.observe(root)
+    root.querySelectorAll<HTMLElement>('[data-markdeck-id]').forEach((element) => {
+      resizeObserver.observe(element)
+    })
+    return () => resizeObserver.disconnect()
   }, [
     contentBlockDecorations,
     contentBlockPositions,
@@ -577,18 +628,33 @@ export function SlideView({
 
   const handleContentBlockPositionPointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {
     if ((!onUpdateContentBlockPositions && !onUpdateContentBlockPosition) || event.button !== 0) return false
+    const resizeHandle = event.target instanceof Element
+      ? event.target.closest<HTMLElement>('[data-code-resize-handle]')
+      : null
     const target = event.target instanceof Element
       ? event.target.closest<HTMLElement>('[data-markdeck-id]')
       : null
     const blockId = target?.dataset.markdeckId
-    if (!target || !blockId || target.closest('a,button,input,textarea,select')) return false
+    if (!target || !blockId || (target.closest('a,button,input,textarea,select') && !resizeHandle)) return false
     const isSelected = blockId === selectedContentBlockId
       || selectedContentBlockIds?.has(blockId) === true
     if (!isSelected) return false
 
     const parentBounds = target.parentElement?.getBoundingClientRect()
-    if (!parentBounds || parentBounds.width === 0 || parentBounds.height === 0) return false
+    const slideBounds = slideElementRef.current?.getBoundingClientRect()
+    if (!parentBounds || parentBounds.width === 0 || parentBounds.height === 0 || !slideBounds || slideBounds.height === 0) return false
+    const isCodeBlock = target.tagName === 'PRE'
+    const bounds = target.getBoundingClientRect()
+    const resizeHandleSize = 18
+    const mode = isCodeBlock && resizeHandle
+      ? 'resize-code'
+      : isCodeBlock
+      && event.clientX >= bounds.right - resizeHandleSize
+      && event.clientY >= bounds.bottom - resizeHandleSize
+      ? 'resize-code'
+      : 'move'
     const blockIds = selectedContentBlockIds?.has(blockId)
+      && mode === 'move'
       ? [...selectedContentBlockIds]
       : [blockId]
     const originalPositions: Record<string, ContentBlockPosition> = {}
@@ -599,9 +665,14 @@ export function SlideView({
     contentBlockPositionInteraction.current = {
       pointerId: event.pointerId,
       blockIds,
+      mode,
       startX: event.clientX,
       startY: event.clientY,
       parentBounds,
+      slideHeight: slideBounds.height,
+      initialBlockHeightPercent: mode === 'resize-code'
+        ? contentBlockPositions?.[blockId]?.heightPercent ?? (bounds.height / slideBounds.height) * 100
+        : undefined,
       originalPositions,
       moved: false,
     }
@@ -613,6 +684,18 @@ export function SlideView({
     active: ContentBlockPositionInteraction,
     event: ReactPointerEvent<HTMLElement>,
   ): Record<string, ContentBlockPosition> => {
+    if (active.mode === 'resize-code') {
+      const blockId = active.blockIds[0]
+      if (!blockId) return {}
+      const original = active.originalPositions[blockId] ?? { offsetX: 0, offsetY: 0 }
+      const deltaHeight = ((event.clientY - active.startY) / active.slideHeight) * 100
+      return {
+        [blockId]: resizeCodeBlockPosition(
+          original,
+          (active.initialBlockHeightPercent ?? 5) + deltaHeight,
+        ),
+      }
+    }
     const deltaX = ((event.clientX - active.startX) / active.parentBounds.width) * 100
     const deltaY = ((event.clientY - active.startY) / active.parentBounds.height) * 100
     return Object.fromEntries(active.blockIds.map((blockId) => [

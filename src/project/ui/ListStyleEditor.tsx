@@ -1,4 +1,5 @@
 import {
+  getDefaultListMarkerOverlayColor,
   updateListComponentItemStyle,
   type ListComponent,
   type ListItemStyle,
@@ -138,7 +139,10 @@ export function ListStyleEditor({ component, onChange }: ListStyleEditorProps) {
                 <span>叠加文字颜色</span>
                 <ComponentColorField
                   label="叠加文字颜色"
-                  value={component.itemStyle.markerOverlayColor}
+                  value={component.itemStyle.markerOverlayColor ?? getDefaultListMarkerOverlayColor(
+                    component.itemStyle.marker,
+                    component.itemStyle.markerColor,
+                  )}
                   allowAlpha
                   opacity={component.itemStyle.markerOverlayOpacity}
                   onChange={(markerOverlayColor, markerOverlayOpacity) => updateItemStyle(component, onChange, {

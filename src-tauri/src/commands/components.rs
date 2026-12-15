@@ -296,6 +296,15 @@ fn validate_style(style: &serde_json::Value, is_list: bool) -> Result<(), String
         {
             return Err("列表项目符号颜色必须是 6 位十六进制颜色。".to_string());
         }
+        validate_optional_color(object, "markerOverlayColor")?;
+        for key in ["markerOpacity", "markerOverlayOpacity"] {
+            if object.contains_key(key) {
+                validate_number(object, key, 0.0, 100.0, true)?;
+            }
+        }
+        if object.contains_key("markerOverlaySize") {
+            validate_number(object, "markerOverlaySize", 1.0, 100.0, true)?;
+        }
         let marker = object
             .get("marker")
             .and_then(serde_json::Value::as_str)
@@ -318,8 +327,10 @@ fn validate_style(style: &serde_json::Value, is_list: bool) -> Result<(), String
         if !matches!(marker_overlay, "none" | "decimal" | "lower-alpha") {
             return Err("列表项目符号叠加内容无效。".to_string());
         }
-        if marker_overlay != "none" && marker != "custom-image" {
-            return Err("叠加数字或字母仅适用于自定义图片符号。".to_string());
+        if marker_overlay != "none"
+            && !matches!(marker, "custom-image" | "disc" | "circle" | "square")
+        {
+            return Err("叠加数字或字母仅适用于图形符号。".to_string());
         }
         if marker == "custom-image" {
             let data_url = object
@@ -329,12 +340,12 @@ fn validate_style(style: &serde_json::Value, is_list: bool) -> Result<(), String
             validate_marker_image_data_url(data_url)?;
         }
         validate_number(object, "borderWidth", 0.0, 4.0, false)?;
-        validate_number(object, "indent", 0.0, 96.0, true)?;
+        validate_number(object, "indent", 0.0, f64::MAX, true)?;
         if object.contains_key("markerSize") {
             validate_number(object, "markerSize", 1.0, 96.0, true)?;
         }
         if object.contains_key("markerSpacing") {
-            validate_number(object, "markerSpacing", 0.0, 96.0, true)?;
+            validate_number(object, "markerSpacing", 0.0, f64::MAX, true)?;
         }
         if object.contains_key("markerOffsetX") {
             validate_number(object, "markerOffsetX", -24.0, 24.0, true)?;
@@ -346,6 +357,25 @@ fn validate_style(style: &serde_json::Value, is_list: bool) -> Result<(), String
     } else {
         validate_number(object, "paddingX", 0.0, 48.0, true)?;
         validate_number(object, "paddingY", 0.0, 32.0, true)?;
+    }
+    Ok(())
+}
+
+fn validate_optional_color(
+    object: &serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> Result<(), String> {
+    let Some(value) = object.get(key) else {
+        return Ok(());
+    };
+    let color = value
+        .as_str()
+        .ok_or_else(|| format!("组件样式“{key}”无效。"))?;
+    if color.len() != 7
+        || !color.starts_with('#')
+        || !color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err(format!("组件样式“{key}”必须是 6 位十六进制颜色。"));
     }
     Ok(())
 }
@@ -1024,10 +1054,16 @@ mod tests {
     }
 
     #[test]
-    fn validates_custom_marker_overlays_and_accepts_legacy_styles_without_them() {
+    fn validates_geometric_and_custom_marker_overlays_and_accepts_legacy_styles_without_them() {
         let mut component = valid_list_component();
         component["itemStyle"]["markerOverlay"] = json!("decimal");
+        component["itemStyle"]["marker"] = json!("decimal");
         assert!(validate_component(&component).is_err());
+
+        for marker in ["disc", "circle", "square"] {
+            component["itemStyle"]["marker"] = json!(marker);
+            assert!(validate_component(&component).is_ok());
+        }
 
         component["itemStyle"]["marker"] = json!("custom-image");
         component["itemStyle"]["markerImageDataUrl"] = json!("data:image/png;base64,iVBORw0KGgo=");
@@ -1047,13 +1083,13 @@ mod tests {
     }
 
     #[test]
-    fn validates_marker_spacing_and_accepts_legacy_styles_without_it() {
+    fn accepts_unbounded_marker_spacing_and_indent_and_legacy_styles_without_them() {
         let mut component = valid_list_component();
-        component["itemStyle"]["markerSpacing"] = json!(96);
+        component["itemStyle"]["markerSpacing"] = json!(10_000);
         assert!(validate_component(&component).is_ok());
 
-        component["itemStyle"]["markerSpacing"] = json!(97);
-        assert!(validate_component(&component).is_err());
+        component["itemStyle"]["indent"] = json!(10_000);
+        assert!(validate_component(&component).is_ok());
 
         component["itemStyle"]
             .as_object_mut()

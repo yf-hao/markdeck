@@ -25,7 +25,13 @@ interface ComponentWorkbenchProps {
 }
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : '组件操作失败。'
+  if (error instanceof Error) return error.message
+  if (typeof error === 'string') return error
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    const message = error.message
+    if (typeof message === 'string') return message
+  }
+  return '组件操作失败。'
 }
 
 export function ComponentWorkbench({

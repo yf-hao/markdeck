@@ -1528,7 +1528,9 @@ function App() {
     if (!activeSlide) return
     const positions = { ...(motionDocument.contentPositions[activeSlide.id] ?? {}) }
     for (const [blockId, position] of Object.entries(updates)) {
-      if (position.offsetX === 0 && position.offsetY === 0) delete positions[blockId]
+      if (position.offsetX === 0 && position.offsetY === 0 && position.heightPercent === undefined) {
+        delete positions[blockId]
+      }
       else positions[blockId] = position
     }
     const contentPositions = { ...motionDocument.contentPositions }

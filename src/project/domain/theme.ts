@@ -441,6 +441,7 @@ const defaultThemeInput = {
   typography: {
     headingFont: 'Inter, "Noto Sans SC", system-ui, sans-serif',
     bodyFont: 'Inter, "Noto Sans SC", system-ui, sans-serif',
+    codeFontSize: 28,
   },
   layouts: defaultLayouts,
   layoutDefaults: defaultLayoutDefaults,
@@ -470,6 +471,7 @@ export const themeSchema = z.object({
   typography: z.object({
     headingFont: fontFamilySchema.default(defaultThemeInput.typography.headingFont),
     bodyFont: fontFamilySchema.default(defaultThemeInput.typography.bodyFont),
+    codeFontSize: z.number().min(8).max(48).default(defaultThemeInput.typography.codeFontSize),
   }).default(defaultThemeInput.typography),
   layouts: z.record(z.string(), themeLayoutSchema).prefault(defaultThemeInput.layouts),
   layoutDefaults: z.object({
@@ -576,6 +578,7 @@ export function getThemeStyle(theme: PresentationTheme): Record<string, string> 
     '--slide-code-background': withOpacity(theme.colors.codeBackground, theme.colorOpacities.codeBackground),
     '--slide-heading-font': theme.typography.headingFont,
     '--slide-body-font': theme.typography.bodyFont,
+    '--slide-code-font-size': `${Number((theme.typography.codeFontSize / 1280 * 100).toFixed(6))}cqw`,
   }
 }
 

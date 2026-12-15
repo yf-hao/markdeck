@@ -110,6 +110,7 @@ const motionSlideSchema = z.object({
 const contentBlockPositionSchema = z.object({
   offsetX: z.number().min(-100).max(100).default(0),
   offsetY: z.number().min(-100).max(100).default(0),
+  heightPercent: z.number().min(5).max(100).optional(),
 }).strict()
 const contentPositionBlockIdSchema = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/)
 
@@ -202,8 +203,19 @@ export function moveContentBlockPosition(
 ): ContentBlockPosition {
   const clamp = (value: number) => Math.max(-100, Math.min(100, value))
   return {
+    ...position,
     offsetX: clamp(position.offsetX + deltaXPercent),
     offsetY: clamp(position.offsetY + deltaYPercent),
+  }
+}
+
+export function resizeCodeBlockPosition(
+  position: ContentBlockPosition,
+  heightPercent: number,
+): ContentBlockPosition {
+  return {
+    ...position,
+    heightPercent: Math.max(5, Math.min(100, heightPercent)),
   }
 }
 

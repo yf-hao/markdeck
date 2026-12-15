@@ -173,6 +173,10 @@ export function buildExportHtml(
       block.classList.add('has-content-position');
       block.style.setProperty('--markdeck-content-offset-x', position.offsetX + '%');
       block.style.setProperty('--markdeck-content-offset-y', position.offsetY + '%');
+      if (block.tagName === 'PRE' && position.heightPercent !== undefined) {
+        block.classList.add('has-code-block-height');
+        block.style.setProperty('--markdeck-code-height', position.heightPercent + 'cqh');
+      }
     });
   });
   const prepareSlidePlayback = (slide) => {

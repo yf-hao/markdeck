@@ -1,4 +1,8 @@
-import type { ListItemStyle, ListComponent } from '../../project/domain/reusableComponent'
+import {
+  getDefaultListMarkerOverlayColor,
+  type ListItemStyle,
+  type ListComponent,
+} from '../../project/domain/reusableComponent'
 import { getBuiltInListMarkerSvgDataUrl } from '../../project/domain/listMarkerSvg'
 import { toCanvasLength } from './canvasUnits'
 
@@ -41,7 +45,10 @@ function getItemRules(
     : `- ${toCanvasLength(Math.abs(markerVerticalOffset))}`
   const markerTransform = `translate(${toCanvasLength(style.markerOffsetX)}, calc(-50% ${markerVerticalAdjustment}))`
   const markerColor = getColorWithOpacity(style.markerColor, style.markerOpacity)
-  const markerOverlayColor = getColorWithOpacity(style.markerOverlayColor, style.markerOverlayOpacity)
+  const markerOverlayColor = getColorWithOpacity(
+    style.markerOverlayColor ?? getDefaultListMarkerOverlayColor(style.marker, style.markerColor),
+    style.markerOverlayOpacity,
+  )
   const markerContents = {
     decimal: 'counter(list-item) "."',
     'lower-alpha': 'counter(list-item, lower-alpha) "."',

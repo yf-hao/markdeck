@@ -111,6 +111,60 @@ function remarkStripContentAnchorComments() {
   }
 }
 
+function getTreeText(node: MarkdownTreeNode): string {
+  if (node.type === 'text') return node.value ?? ''
+  return node.children?.map(getTreeText).join('') ?? ''
+}
+
+function splitTreeNodeByLines(node: MarkdownTreeNode): MarkdownTreeNode[][] {
+  if (node.type === 'text') {
+    return (node.value ?? '').split('\n').map((value) => (
+      value ? [{ ...node, value }] : []
+    ))
+  }
+  if (!node.children) return [[node]]
+
+  const childLines: MarkdownTreeNode[][] = [[]]
+  for (const child of node.children) {
+    const splitChild = splitTreeNodeByLines(child)
+    childLines[childLines.length - 1]?.push(...(splitChild[0] ?? []))
+    for (const line of splitChild.slice(1)) childLines.push(line)
+  }
+  return childLines.map((children) => [{ ...node, children }])
+}
+
+function rehypeNumberCodeLines() {
+  return (tree: MarkdownTreeNode) => {
+    const visit = (node: MarkdownTreeNode) => {
+      if (node.type === 'element' && node.tagName === 'pre') {
+        const code = node.children?.find(
+          (child) => child.type === 'element' && child.tagName === 'code',
+        )
+        if (code?.children) {
+          const hasTrailingNewline = getTreeText(code).endsWith('\n')
+          const lines: MarkdownTreeNode[][] = [[]]
+          for (const child of code.children) {
+            const splitChild = splitTreeNodeByLines(child)
+            lines[lines.length - 1]?.push(...(splitChild[0] ?? []))
+            for (const line of splitChild.slice(1)) lines.push(line)
+          }
+          if (hasTrailingNewline && lines.length > 1 && lines.at(-1)?.length === 0) {
+            lines.pop()
+          }
+          code.children = lines.map((children, index) => ({
+            type: 'element',
+            tagName: 'span',
+            properties: { className: ['code-line'], 'data-line-number': index + 1 },
+            children,
+          }))
+        }
+      }
+      node.children?.forEach(visit)
+    }
+    visit(tree)
+  }
+}
+
 function createMarkdownProcessor(
   components: ReadonlyMap<string, ReusableComponent>,
   issues: string[],
@@ -131,6 +185,7 @@ function createMarkdownProcessor(
     .use(rehypeSanitize, createComponentSanitizeSchema())
     .use(rehypeKatex)
     .use(rehypeHighlight)
+    .use(rehypeNumberCodeLines)
     .use(rehypeStringify)
 }
 

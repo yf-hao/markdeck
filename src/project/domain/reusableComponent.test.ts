@@ -260,10 +260,12 @@ describe('reusable component schema', () => {
       ...list,
       itemStyle: { ...customImageStyle, markerOverlay: 'lower-alpha' },
     }).success).toBe(true)
-    expect(reusableComponentSchema.safeParse({
-      ...list,
-      itemStyle: { ...list.itemStyle, marker: 'square', markerOverlay: 'decimal' },
-    }).success).toBe(true)
+    for (const marker of ['disc', 'circle', 'square'] as const) {
+      expect(reusableComponentSchema.safeParse({
+        ...list,
+        itemStyle: { ...list.itemStyle, marker, markerOverlay: 'decimal' },
+      }).success).toBe(true)
+    }
     expect(reusableComponentSchema.safeParse({
       ...list,
       itemStyle: { ...list.itemStyle, marker: 'decimal', markerOverlay: 'decimal' },

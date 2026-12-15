@@ -1360,6 +1360,21 @@ button {
   min-height: 35px;
 }
 
+.theme-code-font-size-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theme-code-font-size-field input {
+  flex: 1;
+  min-width: 0;
+}
+
+.theme-code-font-size-field > span {
+  color: var(--text-muted);
+}
+
 .theme-field .inspector-select-content {
   font-size: 12px;
 }
@@ -1986,7 +2001,7 @@ button {
 }
 
 .global-properties-panel .theme-color-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .global-properties-panel .theme-color-field {

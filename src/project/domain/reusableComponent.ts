@@ -28,7 +28,7 @@ export const listItemStyleSchema = z.object({
   markerImageDataUrl: markerImageDataUrlSchema.optional(),
   markerOverlay: z.enum(['none', 'decimal', 'lower-alpha']).default('none'),
   markerOverlaySize: z.number().int().min(1).max(100).default(60),
-  markerOverlayColor: hexColorSchema.default('#ffffff'),
+  markerOverlayColor: hexColorSchema.optional(),
   markerOverlayOpacity: z.number().int().min(0).max(100).default(100),
   markerColor: hexColorSchema.default('#2874e8'),
   markerOpacity: z.number().int().min(0).max(100).default(100),
@@ -211,6 +211,13 @@ export type ListComponent = z.infer<typeof listComponentSchema>
 export type TableComponent = z.infer<typeof tableComponentSchema>
 export type ReusableComponent = z.infer<typeof reusableComponentSchema>
 export type ReusableComponentType = ReusableComponent['type']
+
+export function getDefaultListMarkerOverlayColor(
+  marker: ListItemStyle['marker'],
+  markerColor: string,
+): string {
+  return marker === 'disc' || marker === 'square' ? '#ffffff' : markerColor
+}
 
 export function getShapeComponentTextShapeId(component: ShapeComponent): string | null {
   if (component.textShapeId !== undefined) return component.textShapeId

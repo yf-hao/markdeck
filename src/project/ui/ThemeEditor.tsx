@@ -1980,6 +1980,27 @@ export function ThemeEditor({
                   />
                 </div>
               ))}
+              <label className="theme-field">
+                <span>代码文字大小</span>
+                <div className="theme-code-font-size-field">
+                  <input
+                    type="number"
+                    min={8}
+                    max={48}
+                    step={1}
+                    value={theme.typography.codeFontSize}
+                    onChange={(event) => {
+                      const codeFontSize = event.currentTarget.valueAsNumber
+                      if (!Number.isFinite(codeFontSize)) return
+                      commitTheme({
+                        ...theme,
+                        typography: { ...theme.typography, codeFontSize },
+                      })
+                    }}
+                  />
+                  <span>px</span>
+                </div>
+              </label>
             </div>
           </div>
         )}
