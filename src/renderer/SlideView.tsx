@@ -192,7 +192,7 @@ function getBindingValue(
     case 'slide.heading1':
       return slide.heading1 ?? ''
     case 'slide.heading2':
-      return slide.heading2 ?? ''
+      return slide.heading2?.trim() ? slide.heading2 : slide.heading1 ?? ''
     case 'slide.heading3':
       return slide.heading3 ?? ''
     case 'slide.body':
