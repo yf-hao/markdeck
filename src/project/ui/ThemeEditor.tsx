@@ -42,6 +42,7 @@ import { SlideView } from '../../renderer/SlideView'
 import { AddElementMenu } from './AddElementMenu'
 import { ThemeColorPicker } from './ThemeColorPicker'
 import { ThemedSelect } from './ThemedSelect'
+import { LockedElementsTool } from './LockedElementsTool'
 
 const backgroundFitOptions: {
   value: NonNullable<Extract<ThemeElement, { type: 'shape' }>['backgroundFit']>
@@ -223,8 +224,9 @@ export function ThemeEditor({
   const [fontSizeInput, setFontSizeInput] = useState<string | null>(null)
   const [operationError, setOperationError] = useState('')
   const [uploading, setUploading] = useState(false)
-  const [showGlobalStyles, setShowGlobalStyles] = useState(false)
   const [showLayoutActions, setShowLayoutActions] = useState(false)
+  const layoutActionsButtonRef = useRef<HTMLButtonElement>(null)
+  const layoutActionsMenuRef = useRef<HTMLDivElement>(null)
   const [selectedElementIds, setSelectedElementIds] = useState<Set<string>>(new Set())
   const [showAlignmentToolbar, setShowAlignmentToolbar] = useState(false)
   const [collapsedPageGroups, setCollapsedPageGroups] = useState<Set<ThemeLayout['pageType']>>(() => new Set())
@@ -276,6 +278,17 @@ export function ThemeEditor({
     document.addEventListener('click', handleClickOutside)
     return () => document.removeEventListener('click', handleClickOutside)
   }, [openThemeMenuPath])
+
+  useEffect(() => {
+    if (!showLayoutActions) return
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !layoutActionsMenuRef.current?.contains(event.target)) {
+        setShowLayoutActions(false)
+      }
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [showLayoutActions])
 
   const refreshHistoryStatus = useCallback(() => {
     setHistoryStatus({
@@ -429,7 +442,15 @@ export function ThemeEditor({
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && (selectedElementId || selectedElementIds.size > 0)) {
+      if (event.key !== 'Escape') return
+      if (showLayoutActions) {
+        event.preventDefault()
+        event.stopPropagation()
+        setShowLayoutActions(false)
+        requestAnimationFrame(() => layoutActionsButtonRef.current?.focus())
+        return
+      }
+      if (selectedElementId || selectedElementIds.size > 0) {
         event.preventDefault()
         setSelectedElementId(null)
         setSelectedElementIds(new Set())
@@ -437,7 +458,7 @@ export function ThemeEditor({
     }
     window.addEventListener('keydown', handleEscape)
     return () => window.removeEventListener('keydown', handleEscape)
-  }, [selectedElementId, selectedElementIds])
+  }, [selectedElementId, selectedElementIds, showLayoutActions])
 
   useEffect(() => {
     const handleCopy = (event: KeyboardEvent) => {
@@ -1118,8 +1139,8 @@ export function ThemeEditor({
 
         <div className="layout-list-heading">
           <strong>页面布局</strong>
-          <div className="layout-more">
-            <button type="button" className="icon-button" title="布局操作" aria-label="布局操作" aria-expanded={showLayoutActions} onClick={() => setShowLayoutActions((shown) => !shown)}>
+          <div className="layout-more" ref={layoutActionsMenuRef}>
+            <button ref={layoutActionsButtonRef} type="button" className="icon-button" title="布局操作" aria-label="布局操作" aria-haspopup="menu" aria-expanded={showLayoutActions} onClick={() => setShowLayoutActions((shown) => !shown)}>
               <MoreHorizontal size={16} />
             </button>
             {showLayoutActions && (
@@ -1200,45 +1221,6 @@ export function ThemeEditor({
             )
           })}
         </nav>
-        <button type="button" className="new-layout-button" onClick={() => createLayout(layout.pageType)}>
-          <Plus size={14} /> 新建布局
-        </button>
-        <button type="button" className="global-style-toggle" onClick={() => setShowGlobalStyles((shown) => !shown)}>
-          <span>全局样式</span><span>{showGlobalStyles ? '−' : '+'}</span>
-        </button>
-        {showGlobalStyles && (
-          <div className="global-style-panel">
-            <div className="theme-color-grid">
-              {colorFields.map(([key, label]) => (
-                <label className="theme-color-field" key={key}>
-                  <span>{label}</span>
-                  <input
-                    type="color"
-                    value={theme.colors[key]}
-                    onChange={(event) => commitTheme({
-                      ...theme,
-                      colors: { ...theme.colors, [key]: event.target.value },
-                      })}
-                  />
-                </label>
-              ))}
-            </div>
-            {fontFields.map(([key, label]) => (
-              <div className="theme-field" key={key}>
-                <span>{label}</span>
-                <ThemedSelect
-                  ariaLabel={label}
-                  value={theme.typography[key]}
-                  options={globalFonts}
-                  onValueChange={(value) => commitTheme({
-                    ...theme,
-                    typography: { ...theme.typography, [key]: value },
-                  })}
-                />
-              </div>
-            ))}
-          </div>
-        )}
       </aside>
 
       <div className="theme-layout-editor">
@@ -1337,6 +1319,17 @@ export function ThemeEditor({
             }
           }}
         >
+          <div className="theme-preview-tool-rail" aria-label="预览工具">
+            <LockedElementsTool
+              elements={lockedElements}
+              onSelect={(id) => {
+                setSelectedElementId(id)
+                setSelectedElementIds(new Set())
+                setShowAlignmentToolbar(false)
+              }}
+              onUnlock={toggleElementLock}
+            />
+          </div>
           <SlideView
             slide={preview.slide}
             presentation={preview.presentation}
@@ -1947,46 +1940,40 @@ export function ThemeEditor({
           </>
         ) : (
           <div className="inspector-empty">
-            <h3>布局属性</h3>
-            <p>选择画布上的元素编辑属性，或添加新元素。</p>
-            {lockedElements.length > 0 && (
-              <section className="locked-elements-list" aria-label="已锁定组件">
-                <h4>已锁定组件</h4>
-                {lockedElements.map((element) => (
-                  <div className="locked-elements-row" key={element.id}>
-                    <button
-                      type="button"
-                      className="locked-element-open"
-                      aria-label={`查看${element.name}属性`}
-                      onClick={() => {
-                        setSelectedElementId(element.id)
-                        setSelectedElementIds(new Set())
-                        setShowAlignmentToolbar(false)
-                      }}
-                    >
-                      <Lock size={13} />
-                      <span>{element.name}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="inspector-lock-button is-locked"
-                      aria-label={`解锁${element.name}`}
-                      title={`解锁${element.name}`}
-                      onClick={() => toggleElementLock(element.id)}
-                    >
-                      <Unlock size={14} />
-                    </button>
-                  </div>
+            <h3>全局属性</h3>
+            <p>设置当前主题的全局颜色与字体。</p>
+            <div className="global-properties-panel">
+              <h4>颜色</h4>
+              <div className="theme-color-grid">
+                {colorFields.map(([key, label]) => (
+                  <label className="theme-color-field" key={key}>
+                    <span>{label}</span>
+                    <input
+                      type="color"
+                      value={theme.colors[key]}
+                      onChange={(event) => commitTheme({
+                        ...theme,
+                        colors: { ...theme.colors, [key]: event.target.value },
+                      })}
+                    />
+                  </label>
                 ))}
-              </section>
-            )}
-            <label className="inspector-field">
-              <span>布局名称</span>
-              <input value={layout.name} onChange={(event) => updateLayout({ ...layout, name: event.target.value })} />
-            </label>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button type="button" className="button button-secondary" onClick={addRectangle}><Plus size={15} /> 添加矩形</button>
-              <button type="button" className="button button-secondary" onClick={addLine}><Plus size={15} /> 添加线段</button>
+              </div>
+              <h4>字体</h4>
+              {fontFields.map(([key, label]) => (
+                <div className="theme-field" key={key}>
+                  <span>{label}</span>
+                  <ThemedSelect
+                    ariaLabel={label}
+                    value={theme.typography[key]}
+                    options={globalFonts}
+                    onValueChange={(value) => commitTheme({
+                      ...theme,
+                      typography: { ...theme.typography, [key]: value },
+                    })}
+                  />
+                </div>
+              ))}
             </div>
           </div>
         )}

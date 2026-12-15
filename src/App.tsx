@@ -269,6 +269,22 @@ function getReusableComponentTypeLabel(type: ReusableComponentType): string {
   }
 }
 
+function findSlideIndexAtSourcePosition(
+  slides: readonly Slide[],
+  position: number,
+): number | undefined {
+  const matchingIndex = slides.findIndex((slide) => (
+    slide.sourceRange
+    && position >= slide.sourceRange.start
+    && position < slide.sourceRange.end
+  ))
+  if (matchingIndex >= 0) return matchingIndex
+  const lastIndex = slides.length - 1
+  const lastSlide = slides[lastIndex]
+  if (lastSlide?.sourceRange && position === lastSlide.sourceRange.end) return lastIndex
+  return undefined
+}
+
 function App() {
   const [isDesktop] = useState(isDesktopApp)
   const [hasBrowserProjectAccess] = useState(isBrowserProjectAccessAvailable)
@@ -2459,7 +2475,20 @@ function App() {
               value={markdownText}
               className={`markdown-editor-cm${contentMode === 'motion' ? ' is-hidden' : ''}`}
               theme={appearance}
-              extensions={[markdown(), scrollPastEnd()]}
+              extensions={[
+                markdown(),
+                scrollPastEnd(),
+                EditorView.domEventHandlers({
+                  click: (event, view) => {
+                    if (!(event.target instanceof Element) || !event.target.closest('.cm-content')) return false
+                    const position = view.posAtCoords({ x: event.clientX, y: event.clientY })
+                    if (position === null || !presentation) return false
+                    const slideIndex = findSlideIndexAtSourcePosition(presentation.slides, position)
+                    if (slideIndex !== undefined) setActiveSlideIndex(slideIndex)
+                    return false
+                  },
+                }),
+              ]}
               onChange={saveDraft}
               onCreateEditor={(view) => { editorViewRef.current = view }}
               aria-label="Markdown 源码"

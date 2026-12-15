@@ -1983,42 +1983,33 @@ button {
   background: var(--accent);
 }
 
-.global-style-toggle {
-  display: flex;
-  justify-content: space-between;
-  flex: 0 0 auto;
-  margin-top: 0;
-  padding: 8px 3px 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-  color: var(--text);
-  background: transparent;
-  text-align: left;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.global-style-panel {
+.global-properties-panel {
   display: grid;
-  gap: 11px;
+  gap: 10px;
 }
 
-.global-style-panel .theme-color-grid {
+.global-properties-panel h4 {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.global-properties-panel .theme-color-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.global-style-panel .theme-color-field {
+.global-properties-panel .theme-color-field {
   grid-template-columns: minmax(0, 1fr) 28px;
   padding: 4px;
   font-size: 10px;
 }
 
-.global-style-panel .theme-color-field code {
+.global-properties-panel .theme-color-field code {
   display: none;
 }
 
-.global-style-panel .theme-field input {
+.global-properties-panel .theme-field input {
   width: 100%;
   min-height: 31px;
   border: 1px solid var(--line);
@@ -2180,20 +2171,97 @@ button {
   box-shadow: 0 4px 12px rgb(22 34 52 / 9%);
 }
 
-.new-layout-button {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 30px;
-  border: 1px solid #a9caff;
-  border-radius: 5px;
-  color: var(--accent);
+.theme-preview-tool-rail {
+  position: absolute;
+  z-index: 8;
+  top: 16px;
+  right: 16px;
+}
+
+.locked-elements-tool {
+  position: relative;
+}
+
+.preview-tool-button {
+  position: relative;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--text-muted);
   background: var(--surface);
-  font: inherit;
-  font-size: 10px;
+  box-shadow: 0 4px 12px rgb(22 37 61 / 10%);
   cursor: pointer;
+}
+
+.preview-tool-button:hover,
+.preview-tool-button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.preview-tool-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  place-items: center;
+  border: 1px solid var(--surface);
+  border-radius: 9px;
+  color: #fff;
+  background: var(--accent);
+  font-size: 9px;
+  line-height: 1;
+}
+
+.locked-elements-popover {
+  position: absolute;
+  top: 0;
+  right: 44px;
+  width: 240px;
+  max-height: min(360px, calc(100vh - 120px));
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgb(22 37 61 / 18%);
+}
+
+.locked-elements-popover h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.locked-elements-popover ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.locked-elements-popover li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.locked-elements-popover .inspector-lock-button {
+  flex: 0 0 28px;
+}
+
+.locked-elements-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
 }
 
 .layout-marquee-selection {
@@ -2451,25 +2519,6 @@ button {
 .inspector-lock-button.is-locked {
   color: var(--accent);
   background: var(--surface-muted);
-}
-
-.locked-elements-list {
-  display: grid;
-  gap: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-
-.locked-elements-list h4 {
-  margin: 0;
-  font-size: 11px;
-}
-
-.locked-elements-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
 }
 
 .locked-element-open {
