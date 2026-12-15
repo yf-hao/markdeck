@@ -2676,12 +2676,10 @@ button {
 }
 
 .theme-color-picker-popover {
-  position: absolute;
-  z-index: 100;
-  top: calc(100% + 5px);
-  left: 0;
+  position: fixed;
+  z-index: 10000;
   width: max-content;
-  max-width: min(240px, calc(100vw - 24px));
+  max-width: min(260px, calc(100vw - 16px));
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 7px;

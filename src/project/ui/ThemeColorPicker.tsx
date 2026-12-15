@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import { hexToHsva, hsvaToRgbaString } from '@uiw/color-convert'
 
@@ -26,6 +27,9 @@ export function ThemeColorPicker({
 }: ThemeColorPickerProps) {
   const [isOpen, setIsOpen] = useState(false)
   const pickerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const [popoverPosition, setPopoverPosition] = useState({ left: 0, top: 0 })
   const hsva = { ...hexToHsva(color), a: disableAlpha ? 1 : opacity / 100 }
   const rgbaColor = hsvaToRgbaString(hsva)
 
@@ -33,7 +37,8 @@ export function ThemeColorPicker({
     if (!isOpen) return
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (!pickerRef.current?.contains(event.target as Node)) setIsOpen(false)
+      const target = event.target as Node
+      if (!pickerRef.current?.contains(target) && !popoverRef.current?.contains(target)) setIsOpen(false)
     }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setIsOpen(false)
@@ -47,9 +52,51 @@ export function ThemeColorPicker({
     }
   }, [isOpen])
 
+  useLayoutEffect(() => {
+    if (!isOpen) return
+
+    const updatePosition = () => {
+      const trigger = triggerRef.current
+      const popover = popoverRef.current
+      if (!trigger || !popover) return
+
+      const triggerRect = trigger.getBoundingClientRect()
+      const popoverRect = popover.getBoundingClientRect()
+      const margin = 8
+      const gap = 6
+      const left = Math.max(
+        margin,
+        Math.min(triggerRect.left, window.innerWidth - popoverRect.width - margin),
+      )
+      const below = triggerRect.bottom + gap
+      const top = below + popoverRect.height <= window.innerHeight - margin
+        ? below
+        : Math.max(margin, triggerRect.top - popoverRect.height - gap)
+
+      setPopoverPosition((current) => (
+        current.left === left && current.top === top ? current : { left, top }
+      ))
+    }
+
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    const observer = popoverRef.current
+      ? new ResizeObserver(updatePosition)
+      : undefined
+    if (popoverRef.current) observer?.observe(popoverRef.current)
+
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+      observer?.disconnect()
+    }
+  }, [isOpen])
+
   return (
     <div className="inspector-color-picker" ref={pickerRef}>
       <button
+        ref={triggerRef}
         type="button"
         className="inspector-color-control"
         aria-label={`${label}选择器`}
@@ -64,8 +111,14 @@ export function ThemeColorPicker({
         {!disableAlpha && <span className="inspector-color-opacity">{opacity}%</span>}
         <ChevronDown size={14} />
       </button>
-      {isOpen && (
-        <div className="theme-color-picker-popover" role="dialog" aria-label={`${label}颜色选择器`}>
+      {isOpen && createPortal(
+        <div
+          className="theme-color-picker-popover"
+          ref={popoverRef}
+          style={popoverPosition}
+          role="dialog"
+          aria-label={`${label}颜色选择器`}
+        >
           <Suspense fallback={<div className="color-picker-loading" role="status">正在加载拾色器…</div>}>
             <LazySketch
               width={190}
@@ -77,7 +130,8 @@ export function ThemeColorPicker({
               )}
             />
           </Suspense>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

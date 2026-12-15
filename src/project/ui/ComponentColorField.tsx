@@ -41,7 +41,6 @@ export function ComponentColorField({
           {isTransparent ? '不透明' : '透明'}
         </button>
       )}
-      <ChevronDown size={16} aria-hidden="true" />
     </div>
   )
 }

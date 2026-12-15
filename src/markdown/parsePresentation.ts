@@ -372,10 +372,11 @@ function annotateAndRenderContentBlocks(
   const visit = (node: RenderedHtmlRoot | RenderedHtmlNode) => {
     const localStart = node.position?.start.offset
     if (node.type === 'element') {
-      const classNames = Array.isArray(node.properties?.className)
-        ? node.properties.className
-        : typeof node.properties?.className === 'string'
-          ? node.properties.className.split(/\s+/)
+      const rawClassNames = node.properties?.className as string | string[] | undefined
+      const classNames = Array.isArray(rawClassNames)
+        ? rawClassNames
+        : typeof rawClassNames === 'string'
+          ? rawClassNames.split(/\s+/)
           : []
       const isRenderedMath = classNames.includes('katex-display')
       const renderedMathBlock = isRenderedMath ? mathBlocks[renderedMathIndex++] : undefined
