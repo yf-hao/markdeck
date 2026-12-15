@@ -2,7 +2,8 @@ interface ComponentNumberFieldProps {
   label: string
   value: number
   min: number
-  max: number
+  max?: number
+  unit?: string
   onChange: (value: number) => void
 }
 
@@ -11,6 +12,7 @@ export function ComponentNumberField({
   value,
   min,
   max,
+  unit = 'px',
   onChange,
 }: ComponentNumberFieldProps) {
   return (
@@ -25,7 +27,7 @@ export function ComponentNumberField({
           value={value}
           onChange={(event) => onChange(Number(event.target.value))}
         />
-        <span>px</span>
+        <span>{unit}</span>
       </span>
     </label>
   )

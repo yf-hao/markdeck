@@ -93,6 +93,7 @@ function getFillColor(shape: ShapeElement & { type: 'rectangle' }): string {
 export function renderShapeComponent(
   component: ShapeComponent,
   selector: string,
+  textColorOverride?: string,
 ): string {
   const textShapeId = getShapeComponentTextShapeId(component)
   const textShape = component.shapes.find(
@@ -104,7 +105,9 @@ export function renderShapeComponent(
   const extent = shapeComponentRenderMax - shapeComponentCoordinateMin
   const { widthPercent, minHeightPercent, paddingEm } = component.layout
   const overflowStyle = shapeComponentHasOverflow(component) ? ';overflow:visible' : ''
-  const textColorStyle = component.textColor ? `color:${component.textColor};` : ''
+  const textColorStyle = textColorOverride
+    ? `color:${textColorOverride} !important;`
+    : component.textColor ? `color:${component.textColor};` : ''
   const contentMinHeightPercent = Math.max(
     minHeightPercent,
     shapeComponentCoordinateMax,
@@ -125,6 +128,7 @@ ${textContentStyle}`
 export function renderShapeComponentInline(
   component: ShapeComponent,
   selector: string,
+  textColorOverride?: string,
 ): string {
   const textShapeId = getShapeComponentTextShapeId(component)
   const textShape = component.shapes.find(
@@ -134,7 +138,9 @@ export function renderShapeComponentInline(
   )
   const bounds = getInlineArtboardBounds(component.shapes, textShape?.id ?? null)
   const image = renderShapeImage(component, textShape?.id, bounds)
-  const textColorStyle = !textShape
+  const textColorStyle = textColorOverride
+    ? `color:${textColorOverride} !important;`
+    : !textShape
     ? 'color:transparent;'
     : component.textColor ? `color:${component.textColor};` : ''
   const fallbackPadding = textShape ? '' : 'padding:0.1em 0.2em;'

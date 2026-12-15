@@ -289,6 +289,10 @@ function getElementStyle(
     && element.componentIds.length > 0
     ? element.backgroundOpacity ?? 0
     : element.backgroundOpacity
+  const isComponentHost = element.binding === 'slide.body' && element.componentIds.length > 0
+  const componentHostTextOpacity = isComponentHost
+    ? element.colorOpacity ?? 0
+    : element.colorOpacity
 
   return {
     position: 'absolute',
@@ -305,7 +309,9 @@ function getElementStyle(
     border: `1px solid ${colorWithOpacity(element.borderColor, element.borderOpacity)}`,
     backgroundImage: backgroundImage ? `url("${backgroundImage}")` : undefined,
     ...getBackgroundImageStyle(element),
-    color: colorWithOpacity(element.color, element.colorOpacity),
+    color: isComponentHost && componentHostTextOpacity === 0
+      ? theme?.colors.foreground ?? element.color
+      : colorWithOpacity(element.color, componentHostTextOpacity),
     fontSize: element.fontSize === null ? undefined : toCanvasLength(element.fontSize),
     fontFamily: element.fontFamily || theme?.typography.bodyFont,
     fontWeight: element.fontWeight === 'medium' ? 500 : element.fontWeight,
@@ -450,6 +456,9 @@ export function SlideView({
     const styles: string[] = []
     if (element.binding === 'slide.body') {
       const selector = `.layout-element[data-element-id="${element.id}"] .layout-element-content`
+      const componentTextColorOverride = element.componentIds.length > 0 && (element.colorOpacity ?? 0) > 0
+        ? colorWithOpacity(element.color, element.colorOpacity)
+        : undefined
       const hasShapeComponent = element.componentIds.some(
         (id) => componentMap.get(id)?.type === 'shape',
       )
@@ -465,6 +474,8 @@ export function SlideView({
             listFontSizeMode === 'component' && element.fontSize !== null
               ? '1.55'
               : undefined,
+            false,
+            componentTextColorOverride,
           )]
           : []
       }))

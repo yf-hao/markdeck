@@ -93,7 +93,6 @@
 .layout-element-html .layout-element-content {
   position: absolute;
   inset: 0;
-  container-type: size;
   box-sizing: border-box;
   padding: 1.2%;
   overflow: auto;

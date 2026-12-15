@@ -31,8 +31,11 @@ function updateItemStyle(
 export function ListStyleEditor({ component, onChange }: ListStyleEditorProps) {
   const alternateStyle = component.alternateItemStyles[0]
   const usesCustomImageMarker = component.itemStyle.marker === 'custom-image'
-  const showMarkerColor = !usesCustomImageMarker || component.itemStyle.markerOverlay !== 'none'
-  const markerColorLabel = usesCustomImageMarker ? '叠加文字颜色' : '项目符号颜色'
+  const supportsMarkerOverlay = usesCustomImageMarker
+    || component.itemStyle.marker === 'disc'
+    || component.itemStyle.marker === 'circle'
+    || component.itemStyle.marker === 'square'
+  const showMarkerOverlayColor = supportsMarkerOverlay && component.itemStyle.markerOverlay !== 'none'
 
   return (
     <div className="component-style-fields">
@@ -63,7 +66,6 @@ export function ListStyleEditor({ component, onChange }: ListStyleEditorProps) {
       <ComponentNumberField
         label="缩进"
         min={0}
-        max={96}
         value={component.itemStyle.indent}
         onChange={(indent) => updateItemStyle(component, onChange, { indent })}
       />
@@ -87,12 +89,15 @@ export function ListStyleEditor({ component, onChange }: ListStyleEditorProps) {
                   marker,
                   markerImageDataUrl: marker === 'custom-image' ? markerImageDataUrl : undefined,
                   markerOverlay: marker === 'custom-image'
+                    || marker === 'disc'
+                    || marker === 'circle'
+                    || marker === 'square'
                     ? component.itemStyle.markerOverlay
                     : 'none',
                 })}
               />
             </div>
-            {usesCustomImageMarker && (
+            {supportsMarkerOverlay && (
               <label className="component-style-row">
                 <span>叠加内容</span>
                 <ThemedSelect
@@ -103,13 +108,43 @@ export function ListStyleEditor({ component, onChange }: ListStyleEditorProps) {
                 />
               </label>
             )}
-            {showMarkerColor && (
+            {supportsMarkerOverlay && component.itemStyle.markerOverlay !== 'none' && (
+              <ComponentNumberField
+                label="叠加文字大小"
+                min={1}
+                max={100}
+                unit="%"
+                value={component.itemStyle.markerOverlaySize}
+                onChange={(markerOverlaySize) => updateItemStyle(component, onChange, { markerOverlaySize })}
+              />
+            )}
+            {!usesCustomImageMarker && (
               <label className="component-style-row">
-                <span>{markerColorLabel}</span>
+                <span>项目符号颜色</span>
                 <ComponentColorField
-                  label={markerColorLabel}
+                  label="项目符号颜色"
                   value={component.itemStyle.markerColor}
-                  onChange={(markerColor) => updateItemStyle(component, onChange, { markerColor })}
+                  allowAlpha
+                  opacity={component.itemStyle.markerOpacity}
+                  onChange={(markerColor, markerOpacity) => updateItemStyle(component, onChange, {
+                    markerColor,
+                    markerOpacity: markerOpacity ?? component.itemStyle.markerOpacity,
+                  })}
+                />
+              </label>
+            )}
+            {showMarkerOverlayColor && (
+              <label className="component-style-row">
+                <span>叠加文字颜色</span>
+                <ComponentColorField
+                  label="叠加文字颜色"
+                  value={component.itemStyle.markerOverlayColor}
+                  allowAlpha
+                  opacity={component.itemStyle.markerOverlayOpacity}
+                  onChange={(markerOverlayColor, markerOverlayOpacity) => updateItemStyle(component, onChange, {
+                    markerOverlayColor,
+                    markerOverlayOpacity: markerOverlayOpacity ?? component.itemStyle.markerOverlayOpacity,
+                  })}
                 />
               </label>
             )}
@@ -128,7 +163,6 @@ export function ListStyleEditor({ component, onChange }: ListStyleEditorProps) {
             <ComponentNumberField
               label="符号与文字间距"
               min={0}
-              max={96}
               value={component.itemStyle.markerSpacing}
               onChange={(markerSpacing) => updateItemStyle(component, onChange, { markerSpacing })}
             />

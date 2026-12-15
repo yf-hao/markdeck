@@ -4,8 +4,10 @@ import { ThemeColorPicker } from './ThemeColorPicker'
 interface ComponentColorFieldProps {
   label: string
   value: string
-  onChange: (value: string) => void
+  onChange: (value: string, opacity?: number) => void
   allowTransparent?: boolean
+  allowAlpha?: boolean
+  opacity?: number
 }
 
 export function ComponentColorField({
@@ -13,6 +15,8 @@ export function ComponentColorField({
   value,
   onChange,
   allowTransparent = false,
+  allowAlpha = false,
+  opacity = 100,
 }: ComponentColorFieldProps) {
   const lastColor = useRef(value === 'transparent' ? '#ffffff' : value)
   useEffect(() => {
@@ -25,10 +29,10 @@ export function ComponentColorField({
       <ThemeColorPicker
         label={label}
         color={isTransparent ? '#ffffff' : value}
-        opacity={100}
-        disableAlpha
+        opacity={allowAlpha ? opacity : 100}
+        disableAlpha={!allowAlpha}
         transparent={isTransparent}
-        onChange={(color) => onChange(color)}
+        onChange={(color, nextOpacity) => onChange(color, allowAlpha ? nextOpacity : undefined)}
       />
       {allowTransparent && (
         <button

@@ -9,15 +9,16 @@ export function renderComponentStyles(
   fontSizeOverride?: string,
   lineHeightOverride?: string,
   inline = false,
+  textColorOverride?: string,
 ): string {
   switch (component.type) {
     case 'list':
-      return renderListComponent(component, selector, fontSizeOverride, lineHeightOverride)
+      return renderListComponent(component, selector, fontSizeOverride, lineHeightOverride, textColorOverride)
     case 'table':
-      return renderTableComponent(component, selector)
+      return renderTableComponent(component, selector, textColorOverride)
     case 'shape':
       return inline
-        ? renderShapeComponentInline(component, selector)
-        : renderShapeComponent(component, selector)
+        ? renderShapeComponentInline(component, selector, textColorOverride)
+        : renderShapeComponent(component, selector, textColorOverride)
   }
 }

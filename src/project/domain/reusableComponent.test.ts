@@ -242,7 +242,7 @@ describe('reusable component schema', () => {
     }).success).toBe(true)
   })
 
-  it('allows decimal and alphabet overlays only on custom image markers', () => {
+  it('allows decimal and alphabet overlays on image and geometric markers', () => {
     const list = createDefaultReusableComponent('list', 'composite-marker-list', '复合符号列表')
     if (list.type !== 'list') throw new Error('Expected a list component.')
 
@@ -262,7 +262,11 @@ describe('reusable component schema', () => {
     }).success).toBe(true)
     expect(reusableComponentSchema.safeParse({
       ...list,
-      itemStyle: { ...list.itemStyle, markerOverlay: 'decimal' },
+      itemStyle: { ...list.itemStyle, marker: 'square', markerOverlay: 'decimal' },
+    }).success).toBe(true)
+    expect(reusableComponentSchema.safeParse({
+      ...list,
+      itemStyle: { ...list.itemStyle, marker: 'decimal', markerOverlay: 'decimal' },
     }).success).toBe(false)
     expect(reusableComponentSchema.safeParse({
       ...list,
@@ -270,14 +274,14 @@ describe('reusable component schema', () => {
     }).success).toBe(false)
   })
 
-  it('rejects marker-to-text spacing outside the supported range', () => {
+  it('accepts marker-to-text spacing and indent above 96', () => {
     const list = createDefaultReusableComponent('list', 'spaced-list', '间距列表')
     if (list.type !== 'list') throw new Error('Expected a list component.')
 
     expect(reusableComponentSchema.safeParse({
       ...list,
-      itemStyle: { ...list.itemStyle, markerSpacing: 97 },
-    }).success).toBe(false)
+      itemStyle: { ...list.itemStyle, markerSpacing: 97, indent: 120 },
+    }).success).toBe(true)
   })
 
   it('rejects marker sizes outside the supported range', () => {

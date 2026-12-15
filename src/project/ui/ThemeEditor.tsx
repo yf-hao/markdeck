@@ -861,6 +861,7 @@ export function ThemeEditor({
         backgroundColor: '#ffffff',
         borderColor: '#ffffff',
         color: theme.colors.foreground,
+        colorOpacity: 0,
         fontSize: 21,
         align: 'left',
         fontWeight: 'normal',
@@ -1817,7 +1818,9 @@ export function ThemeEditor({
               <ThemeColorPicker
                 label="文字"
                 color={selectedElement.color}
-                opacity={selectedElement.colorOpacity ?? 100}
+                opacity={selectedElement.colorOpacity ?? (
+                  selectedElement.binding === 'slide.body' && selectedElement.componentIds.length > 0 ? 0 : 100
+                )}
                 onChange={(color, opacity) => updateElement(selectedElement.id, { color, colorOpacity: opacity })}
               />
             </div>

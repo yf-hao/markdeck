@@ -27,16 +27,20 @@ export const listItemStyleSchema = z.object({
   marker: z.enum(['disc', 'circle', 'square', 'decimal', 'lower-alpha', 'custom-image']).default('disc'),
   markerImageDataUrl: markerImageDataUrlSchema.optional(),
   markerOverlay: z.enum(['none', 'decimal', 'lower-alpha']).default('none'),
+  markerOverlaySize: z.number().int().min(1).max(100).default(60),
+  markerOverlayColor: hexColorSchema.default('#ffffff'),
+  markerOverlayOpacity: z.number().int().min(0).max(100).default(100),
   markerColor: hexColorSchema.default('#2874e8'),
+  markerOpacity: z.number().int().min(0).max(100).default(100),
   textColor: hexColorSchema.default('#1a2437'),
   backgroundColor: componentBackgroundColorSchema,
   borderColor: hexColorSchema.default('#ccd4df'),
   borderWidth: z.number().min(0).max(4).default(0),
   fontSize: z.number().min(8).max(96).default(18),
   fontWeight: z.enum(['normal', 'medium', 'bold']).default('normal'),
-  indent: z.number().int().min(0).max(96).default(24),
+  indent: z.number().int().min(0).default(24),
   markerSize: z.number().int().min(1).max(96).default(8),
-  markerSpacing: z.number().int().min(0).max(96).default(8),
+  markerSpacing: z.number().int().min(0).default(8),
   markerOffsetX: z.number().int().min(-24).max(24).default(0),
   markerOffsetY: z.number().int().min(-24).max(24).default(0),
   itemSpacing: z.number().int().min(0).max(96).default(12),
@@ -48,10 +52,14 @@ export const listItemStyleSchema = z.object({
       path: ['markerImageDataUrl'],
     })
   }
-  if (style.markerOverlay !== 'none' && style.marker !== 'custom-image') {
+  const supportsMarkerOverlay = style.marker === 'custom-image'
+    || style.marker === 'disc'
+    || style.marker === 'circle'
+    || style.marker === 'square'
+  if (style.markerOverlay !== 'none' && !supportsMarkerOverlay) {
     context.addIssue({
       code: 'custom',
-      message: '叠加数字或字母仅适用于自定义图片符号。',
+      message: '叠加数字或字母仅适用于图形符号。',
       path: ['markerOverlay'],
     })
   }
@@ -274,7 +282,14 @@ export function updateListComponentItemStyle(
   component: ListComponent,
   update: Partial<ListItemStyle>,
 ): ListComponent {
-  const itemStyle = { ...component.itemStyle, ...update }
+  const spacingDelta = update.markerSpacing === undefined
+    ? 0
+    : update.markerSpacing - component.itemStyle.markerSpacing
+  const itemStyle = {
+    ...component.itemStyle,
+    ...update,
+    indent: update.indent ?? Math.max(0, component.itemStyle.indent + spacingDelta),
+  }
   return {
     ...component,
     itemStyle,
