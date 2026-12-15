@@ -31,15 +31,121 @@
   --status: #53d395;
 }
 
-.topbar {
+.app-titlebar {
   z-index: 2;
   display: flex;
   align-items: center;
   flex: 0 0 42px;
   gap: 16px;
+  user-select: none;
+}
+
+.app-titlebar-content {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  gap: 16px;
+}
+
+.topbar {
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--surface-muted);
+}
+
+.app-window-controls {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.app-window-controls button {
+  display: grid;
+  width: 42px;
+  height: 30px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.app-window-controls button:hover {
+  color: var(--text);
+  background: var(--surface-soft);
+}
+
+.app-window-controls.is-mac {
+  gap: 8px;
+  padding: 0 8px;
+}
+
+.app-window-controls.is-mac button {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.mac-window-dot {
+  position: relative;
+  display: block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgb(0 0 0 / 14%);
+  border-radius: 50%;
+  background: #ff5f57;
+}
+
+.mac-window-dot.minimize { background: #febc2e; }
+.mac-window-dot.maximize { background: #28c840; }
+.mac-window-dot.close { background: #ff5f57; }
+
+.app-window-controls.is-mac button:hover .mac-window-dot::after {
+  position: absolute;
+  inset: -2px;
+  display: grid;
+  place-items: center;
+  color: rgb(0 0 0 / 65%);
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.app-window-controls.is-mac button:hover .mac-window-dot.close::after { content: '×'; }
+.app-window-controls.is-mac button:hover .mac-window-dot.minimize::after { content: '−'; }
+.app-window-controls.is-mac button:hover .mac-window-dot.maximize::after { content: '+'; }
+
+.home-titlebar {
+  height: 42px;
+  margin: -28px -34px 20px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 14px 14px 0 0;
+  background: var(--surface-muted);
+}
+
+.home-titlebar .brand {
+  text-decoration: none;
+}
+
+.home-titlebar .home-appearance-toggle {
+  margin-left: auto;
+}
+
+.app-titlebar .brand-mark {
+  display: none;
+}
+
+.app-titlebar .brand strong {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .brand {
@@ -474,9 +580,6 @@
 }
 
 .home-appearance-toggle {
-  position: absolute;
-  top: 18px;
-  right: 18px;
   display: grid;
   width: 36px;
   height: 36px;

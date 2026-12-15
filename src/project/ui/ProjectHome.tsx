@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ChevronRight, FileText, FolderOpen, Moon, MoreHorizontal, Plus, Sun, X } from 'lucide-react'
+import { AppTitleBar } from './AppTitleBar'
 
 export interface RecentProject {
   path: string
@@ -107,6 +108,11 @@ export function ProjectHome({
 
   return (
     <section className={`project-home-card project-home-welcome appearance-${appearance}`}>
+        <AppTitleBar className="home-titlebar">
+          <a className="brand" href="#" aria-label="MarkDeck 首页" data-tauri-drag-region>
+            <span className="brand-mark">M</span>
+            <strong>MarkDeck</strong>
+          </a>
         {onToggleAppearance && (
           <button
             className="home-appearance-toggle"
@@ -118,6 +124,7 @@ export function ProjectHome({
             {appearance === 'light' ? <Moon size={17} /> : <Sun size={17} />}
           </button>
         )}
+        </AppTitleBar>
         <header className="project-home-header">
           <span className="brand-mark project-home-mark">M</span>
           <h1>欢迎使用 MarkDeck</h1>

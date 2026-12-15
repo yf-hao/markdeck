@@ -9,6 +9,7 @@ import {
 } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window'
+import { AppTitleBar } from './project/ui/AppTitleBar'
 import { markdown } from '@codemirror/lang-markdown'
 import { EditorView, scrollPastEnd } from '@codemirror/view'
 import {
@@ -2048,7 +2049,7 @@ function App() {
       onCopyCapture={handleContentBlockCopy}
       onPasteCapture={handleContentBlockPaste}
     >
-      <header className="topbar">
+      <AppTitleBar className="topbar">
         <a className="brand" href="#" aria-label="MarkDeck 首页">
           <span className="brand-mark">M</span>
           <strong>MarkDeck</strong>
@@ -2134,7 +2135,7 @@ function App() {
             <ArrowDownToLine size={16} /> {isExporting ? '正在导出…' : '导出 HTML'}
           </button>
         </div>
-      </header>
+      </AppTitleBar>
 
       <div className="workspace">
         <nav className="activity-bar" aria-label="工作区">
