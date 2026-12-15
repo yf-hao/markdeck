@@ -217,6 +217,7 @@ export function ThemeEditor({
       ?? theme.layouts.cover.elements[0]?.id
       ?? null,
   )
+  const [inspectorMode, setInspectorMode] = useState<'element' | 'page' | 'global'>('element')
   const [newThemeName, setNewThemeName] = useState('')
   const [isCreatingTheme, setIsCreatingTheme] = useState(false)
   const [renamingThemePath, setRenamingThemePath] = useState<string | null>(null)
@@ -263,6 +264,8 @@ export function ThemeEditor({
     setCopiedLayout(null)
     setSelectedLayoutId(theme.layoutDefaults.cover)
     setSelectedElementId(null)
+    setSelectedElementIds(new Set())
+    setInspectorMode('global')
   }, [activeThemePath, theme, theme.layoutDefaults.cover])
 
   useEffect(() => {
@@ -363,10 +366,12 @@ export function ThemeEditor({
     }
     updateLayout({ ...layout, elements: [...layout.elements, duplicate] })
     setSelectedElementId(newId)
+    setInspectorMode('element')
   }, [layout, updateLayout])
 
   const handleSelectElements = useCallback((elementIds: Set<string>) => {
     setSelectedElementIds(elementIds)
+    setInspectorMode(elementIds.size > 0 ? 'element' : 'global')
     if (elementIds.size > 1) {
       setShowAlignmentToolbar(true)
       // 也同时设置单选，以保持向后兼容
@@ -488,13 +493,10 @@ export function ThemeEditor({
   const selectLayout = (item: ThemeLayout) => {
     setSelectedLayoutId(item.id)
     setSelectedElementIds(new Set())
+    setSelectedElementId(null)
+    setInspectorMode('page')
     setShowAlignmentToolbar(false)
     setLayoutAsDefault(item)
-    setSelectedElementId(
-      item.elements.find((element) => element.type === 'shape' && element.binding !== 'literal')?.id
-        ?? item.elements[0]?.id
-        ?? null,
-    )
   }
 
   const updateElement = (id: string, updates: ThemeElementPatch) => {
@@ -681,7 +683,8 @@ export function ThemeEditor({
     setSelectedLayoutId(id)
     setSelectedElementIds(new Set())
     setShowAlignmentToolbar(false)
-    setSelectedElementId(nextLayout.elements[0]?.id ?? null)
+    setSelectedElementId(null)
+    setInspectorMode('page')
   }
 
   const duplicateLayout = () => {
@@ -693,7 +696,8 @@ export function ThemeEditor({
     setSelectedLayoutId(id)
     setSelectedElementIds(new Set())
     setShowAlignmentToolbar(false)
-    setSelectedElementId(duplicate.elements[0]?.id ?? null)
+    setSelectedElementId(null)
+    setInspectorMode('page')
   }
 
   const copyLayoutToClipboard = () => {
@@ -720,7 +724,8 @@ export function ThemeEditor({
     setSelectedLayoutId(id)
     setSelectedElementIds(new Set())
     setShowAlignmentToolbar(false)
-    setSelectedElementId(pastedLayout.elements[0]?.id ?? null)
+    setSelectedElementId(null)
+    setInspectorMode('page')
   }
 
   const deleteLayout = () => {
@@ -741,13 +746,15 @@ export function ThemeEditor({
       setSelectedLayoutId(nextLayout.id)
       setSelectedElementIds(new Set())
       setShowAlignmentToolbar(false)
-      setSelectedElementId(nextLayout.elements[0]?.id ?? null)
+      setSelectedElementId(null)
+      setInspectorMode('page')
     }
   }
 
   const selectElement = (id: string) => {
     setSelectedElementId(id)
     setSelectedElementIds(new Set([id]))
+    setInspectorMode('element')
     setShowAlignmentToolbar(false)
   }
 
@@ -933,6 +940,8 @@ export function ThemeEditor({
       await onSelectTheme(path)
       setSelectedLayoutId('cover')
       setSelectedElementId(null)
+      setSelectedElementIds(new Set())
+      setInspectorMode('global')
     } catch (error) {
       setOperationError(error instanceof Error ? error.message : '无法切换主题。')
     }
@@ -1319,6 +1328,7 @@ export function ThemeEditor({
             if (e.target === e.currentTarget) {
               setSelectedElementId(null)
               setSelectedElementIds(new Set())
+              setInspectorMode('global')
             }
           }}
         >
@@ -1328,6 +1338,7 @@ export function ThemeEditor({
               onSelect={(id) => {
                 setSelectedElementId(id)
                 setSelectedElementIds(new Set())
+                setInspectorMode('element')
                 setShowAlignmentToolbar(false)
               }}
               onUnlock={toggleElementLock}
@@ -1348,6 +1359,7 @@ export function ThemeEditor({
               if (element?.locked) {
                 setSelectedElementId(id)
                 setSelectedElementIds(new Set())
+                setInspectorMode('element')
                 setShowAlignmentToolbar(false)
               } else {
                 handleSelectElements(new Set([id]))
@@ -1443,8 +1455,36 @@ export function ThemeEditor({
         </div>
       </div>
 
-      <aside className="layout-inspector" aria-label="组件属性">
-        {selectedElement ? (
+      <aside className="layout-inspector" aria-label="页面与组件属性">
+        {inspectorMode === 'page' && !selectedElement ? (
+          <>
+            <div className="inspector-header">
+              <h3>页面属性</h3>
+            </div>
+            <div className="inspector-empty">
+              <div className="global-properties-panel">
+                <label className="theme-field">
+                  <span>页面名称</span>
+                  <input
+                    type="text"
+                    aria-label="页面名称"
+                    maxLength={64}
+                    value={layout.name}
+                    onChange={(event) => updateLayout({ ...layout, name: event.currentTarget.value })}
+                  />
+                </label>
+                <div className="theme-field">
+                  <span>页面类型</span>
+                  <span>{pageGroups.find((group) => group.type === layout.pageType)?.label ?? '自定义页'}</span>
+                </div>
+                <div className="theme-field">
+                  <span>组件数量</span>
+                  <span>{layout.elements.length}</span>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : selectedElement ? (
           <>
             <div className="inspector-header">
               <h3>
@@ -1462,7 +1502,11 @@ export function ThemeEditor({
                   className="icon-button"
                   title="关闭组件属性"
                   aria-label="关闭组件属性"
-                  onClick={() => setSelectedElementId(null)}
+                  onClick={() => {
+                    setSelectedElementId(null)
+                    setSelectedElementIds(new Set())
+                    setInspectorMode('global')
+                  }}
                 ><X size={15} /></button>
               </div>
             </div>
